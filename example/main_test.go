@@ -45,6 +45,17 @@ func TestMenuAndStatusBar(t *testing.T) {
 	assert.Equal(t, "notice", role)
 }
 
+func TestHelpFromTheMenu(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	example.menus.OpenMenu(2, true)
+	example.menus.Key(ebiten.KeyEnter)
+	assert.True(t, example.help.IsOpen())
+	assert.Contains(t, example.help.Shown(), "light the menu bar")
+	require.NoError(t, example.window.Update())
+	assert.True(t, example.help.IsOpen(), "the tick it opened doesn't close it")
+}
+
 func TestAboutIsAnOverlay(t *testing.T) {
 	example, err := newExample(look.Dark, 1)
 	require.NoError(t, err)

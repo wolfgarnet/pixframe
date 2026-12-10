@@ -19,6 +19,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/help"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/menu"
 	"github.com/wolfgarnet/goreview/coreframe/status"
@@ -49,6 +50,7 @@ type example struct {
 	count   *widget.Text
 	menus   *menu.Bar
 	status  *status.Bar
+	help    *help.Page
 	presses int
 	// about is the overlay, open while aboutOpen.
 	about     *ebitenui.UI
@@ -120,6 +122,7 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	)
 	content.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
 
+	result.help = help.New(kit, &face, keySections)
 	result.menus = menu.New(kit, &face, result.menuList())
 	result.menus.Register(result.window)
 	result.status = status.New(kit, &face)
@@ -154,8 +157,27 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		Update: result.updateAbout,
 		Draw:   func(screen *ebiten.Image) { result.about.Draw(screen) },
 	})
+	result.help.Register(result.window)
 	result.window.AddPoll(result.pollWork)
 	return result, nil
+}
+
+// keySections are the example's keys, for the help page.
+var keySections = []help.Section{
+	{Name: "Anywhere", Keys: []help.Key{
+		{Key: "? or F1", Does: "this help"},
+		{Key: "alt+letter, F10", Does: "open a menu"},
+		{Key: "alt", Does: "light the menu bar; then a menu's letter opens it"},
+		{Key: "esc esc", Does: "quit"},
+		{Key: "ctrl+q", Does: "quit"},
+	}},
+	{Name: "Menus", Keys: []help.Key{
+		{Key: "↑ ↓", Does: "pick an item"},
+		{Key: "← →", Does: "another menu, or out of and into a submenu"},
+		{Key: "letter", Does: "run the item with that letter underlined"},
+		{Key: "enter", Does: "run the item picked"},
+		{Key: "esc", Does: "close a level"},
+	}},
 }
 
 // menuList is the menu bar's menus. Fruit is a submenu, picking from the
@@ -180,6 +202,9 @@ func (example *example) menuList() []menu.Menu {
 		{Name: "&View", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
 			{Name: "Fruit", Items: fruit},
+		}},
+		{Name: "&Help", Items: []menu.Item{
+			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
 		}},
 	}
 }

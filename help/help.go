@@ -44,6 +44,9 @@ type Page struct {
 	open     bool
 	// focusPending focuses the filter on the next update.
 	focusPending bool
+	// opening says the page opened this tick: the key that opened it is
+	// still down, and must not close it again.
+	opening bool
 }
 
 const placeholder = "Filter keys — Escape, ? or F1 closes"
@@ -100,6 +103,18 @@ func New(kit widgets.Kit, face *text.Face, sections []Section) *Page {
 	return help
 }
 
+// Register adds the page to the window as an overlay, over those added
+// before it, and ? and F1 as the keys that open it while no text box has
+// them.
+func (help *Page) Register(window *coreframe.Window) {
+	window.AddOverlay(help.Overlay())
+	window.AddOpener(func(typing bool) {
+		if !typing && KeyPressed() {
+			help.Open()
+		}
+	})
+}
+
 // Overlay is the page as the window's overlay.
 func (help *Page) Overlay() coreframe.Overlay {
 	return coreframe.Overlay{
@@ -125,6 +140,7 @@ func (help *Page) Open() {
 	help.area.SetText(Text(help.theme, help.sections, ""))
 	help.open = true
 	help.focusPending = true
+	help.opening = true
 }
 
 // Close hides the page.
@@ -151,7 +167,9 @@ func KeyPressed() bool {
 func (help *Page) Update() {
 	cursor := stdimage.Pt(ebiten.CursorPosition())
 	outside := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !cursor.In(help.page.GetWidget().Rect)
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || KeyPressed() || outside {
+	opening := help.opening
+	help.opening = false
+	if !opening && (inpututil.IsKeyJustPressed(ebiten.KeyEscape) || KeyPressed() || outside) {
 		help.Close()
 		return
 	}
