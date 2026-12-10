@@ -7,7 +7,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"log"
 	"os"
 	"strings"
@@ -27,6 +26,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/help"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/menu"
 	"github.com/wolfgarnet/goreview/coreframe/status"
