@@ -143,3 +143,27 @@ func TestFindSales(t *testing.T) {
 	example.showAll()
 	assert.Len(t, example.sales.Shown(), 2000)
 }
+
+func TestExportSales(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	var copied string
+	example.exporter.Options.Copy = func(value string) error {
+		copied = value
+		return nil
+	}
+	example.sales.SetFilter("S-00001")
+	example.exporter.Open()
+	require.True(t, example.finder.Submit())
+	assert.Equal(t, "Day,Fruit,Market,Kilos,Price,Sales,Sale\n2026-01-01,apple,North,1.25,2.00,1,S-00001\n", copied)
+	assert.Equal(t, "Copied 1 row as CSV", example.window.Notices.Notice())
+}
+
+func TestNoDetailsOpenAtTheStart(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	for range 3 {
+		require.NoError(t, example.window.Update())
+	}
+	assert.False(t, example.details.IsOpen(), "the fruit the example picks itself opens nothing")
+}

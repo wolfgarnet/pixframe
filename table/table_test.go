@@ -224,26 +224,26 @@ func TestMouse(t *testing.T) {
 		return int(table.gutter() + (start+end)/2)
 	}
 	header := stdimage.Pt(middle(0), height/2)
-	table.Pointer(header, true, false)
-	table.Pointer(header, false, true)
+	table.Pointer(header, true, false, Modifiers{})
+	table.Pointer(header, false, true, Modifiers{})
 	column, _ := table.Sorting()
 	assert.Equal(t, 0, column, "a click on a name sorts by it")
 
 	second := height + height + height/2
 	link := stdimage.Pt(middle(4), second)
-	table.Pointer(link, true, false)
-	table.Pointer(link, false, true)
+	table.Pointer(link, true, false, Modifiers{})
+	table.Pointer(link, false, true, Modifiers{})
 	assert.Equal(t, []detail.Link{{Kind: "employee", ID: "e2-long"}}, *links)
 	assert.Equal(t, 1, table.cursor)
 
 	mark := stdimage.Pt(int(table.padding())+2, second)
-	table.Pointer(mark, true, false)
-	table.Pointer(mark, false, true)
+	table.Pointer(mark, true, false, Modifiers{})
+	table.Pointer(mark, false, true, Modifiers{})
 	assert.Equal(t, []int{2}, table.Marked(), "a click on the gutter marks")
 
 	elsewhere := stdimage.Pt(middle(0), height/2+height*3)
-	table.Pointer(stdimage.Pt(middle(0), second), true, false)
-	table.Pointer(elsewhere, false, true)
+	table.Pointer(stdimage.Pt(middle(0), second), true, false, Modifiers{})
+	table.Pointer(elsewhere, false, true, Modifiers{})
 	assert.Len(t, table.lines, 4, "pressed on one row, let go on another: nothing opens")
 }
 
@@ -296,12 +296,12 @@ func TestTheGutterPicksTheWholeRow(t *testing.T) {
 	height := int(table.lineHeight())
 	start, _ := table.columnSpan(1)
 	cell := stdimage.Pt(int(table.gutter()+start)+5, height+height/2)
-	table.Pointer(cell, true, false)
-	table.Pointer(cell, false, true)
+	table.Pointer(cell, true, false, Modifiers{})
+	table.Pointer(cell, false, true, Modifiers{})
 	table.Copy()
 	gutter := stdimage.Pt(int(table.gutter())-5, height+height/2)
-	table.Pointer(gutter, true, false)
-	table.Pointer(gutter, false, true)
+	table.Pointer(gutter, true, false, Modifiers{})
+	table.Pointer(gutter, false, true, Modifiers{})
 	table.Copy()
 	assert.Equal(t, []string{"Blue", "carl\tBlue\t7.50\t2026-01-03\te3-l"}, *copies)
 	assert.Len(t, table.lines, 6, "a click on a plain cell only picks it; on the arrow, the row opens")
@@ -312,13 +312,13 @@ func TestAClickOnAGroupFoldsItOnce(t *testing.T) {
 	table.GroupBy(1)
 	height := int(table.lineHeight())
 	header := stdimage.Pt(40, height+height/2)
-	table.Pointer(header, true, false)
+	table.Pointer(header, true, false, Modifiers{})
 	for range 10 {
-		table.Pointer(header, false, false) // held
+		table.Pointer(header, false, false, Modifiers{}) // held
 	}
-	table.Pointer(header, false, true)
+	table.Pointer(header, false, true, Modifiers{})
 	for range 10 {
-		table.Pointer(header, false, false)
+		table.Pointer(header, false, false, Modifiers{})
 	}
 	assert.Equal(t, []string{"Ada", "Dan"}, names(table))
 	assert.Len(t, table.lines, 4)
@@ -353,4 +353,145 @@ func TestCursor(t *testing.T) {
 			assert.Equal(t, test.expected, table.CursorAt(test.point))
 		})
 	}
+}
+
+// rowPoint is a point on a line, in a column or, with -1, on the mark.
+func rowPoint(table *Table, at int, column int) stdimage.Point {
+	height := table.lineHeight()
+	y := int(height*float64(at+1) + height/2)
+	if column < 0 {
+		return stdimage.Pt(int(table.padding())+2, y)
+	}
+	start, end := table.columnSpan(column)
+	return stdimage.Pt(int(table.gutter()+(start+end)/2), y)
+}
+
+func click(table *Table, point stdimage.Point, modifiers Modifiers) {
+	table.Pointer(point, true, false, modifiers)
+	table.Pointer(point, false, true, modifiers)
+}
+
+func TestShiftClickMarksARange(t *testing.T) {
+	table, _, _ := testTable(t)
+	click(table, rowPoint(table, 1, 0), Modifiers{})
+	click(table, rowPoint(table, 3, 0), Modifiers{Shift: true})
+	assert.Equal(t, []int{1, 2, 3}, table.Marked(), "from the row clicked to the one Shift+clicked")
+	click(table, rowPoint(table, 0, 0), Modifiers{Shift: true})
+	assert.Equal(t, []int{0, 1, 2, 3}, table.Marked(), "the anchor stays")
+	assert.Equal(t, 0, table.cursor)
+	assert.Len(t, table.lines, 4, "nothing opens")
+}
+
+func TestARangePassesHeadersAndHiddenRows(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.GroupBy(1) // Blue: carl, bea; Red: Ada, Dan
+	table.Fold("Red", true)
+	table.Fold("Red", false)
+	table.Mark(0, true)
+	table.SetFilter("a") // all four
+	table.MarkTo(len(table.lines) - 1)
+	assert.Equal(t, []int{0, 2, 1, 3}, table.Marked(), "every row, no header")
+
+	table.ClearMarks()
+	table.Fold("Blue", true)
+	table.anchor = -1
+	table.cursor = 0
+	table.MarkTo(len(table.lines) - 1)
+	assert.Equal(t, []int{1, 3}, table.Marked(), "a folded group's rows are not in a range")
+}
+
+func TestShiftArrowsMark(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.ExtendMarks(1)
+	table.ExtendMarks(1)
+	assert.Equal(t, []int{0, 1, 2}, table.Marked())
+	assert.Equal(t, 2, table.cursor)
+	table.ExtendMarks(-table.pageRows())
+	assert.Equal(t, 0, table.cursor)
+}
+
+func TestControlClickMarksAnywhere(t *testing.T) {
+	table, links, _ := testTable(t)
+	click(table, rowPoint(table, 2, 4), Modifiers{Control: true})
+	assert.Equal(t, []int{2}, table.Marked())
+	assert.Empty(t, *links, "on a link, Ctrl+click marks rather than opens")
+	click(table, rowPoint(table, 2, 0), Modifiers{Control: true})
+	assert.Empty(t, table.Marked())
+
+	table.GroupBy(1)
+	click(table, rowPoint(table, 0, 0), Modifiers{Control: true})
+	assert.Equal(t, []int{0, 2}, table.Marked(), "on a group, its rows")
+	assert.Len(t, table.lines, 6, "and the group stays open")
+}
+
+func TestDragDownTheGutter(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.Pointer(rowPoint(table, 0, -1), true, false, Modifiers{})
+	table.Pointer(rowPoint(table, 2, -1), false, false, Modifiers{}) // past 1 in one go
+	table.Pointer(rowPoint(table, 2, -1), false, true, Modifiers{})
+	assert.Equal(t, []int{0, 1, 2}, table.Marked())
+
+	table.Pointer(rowPoint(table, 1, -1), true, false, Modifiers{})
+	table.Pointer(rowPoint(table, 3, 2), false, false, Modifiers{}) // off the gutter
+	table.Pointer(stdimage.Pt(900, 900), false, true, Modifiers{})
+	assert.Equal(t, []int{0}, table.Marked(), "starting on a marked row unmarks those passed, off the gutter too")
+	table.Pointer(rowPoint(table, 2, -1), true, false, Modifiers{})
+	table.Pointer(rowPoint(table, 2, -1), false, true, Modifiers{})
+	table.Pointer(rowPoint(table, 3, -1), false, false, Modifiers{})
+	assert.Equal(t, []int{0, 2}, table.Marked(), "let go: the drag is over")
+}
+
+func TestMarkSameGroupInvertAndOnlyMarked(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.cell = 1 // Team
+	table.MarkSame()
+	assert.Equal(t, []int{0, 2}, table.Marked(), "every Blue")
+	table.cell = -1
+	table.MarkSame()
+	assert.Equal(t, []int{0, 2}, table.Marked(), "no cell picked: nothing")
+
+	table.InvertMarks()
+	assert.Equal(t, []int{1, 3}, table.Marked())
+
+	table.ShowOnlyMarked(true)
+	assert.Equal(t, []string{"Ada", "Dan"}, names(table))
+	assert.Contains(t, table.footer(), "only marked shown")
+	table.Typed(' ') // unmarks Ada, who goes
+	assert.Equal(t, []string{"Dan"}, names(table))
+	table.Typed('m')
+	assert.Len(t, table.Shown(), 4)
+
+	table.ClearMarks()
+	table.GroupBy(1)
+	table.cursor = 0
+	table.Typed(' ')
+	assert.Equal(t, []int{0, 2}, table.Marked(), "space on a group marks it")
+	table.cursor = 0
+	table.Typed(' ')
+	assert.Empty(t, table.Marked(), "and again unmarks it")
+	table.cursor = 0
+	table.Typed('i')
+	assert.Len(t, table.Marked(), 4)
+}
+
+func TestNewRowsEndOnlyMarked(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.Mark(0, true)
+	table.ShowOnlyMarked(true)
+	table.SetRows(table.Rows())
+	assert.False(t, table.OnlyMarked())
+	assert.Len(t, table.Shown(), 4)
+}
+
+func TestControlDrag(t *testing.T) {
+	table, _, _ := testTable(t)
+	control := Modifiers{Control: true}
+	table.Pointer(rowPoint(table, 0, 2), true, false, control)
+	table.Pointer(rowPoint(table, 2, 3), false, false, control)
+	table.Pointer(rowPoint(table, 2, 3), false, true, control)
+	assert.Equal(t, []int{0, 1, 2}, table.Marked(), "Ctrl held and dragged over cells marks the rows")
+	assert.Equal(t, 0, table.cursor)
+	table.Pointer(rowPoint(table, 1, 0), true, false, control)
+	table.Pointer(rowPoint(table, 0, 0), false, true, Modifiers{})
+	assert.Equal(t, []int{2}, table.Marked(), "from a marked row, unmarks; Ctrl may be let go on the way")
 }

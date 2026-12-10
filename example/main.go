@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/goreview/coreframe/export"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/help"
@@ -62,6 +64,7 @@ type example struct {
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
+	exporter *export.Dialog
 	// lastFind is what was asked last, so Find starts from it.
 	lastFind form.Values
 	presses  int
@@ -94,7 +97,12 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		func(entry any) string { return entry.(string) },
 		func(entry any) {
 			result.showPicked()
-			result.openLink(detail.Link{Kind: "fruit", ID: entry.(string)})
+			// The list says so a tick later when the example picks a
+			// fruit itself, and again as it is built; only a click or
+			// Enter opens the details.
+			if pickedByHand() {
+				result.openLink(detail.Link{Kind: "fruit", ID: entry.(string)})
+			}
 		},
 		widget.ListOpts.AllowReselect(),
 	)
@@ -191,9 +199,31 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		return pasted
 	}
 	result.finder.Register(result.window)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "."
+	}
+	// The export asks in the same modal as Find; one form shows at a time.
+	result.exporter = export.NewDialog(result.finder, result.sales, export.Options{
+		Title:     "Export sales",
+		Name:      "sales",
+		Directory: home,
+		Copy:      func(value string) error { return clip.Open().Write(value) },
+		Done: func(message string, err error) {
+			if err != nil {
+				result.window.Notices.SetProblem("Not exported: " + err.Error())
+				return
+			}
+			result.window.Notices.Notify(message)
+		},
+	})
 	result.window.AddOpener(func(typing bool) {
-		if !typing && keys.ControlPressed(ebiten.KeyF) {
+		switch {
+		case typing:
+		case keys.ControlPressed(ebiten.KeyF):
 			result.openFind()
+		case keys.ControlPressed(ebiten.KeyE):
+			result.exporter.Open()
 		}
 	})
 	// The details lie over the help, so a link followed from a page of
@@ -204,6 +234,14 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
 	return result, nil
+}
+
+// pickedByHand says whether the list's pick this tick came from the
+// mouse or Enter, not from the example.
+func pickedByHand() bool {
+	return inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) ||
+		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)
 }
 
 // salesColumns are the example's table: a day's sales of a fruit at a
@@ -384,15 +422,22 @@ var keySections = []help.Section{
 		{Key: "g", Does: "group by the column picked, or ungroup"},
 		{Key: "+ -", Does: "open and close every group"},
 		{Key: "/", Does: "filter: rows containing the text, or name:text for one column"},
-		{Key: "space, ctrl+a", Does: "mark the row, mark every row shown"},
+		{Key: "space", Does: "mark the row and move on; on a group's header, mark the group"},
+		{Key: "click ●, drag", Does: "mark the row, and those dragged over"},
+		{Key: "shift+click, shift+↑ ↓", Does: "mark from the last row clicked or marked"},
+		{Key: "ctrl+click, ctrl+drag", Does: "mark or unmark rows anywhere on them, or a group"},
+		{Key: "=", Does: "mark every row with the picked cell's value"},
+		{Key: "ctrl+a, i, m", Does: "mark all shown, invert the marks, show only marked"},
 		{Key: "ctrl+c", Does: "copy the cell picked, or the row"},
 		{Key: "esc", Does: "clear the filter"},
 	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},
 		{Key: "tab, ↑ ↓", Does: "next or previous field"},
-		{Key: "← → or a letter", Does: "in a choice: pick another"},
+		{Key: "space, click", Does: "in a choice: open its list; ↑ ↓ and enter pick"},
+		{Key: "← → or a letter", Does: "in a choice: pick another without the list"},
 		{Key: "enter, esc", Does: "find, or cancel"},
+		{Key: "ctrl+e", Does: "export the marked sales, or all shown: CSV, JSON, Markdown or text"},
 	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},
@@ -433,9 +478,15 @@ func (example *example) menuList() []menu.Menu {
 		{Name: "&Sales", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
 			menu.Action(coreframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
+			menu.Action(coreframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
 			menu.Separator,
 			menu.Action(coreframe.Action{Name: "Mark all shown", Key: "ctrl+a", Run: func() { example.sales.MarkShown() }}),
+			menu.Action(coreframe.Action{Name: "Mark the same value", Key: "=", Run: func() { example.sales.MarkSame() }}),
+			menu.Action(coreframe.Action{Name: "Invert marks", Key: "i", Run: func() { example.sales.InvertMarks() }}),
 			menu.Action(coreframe.Action{Name: "Clear marks", Run: func() { example.sales.ClearMarks() }}),
+			menu.Action(coreframe.Action{Name: "Show only marked", Key: "m", Run: func() {
+				example.sales.ShowOnlyMarked(!example.sales.OnlyMarked())
+			}}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),

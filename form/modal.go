@@ -41,6 +41,12 @@ type Modal struct {
 	// quiet ignores characters for the first ticks: a character arrives a
 	// tick after its key, and the key that opened the form is not for it.
 	quiet int
+	// dropped is the choice field whose list is open, -1 for none;
+	// hovered the option lit in it, and pointer where the mouse was, as
+	// only a move lights another.
+	dropped int
+	hovered int
+	pointer stdimage.Point
 }
 
 // quietTicks is how many ticks a new form ignores typing.
@@ -71,6 +77,9 @@ func (modal *Modal) Register(window *coreframe.Window) {
 func (modal *Modal) CursorAt(point stdimage.Point) coreframe.Cursor {
 	if !modal.IsOpen() {
 		return coreframe.CursorDefault
+	}
+	if modal.ListOpen() && modal.optionAt(point) >= 0 {
+		return coreframe.CursorPointer
 	}
 	layout := modal.layOut()
 	if point.In(layout.submit) || point.In(layout.cancel) {
@@ -103,13 +112,68 @@ func (modal *Modal) Open(form Form, submit func(values Values)) {
 	}
 	modal.focus = 0
 	modal.quiet = quietTicks
+	modal.dropped = -1
 }
 
 // IsOpen says whether a form is on show.
 func (modal *Modal) IsOpen() bool { return modal.form != nil }
 
 // Close closes the form without running it.
-func (modal *Modal) Close() { modal.form = nil }
+func (modal *Modal) Close() {
+	modal.form = nil
+	modal.dropped = -1
+}
+
+// OpenList opens the focused choice's list of options, its value lit; a
+// stepper has none.
+func (modal *Modal) OpenList() {
+	if !modal.IsOpen() || len(modal.texts) == 0 {
+		return
+	}
+	if field := modal.form.Fields[modal.focus]; field.Kind != Choice || field.Picker == Stepper {
+		return
+	}
+	modal.dropped = modal.focus
+	modal.hovered = max(0, indexOf(modal.form.Fields[modal.focus].Choices, modal.texts[modal.focus]))
+}
+
+// ListOpen says whether a choice's list is open.
+func (modal *Modal) ListOpen() bool { return modal.IsOpen() && modal.dropped >= 0 }
+
+// pickHovered makes the lit option the choice's value and closes the
+// list.
+func (modal *Modal) pickHovered() {
+	choices := modal.form.Fields[modal.dropped].Choices
+	if modal.hovered >= 0 && modal.hovered < len(choices) {
+		modal.focus = modal.dropped
+		modal.setChoice(choices[modal.hovered])
+	}
+	modal.dropped = -1
+}
+
+// listKey acts on a key while a list is open: the arrows, Home and End
+// light an option, Enter picks it, Escape closes the list and Tab picks
+// it and goes on.
+func (modal *Modal) listKey(key ebiten.Key, shift bool) {
+	count := len(modal.form.Fields[modal.dropped].Choices)
+	switch key {
+	case ebiten.KeyEscape:
+		modal.dropped = -1
+	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
+		modal.pickHovered()
+	case ebiten.KeyTab:
+		modal.pickHovered()
+		modal.Key(key, shift)
+	case ebiten.KeyArrowUp:
+		modal.hovered = max(0, modal.hovered-1)
+	case ebiten.KeyArrowDown:
+		modal.hovered = min(count-1, modal.hovered+1)
+	case ebiten.KeyHome:
+		modal.hovered = 0
+	case ebiten.KeyEnd:
+		modal.hovered = count - 1
+	}
+}
 
 // Focused is the field focused.
 func (modal *Modal) Focused() int { return modal.focus }
@@ -165,10 +229,28 @@ func (modal *Modal) Type(typed string) {
 	if !modal.IsOpen() || len(modal.texts) == 0 {
 		return
 	}
+	if modal.ListOpen() {
+		for _, character := range typed {
+			if character == ' ' {
+				modal.pickHovered()
+				return
+			}
+			modal.hoverByLetter(character)
+		}
+		return
+	}
 	field := modal.form.Fields[modal.focus]
 	if field.Kind == Choice {
 		for _, character := range typed {
-			modal.pickByLetter(character)
+			switch {
+			case character == ' ' && field.Picker == Stepper:
+				modal.Key(ebiten.KeyArrowRight, false)
+			case character == ' ':
+				modal.OpenList()
+				return
+			default:
+				modal.pickByLetter(character)
+			}
 		}
 		return
 	}
@@ -187,22 +269,34 @@ func (modal *Modal) Type(typed string) {
 }
 
 // pickByLetter picks the next choice, after the one picked, that starts
-// with a letter; space picks the next.
+// with a letter.
 func (modal *Modal) pickByLetter(character rune) {
 	choices := modal.form.Fields[modal.focus].Choices
-	current := indexOf(choices, modal.texts[modal.focus])
-	letter := unicode.ToLower(character)
-	if letter == ' ' && len(choices) > 0 {
-		modal.setChoice(choices[(current+1)%len(choices)])
-		return
+	if next := nextByLetter(choices, indexOf(choices, modal.texts[modal.focus]), character); next >= 0 {
+		modal.setChoice(choices[next])
 	}
+}
+
+// hoverByLetter lights the next option in the open list that starts
+// with a letter.
+func (modal *Modal) hoverByLetter(character rune) {
+	choices := modal.form.Fields[modal.dropped].Choices
+	if next := nextByLetter(choices, modal.hovered, character); next >= 0 {
+		modal.hovered = next
+	}
+}
+
+// nextByLetter is the next choice after current that starts with a
+// letter, round again, or -1.
+func nextByLetter(choices []string, current int, character rune) int {
+	letter := unicode.ToLower(character)
 	for step := 1; step <= len(choices); step++ {
-		candidate := choices[(current+step+len(choices))%len(choices)]
-		if first := []rune(candidate); len(first) > 0 && unicode.ToLower(first[0]) == letter {
-			modal.setChoice(candidate)
-			return
+		candidate := (current + step + len(choices)) % len(choices)
+		if first := []rune(choices[candidate]); len(first) > 0 && unicode.ToLower(first[0]) == letter {
+			return candidate
 		}
 	}
+	return -1
 }
 
 func indexOf(choices []string, value string) int {
@@ -225,6 +319,10 @@ func (modal *Modal) setChoice(value string) {
 // choice, ← → pick another.
 func (modal *Modal) Key(key ebiten.Key, shift bool) {
 	if !modal.IsOpen() {
+		return
+	}
+	if modal.ListOpen() {
+		modal.listKey(key, shift)
 		return
 	}
 	switch key {
@@ -329,8 +427,15 @@ func (modal *Modal) update() {
 			modal.Key(key, shift)
 		}
 	}
+	point := stdimage.Pt(ebiten.CursorPosition())
+	if point != modal.pointer && modal.ListOpen() {
+		if option := modal.optionAt(point); option >= 0 {
+			modal.hovered = option
+		}
+	}
+	modal.pointer = point
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		modal.Click(stdimage.Pt(ebiten.CursorPosition()))
+		modal.Click(point)
 	}
 }
 
@@ -346,12 +451,25 @@ func repeated(key ebiten.Key) bool {
 }
 
 // Click acts on a click: on a field it focuses it, the cursor where the
-// click was, or in a choice picks the next; on a button it runs or
+// click was, or on a choice opens its list; on an option in the list it
+// picks it, and anywhere else closes the list. On a button it runs or
 // cancels. A click outside leaves the form open, as what was typed would
 // be lost.
 func (modal *Modal) Click(point stdimage.Point) {
 	if !modal.IsOpen() {
 		return
+	}
+	if modal.ListOpen() {
+		if option := modal.optionAt(point); option >= 0 {
+			modal.hovered = option
+			modal.pickHovered()
+			return
+		}
+		dropped := modal.dropped
+		modal.dropped = -1
+		if point.In(modal.layOut().fields[dropped]) {
+			return // a second click on the choice closes its list
+		}
 	}
 	layout := modal.layOut()
 	switch {
@@ -369,8 +487,15 @@ func (modal *Modal) Click(point stdimage.Point) {
 		if index != modal.focus {
 			modal.moveFocus(index - modal.focus)
 		}
-		if modal.form.Fields[index].Kind == Choice {
-			modal.Key(ebiten.KeyArrowRight, false)
+		if field := modal.form.Fields[index]; field.Kind == Choice {
+			switch {
+			case field.Picker != Stepper:
+				modal.OpenList()
+			case point.X < box.Min.X+box.Dx()/2:
+				modal.Key(ebiten.KeyArrowLeft, false) // the left half steps back
+			default:
+				modal.Key(ebiten.KeyArrowRight, false)
+			}
 			return
 		}
 		offset := (float64(point.X-box.Min.X) - modal.inset()) / modal.character()
@@ -479,6 +604,36 @@ func (modal *Modal) layOut() layout {
 	return result
 }
 
+// listBox is where the open list is: under its field, or over it when
+// there is no room below.
+func (modal *Modal) listBox() stdimage.Rectangle {
+	field := modal.layOut().fields[modal.dropped]
+	height := int(float64(len(modal.form.Fields[modal.dropped].Choices)) * modal.lineHeight())
+	box := stdimage.Rect(field.Min.X, field.Max.Y+1, field.Max.X, field.Max.Y+1+height)
+	if modal.Bounds != nil {
+		if bounds := modal.Bounds(); !bounds.Empty() && box.Max.Y > bounds.Max.Y {
+			box = stdimage.Rect(field.Min.X, field.Min.Y-1-height, field.Max.X, field.Min.Y-1)
+		}
+	}
+	return box
+}
+
+// optionAt is the option of the open list at a point, or -1.
+func (modal *Modal) optionAt(point stdimage.Point) int {
+	if !modal.ListOpen() {
+		return -1
+	}
+	box := modal.listBox()
+	if !point.In(box) {
+		return -1
+	}
+	option := int(float64(point.Y-box.Min.Y) / modal.lineHeight())
+	if option >= len(modal.form.Fields[modal.dropped].Choices) {
+		return -1
+	}
+	return option
+}
+
 func (modal *Modal) submitName() string {
 	if modal.form.Submit != "" {
 		return modal.form.Submit
@@ -521,8 +676,12 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		textLeft := float64(box.Min.X) + modal.inset()
 		value := modal.texts[index]
 		switch {
-		case field.Kind == Choice:
+		case field.Kind == Choice && field.Picker == Stepper:
 			modal.drawText(canvas, "‹ "+value+" ›", textLeft, top, theme.Text)
+		case field.Kind == Choice:
+			modal.drawText(canvas, value, textLeft, top, theme.Text)
+			arrow := "▾"
+			modal.drawText(canvas, arrow, float64(box.Max.X)-modal.inset()-text.Advance(arrow, *modal.face), top, theme.Dim)
 		case value == "" && field.Hint != "":
 			modal.drawText(canvas, field.Hint, textLeft, top, faint(theme.Dim, theme.Background))
 		default:
@@ -554,6 +713,31 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 	}
 	modal.drawText(screen, "Enter: "+strings.ToLower(modal.submitName())+" · Tab: next field · Esc: cancel",
 		layout.labelLeft, layout.hintTop, theme.Dim)
+	if modal.ListOpen() {
+		modal.drawList(screen)
+	}
+}
+
+// drawList draws the open list over the form: the lit option on the
+// selection colour, the value picked marked.
+func (modal *Modal) drawList(screen *ebiten.Image) {
+	theme := modal.kit.Theme
+	box := modal.listBox()
+	border := int(max(1, math.Round(modal.scale())))
+	fill(screen, box.Inset(-border), theme.Accent)
+	fill(screen, box, theme.Raised)
+	current := modal.texts[modal.dropped]
+	for index, choice := range modal.form.Fields[modal.dropped].Choices {
+		top := float64(box.Min.Y) + float64(index)*modal.lineHeight()
+		if index == modal.hovered {
+			fill(screen, stdimage.Rect(box.Min.X, int(top), box.Max.X, int(top+modal.lineHeight())), theme.ListSelected)
+		}
+		mark := "  "
+		if choice == current {
+			mark = "✓ "
+		}
+		modal.drawText(screen, mark+choice, float64(box.Min.X)+modal.inset(), top, theme.Text)
+	}
 }
 
 func (modal *Modal) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {

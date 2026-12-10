@@ -136,11 +136,19 @@ func (table *Table) Render(screen *ebiten.Image) {
 		case table.marked[current.row]:
 			fill(canvas, band, theme.ListMark)
 		}
+		marked := current.kind != groupLine && table.marked[current.row]
 		if at == table.cursor {
-			fill(canvas, band, theme.ListFocused)
+			// On a marked row the cursor is a frame, so the mark shows
+			// under it the moment it is made.
+			if !marked {
+				fill(canvas, band, theme.ListFocused)
+			}
 			if table.cell >= 0 && current.kind == rowLine {
 				start, end := table.columnSpan(table.cell)
 				fill(columns, stdimage.Rect(int(left+start-table.left), band.Min.Y, int(left+end-table.left), band.Max.Y), theme.ListSelected)
+			}
+			if marked {
+				frame(canvas, band, max(1, int(math.Round(2*table.kit.Scale))), theme.Accent)
 			}
 		}
 		switch current.kind {
@@ -249,6 +257,9 @@ func (table *Table) footer() string {
 	if marked := len(table.marked); marked > 0 {
 		parts = append(parts, fmt.Sprintf("%d marked", marked))
 	}
+	if table.onlyMarked {
+		parts = append(parts, "only marked shown (m shows all)")
+	}
 	switch {
 	case table.filtering:
 		parts = append(parts, "Filter: "+table.filter+"▏")
@@ -292,6 +303,14 @@ func (table *Table) textHeight() float64 {
 // it.
 func (table *Table) textTop(top float64) float64 {
 	return top + (table.lineHeight()-table.textHeight())/2
+}
+
+// frame draws a rectangle's edge, width wide, inside it.
+func frame(screen *ebiten.Image, rect stdimage.Rectangle, width int, colour color.Color) {
+	fill(screen, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+width), colour)
+	fill(screen, stdimage.Rect(rect.Min.X, rect.Max.Y-width, rect.Max.X, rect.Max.Y), colour)
+	fill(screen, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Min.X+width, rect.Max.Y), colour)
+	fill(screen, stdimage.Rect(rect.Max.X-width, rect.Min.Y, rect.Max.X, rect.Max.Y), colour)
 }
 
 func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {

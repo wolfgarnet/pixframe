@@ -28,8 +28,9 @@ const (
 
 // Field is a field of a form. Name keys its value; Label is shown beside
 // it, Hint inside it while it is empty. A Choice field picks from Choices,
-// the first picked unless Value says otherwise. Check, when set, adds the
-// app's own check: it says what is wrong, or "".
+// the first picked unless Value says otherwise, in a dropdown unless
+// Picker says Stepper. Check, when set, adds the app's own check: it says
+// what is wrong, or "".
 type Field struct {
 	Name     string
 	Label    string
@@ -37,9 +38,21 @@ type Field struct {
 	Value    string
 	Hint     string
 	Choices  []string
+	Picker   Picker
 	Required bool
 	Check    func(value string) string
 }
+
+// Picker is how a choice is picked.
+type Picker int
+
+const (
+	// Dropdown shows a list of every choice, so what can be picked shows.
+	Dropdown Picker = iota
+	// Stepper shows "‹ value ›" and steps through the choices, for a
+	// few that are known by heart, as "on" and "off".
+	Stepper
+)
 
 // Form is a title, its fields, and the name of what it does, such as
 // "Find". Check, when set, checks the values together once each field is

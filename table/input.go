@@ -22,6 +22,11 @@ type pointerState struct {
 	pressedLine   int
 	pressedColumn int
 	header        bool
+	// dragging says a press on a mark goes on down the gutter, marking
+	// as it did (or unmarking); dragLine is the line it was on last.
+	dragging bool
+	dragMark bool
+	dragLine int
 }
 
 // Register gives the table its keys while nothing else takes them; while
@@ -139,9 +144,18 @@ func (table *Table) watchKeys() {
 	for _, character := range ebiten.AppendInputChars(nil) {
 		table.Typed(character)
 	}
+	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyArrowLeft, ebiten.KeyArrowRight,
 		ebiten.KeyPageUp, ebiten.KeyPageDown, ebiten.KeyHome, ebiten.KeyEnd} {
-		if repeated(key) {
+		if !repeated(key) {
+			continue
+		}
+		// Shift and a key that moves up or down marks on the way.
+		switch by := map[ebiten.Key]int{ebiten.KeyArrowUp: -1, ebiten.KeyArrowDown: 1,
+			ebiten.KeyPageUp: -table.pageRows(), ebiten.KeyPageDown: table.pageRows()}[key]; {
+		case shift && by != 0:
+			table.ExtendMarks(by)
+		default:
 			table.Key(key)
 		}
 	}
@@ -197,16 +211,28 @@ func (table *Table) Key(key ebiten.Key) {
 	}
 }
 
-// Typed acts on a character: space marks the row and moves on, / starts
-// the filter, s sorts by the picked column (up, down, then not), g groups
-// by it, or ungroups, and + and - open and close every group.
+// Typed acts on a character: space marks the row and moves on, or on a
+// group's header marks the group; = marks the rows with the picked cell's
+// value, i turns the marks over, m shows only the marked rows or all; /
+// starts the filter, s sorts by the picked column (up, down, then not),
+// g groups by it, or ungroups, and + and - open and close every group.
 func (table *Table) Typed(character rune) {
 	switch unicode.ToLower(character) {
 	case ' ':
-		if current, ok := table.cursorLine(); ok && current.kind == rowLine {
+		current, ok := table.cursorLine()
+		switch {
+		case ok && current.kind == rowLine:
 			table.Mark(current.row, !table.marked[current.row])
+		case ok && current.kind == groupLine:
+			table.MarkGroup(current.group)
 		}
 		table.moveCursor(1)
+	case '=':
+		table.MarkSame()
+	case 'i':
+		table.InvertMarks()
+	case 'm':
+		table.ShowOnlyMarked(!table.onlyMarked)
 	case '/':
 		table.StartFilter()
 	case 's':
@@ -340,7 +366,8 @@ func (table *Table) keepCellShown() {
 // watchMouse reads this tick's mouse.
 func (table *Table) watchMouse() {
 	point := stdimage.Pt(ebiten.CursorPosition())
-	if !point.In(table.widget.Rect) {
+	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
+	if !point.In(table.widget.Rect) && !table.pointer.dragging {
 		table.pointer.point = point
 		return
 	}
@@ -350,9 +377,10 @@ func (table *Table) watchMouse() {
 		}
 		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Scale)
 	}
-	table.Pointer(point,
-		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
-		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, Modifiers{
+		Shift:   ebiten.IsKeyPressed(ebiten.KeyShift),
+		Control: ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta),
+	})
 }
 
 // scroll moves the lines on show by rows, and the columns by pixels.
@@ -364,10 +392,27 @@ func (table *Table) scroll(rows int, pixels float64) {
 // Pointer acts on the mouse: a click on a column's name sorts by it, a
 // press on a line puts the cursor there and picks its column, or in the
 // gutter the whole row. A click on a link opens it, on a group folds it,
-// on the gutter's mark marks the row and on its arrow opens the row. A
-// plain cell is only picked, so picking cells leaves rows as they are.
-func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool) {
+// and on the gutter's arrow opens the row. A plain cell is only picked, so
+// picking cells leaves rows as they are. A press on the gutter's mark
+// marks the row, and dragged on marks those passed; Shift+click marks
+// from the anchor to the row, and Ctrl+click marks or unmarks a row
+// anywhere on it, dragged on those passed too, or a group on its header.
+func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers Modifiers) {
 	table.pointer.point = point
+	if table.pointer.dragging {
+		if at := table.lineAt(point.Y); at >= 0 {
+			table.markLines(table.pointer.dragLine, at, table.pointer.dragMark)
+			table.pointer.dragLine = at
+			table.marksChanged()
+		}
+		if released {
+			table.pointer.dragging = false
+		}
+		return
+	}
+	if pressed && table.markPress(point, modifiers) {
+		return
+	}
 	if pressed {
 		table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header = -1, -1, false
 		if table.inHeader(point) {
@@ -384,6 +429,9 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool) {
 		table.pointer.pressedColumn = table.columnAt(point.X)
 		// The gutter picks the whole row, so it copies whole.
 		table.cell = table.pointer.pressedColumn
+		if current := table.lines[at]; current.kind == rowLine {
+			table.anchor = current.row
+		}
 	}
 	if !released {
 		return
@@ -410,9 +458,46 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool) {
 		case column >= 0 && table.link(current.row, column) == nil:
 			return
 		case column < 0 && table.inMarkGutter(point.X):
-			table.Mark(current.row, !table.marked[current.row])
 			return
 		}
 	}
 	table.open(at, column)
+}
+
+// startDrag marks or unmarks a row, and goes on doing so over the rows
+// the mouse passes until it is let go.
+func (table *Table) startDrag(at int, row int) {
+	table.cursor = at
+	marked := !table.marked[row]
+	table.Mark(row, marked)
+	table.pointer.dragging, table.pointer.dragMark, table.pointer.dragLine = true, marked, at
+}
+
+// markPress acts on a press that marks: Shift or Control held, or on the
+// gutter's mark. It says whether it did.
+func (table *Table) markPress(point stdimage.Point, modifiers Modifiers) bool {
+	if table.inHeader(point) {
+		return false
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 {
+		return false
+	}
+	current := table.lines[at]
+	table.pointer.pressedLine = -1
+	switch {
+	case modifiers.Shift:
+		table.MarkTo(at)
+	case modifiers.Control && current.kind == groupLine:
+		table.cursor = at
+		table.MarkGroup(current.group)
+	case modifiers.Control && current.kind == rowLine:
+		table.startDrag(at, current.row)
+	case current.kind == rowLine && table.columnAt(point.X) < 0 && table.inMarkGutter(point.X):
+		table.cell = -1
+		table.startDrag(at, current.row)
+	default:
+		return false
+	}
+	return true
 }

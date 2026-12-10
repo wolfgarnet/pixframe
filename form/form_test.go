@@ -142,7 +142,12 @@ func TestMouse(t *testing.T) {
 	choice := layout.fields[2]
 	modal.Click(choice.Min.Add(stdimage.Pt(5, 5)))
 	assert.Equal(t, 2, modal.Focused())
-	assert.Equal(t, "blue", modal.Text(2), "a click on a choice picks the next")
+	require.True(t, modal.ListOpen(), "a click on a choice opens its list")
+	assert.Equal(t, coreframe.CursorPointer, modal.CursorAt(modal.listBox().Min.Add(stdimage.Pt(2, 2))))
+	blue := modal.listBox().Min.Add(stdimage.Pt(5, int(1.5*modal.lineHeight())))
+	modal.Click(blue)
+	assert.False(t, modal.ListOpen())
+	assert.Equal(t, "blue", modal.Text(2), "a click on an option picks it")
 
 	name := layout.fields[0]
 	modal.Click(name.Min.Add(stdimage.Pt(5, 5)))
@@ -215,4 +220,76 @@ func TestCursor(t *testing.T) {
 	assert.Equal(t, coreframe.CursorPointer, modal.CursorAt(inside(layout.fields[2])), "a choice")
 	assert.Equal(t, coreframe.CursorDefault, modal.CursorAt(inside(layout.fields[0])), "text: TextBox's")
 	assert.True(t, modal.inField(inside(layout.fields[0])))
+}
+
+func TestDropdownKeys(t *testing.T) {
+	modal := testModal(t)
+	ran := false
+	modal.Open(findForm, func(Values) { ran = true })
+	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyTab, false)
+	modal.Type(" ")
+	require.True(t, modal.ListOpen(), "space opens the list")
+	modal.Key(ebiten.KeyArrowDown, false)
+	modal.Key(ebiten.KeyArrowDown, false)
+	assert.Equal(t, "any", modal.Text(2), "lighting an option doesn't pick it")
+	modal.Key(ebiten.KeyEscape, false)
+	assert.False(t, modal.ListOpen())
+	assert.True(t, modal.IsOpen(), "Escape closes the list, not the form")
+	assert.Equal(t, "any", modal.Text(2))
+
+	modal.OpenList()
+	modal.Type("r")
+	modal.Type("r")
+	modal.Key(ebiten.KeyEnter, false)
+	assert.Equal(t, "rose", modal.Text(2), "letters light, Enter picks")
+	assert.False(t, ran, "Enter in the list doesn't run the form")
+
+	modal.OpenList()
+	modal.Key(ebiten.KeyHome, false)
+	modal.Type(" ")
+	assert.Equal(t, "any", modal.Text(2), "space picks too")
+
+	modal.OpenList()
+	modal.Key(ebiten.KeyEnd, false)
+	modal.Key(ebiten.KeyTab, false)
+	assert.Equal(t, "rose", modal.Text(2), "Tab picks and goes on")
+	assert.Equal(t, 0, modal.Focused())
+
+	modal.OpenList()
+	assert.False(t, modal.ListOpen(), "only a choice has a list")
+}
+
+func TestAClickElsewhereClosesTheList(t *testing.T) {
+	modal := testModal(t)
+	modal.Open(findForm, nil)
+	choice := modal.layOut().fields[2].Min.Add(stdimage.Pt(5, 5))
+	modal.Click(choice)
+	require.True(t, modal.ListOpen())
+	modal.Click(stdimage.Pt(2, 2))
+	assert.False(t, modal.ListOpen())
+	assert.True(t, modal.IsOpen())
+	modal.Click(choice)
+	modal.Click(choice)
+	assert.False(t, modal.ListOpen(), "a second click on the choice closes it")
+	assert.Equal(t, "any", modal.Text(2))
+}
+
+func TestStepper(t *testing.T) {
+	modal := testModal(t)
+	stepped := Form{Fields: []Field{{Name: "on", Kind: Choice, Picker: Stepper, Choices: []string{"on", "off", "auto"}}}}
+	modal.Open(stepped, nil)
+	modal.Type(" ")
+	assert.False(t, modal.ListOpen(), "a stepper has no list")
+	assert.Equal(t, "off", modal.Text(0), "space steps")
+	modal.OpenList()
+	assert.False(t, modal.ListOpen())
+	box := modal.layOut().fields[0]
+	modal.Click(stdimage.Pt(box.Max.X-3, box.Min.Y+3))
+	assert.Equal(t, "auto", modal.Text(0), "the right half steps on")
+	modal.Click(stdimage.Pt(box.Min.X+3, box.Min.Y+3))
+	assert.Equal(t, "off", modal.Text(0), "the left half steps back")
+	modal.Key(ebiten.KeyArrowLeft, false)
+	modal.Key(ebiten.KeyArrowLeft, false)
+	assert.Equal(t, "auto", modal.Text(0), "round again")
 }

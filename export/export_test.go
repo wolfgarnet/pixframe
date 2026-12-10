@@ -1,0 +1,163 @@
+package export
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/form"
+	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+var columns = []table.Column{
+	{Name: "Name", Kind: table.Text},
+	{Name: "Hours", Kind: table.Decimal},
+	{Name: "Days", Kind: table.Integer},
+	{Name: "Note", Kind: table.Text},
+}
+
+var rows = []table.Row{
+	{Cells: []table.Cell{table.TextCell("Ada"), table.DecimalCell("10.50", 10.5), table.IntegerCell(3), table.TextCell(`a "quote", | and a pipe`)}},
+	{Cells: []table.Cell{table.TextCell("Bo"), table.DecimalCell("", 0), table.IntegerCell(12), table.TextCell("two\nlines")}},
+	{Cells: []table.Cell{table.TextCell("Æsa"), table.DecimalCell("1 234,50", 1234.5)}},
+}
+
+func TestWrite(t *testing.T) {
+	tests := []struct {
+		format Format
+		places []int
+		want   string
+	}{
+		{CSV, []int{0, 1}, "Name,Hours,Days,Note\n" +
+			"Ada,10.50,3,\"a \"\"quote\"\", | and a pipe\"\n" +
+			"Bo,,12,\"two\nlines\"\n"},
+		{JSON, []int{0, 1, 2}, "[\n" +
+			`  {"Name": "Ada", "Hours": 10.50, "Days": 3, "Note": "a \"quote\", | and a pipe"},` + "\n" +
+			`  {"Name": "Bo", "Hours": null, "Days": 12, "Note": "two\nlines"},` + "\n" +
+			`  {"Name": "Æsa", "Hours": 1234.5, "Days": null, "Note": ""}` + "\n" +
+			"]\n"},
+		{JSON, nil, "[]\n"},
+		{Markdown, []int{1, 0}, "| Name | Hours | Days | Note |\n" +
+			"| --- | ---: | ---: | --- |\n" +
+			"| Bo |  | 12 | two lines |\n" +
+			"| Ada | 10.50 | 3 | a \"quote\", \\| and a pipe |\n"},
+		{Text, []int{0, 1, 2}, "" +
+			"Name     Hours  Days  Note\n" +
+			"----  --------  ----  -----------------------\n" +
+			"Ada      10.50     3  a \"quote\", | and a pipe\n" +
+			"Bo                12  two lines\n" +
+			"Æsa   1 234,50\n"},
+	}
+	for _, test := range tests {
+		t.Run(string(test.format), func(t *testing.T) {
+			data, err := Write(test.format, columns, rows, test.places)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, string(data))
+		})
+	}
+	_, err := Write("YAML", columns, rows, nil)
+	assert.Error(t, err)
+}
+
+func TestPath(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	dialog := &Dialog{Options: Options{Name: "sales", Directory: "/data"}}
+	tests := []struct {
+		format Format
+		given  string
+		want   string
+	}{
+		{CSV, "", "/data/sales.csv"},
+		{Markdown, " march ", "/data/march.md"},
+		{JSON, "march.out", "/data/march.out"},
+		{Text, "/tmp/x", "/tmp/x.txt"},
+		{CSV, "~/x", filepath.Join(home, "x.csv")},
+	}
+	for _, test := range tests {
+		t.Run(test.given, func(t *testing.T) {
+			assert.Equal(t, test.want, dialog.Path(test.format, test.given))
+		})
+	}
+	assert.Equal(t, "export/x.csv", (&Dialog{}).Path(CSV, "export/x"), "no directory: where the app runs")
+	assert.Equal(t, "export.csv", (&Dialog{}).Path(CSV, ""), "no name: export")
+}
+
+// testDialog is a dialog over a table of the rows above, its clipboard
+// and its reports recorded.
+func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table, *[]string, *[]string) {
+	t.Helper()
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	kit := widgets.Kit{Theme: &theme, Scale: 1}
+	source := table.New(kit, &face, columns)
+	source.SetRows(rows)
+	modal := form.New(kit, &face)
+	var copied, reports []string
+	dialog := NewDialog(modal, source, Options{
+		Name:      "people",
+		Directory: t.TempDir(),
+		Copy: func(value string) error {
+			copied = append(copied, value)
+			return nil
+		},
+		Done: func(message string, err error) {
+			if err != nil {
+				message = "error: " + err.Error()
+			}
+			reports = append(reports, message)
+		},
+	})
+	return dialog, modal, source, &copied, &reports
+}
+
+func TestDialog(t *testing.T) {
+	dialog, modal, source, copied, reports := testDialog(t)
+	dialog.Open()
+	assert.Equal(t, "CSV", modal.Text(0))
+	assert.Equal(t, allShown, modal.Text(1), "nothing marked: every row first")
+	require.True(t, modal.Submit())
+	assert.Equal(t, []string{"Copied 3 rows as CSV"}, *reports)
+	require.Len(t, *copied, 1)
+
+	source.Mark(1, true)
+	dialog.Open()
+	assert.Equal(t, marked, modal.Text(1), "marked rows first when there are some")
+	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyArrowRight, false) // to a file
+	require.True(t, modal.Submit())
+	path := filepath.Join(dialog.Options.Directory, "people.csv")
+	assert.Equal(t, "Wrote 1 row as CSV to "+path, (*reports)[1])
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "Name,Hours,Days,Note\nBo,,12,\"two\nlines\"\n", string(data))
+
+	dialog.Open()
+	assert.Equal(t, file, modal.Text(2), "starts from the last answer")
+}
+
+func TestDialogReportsAFileNotWritten(t *testing.T) {
+	dialog, modal, _, _, reports := testDialog(t)
+	dialog.Open()
+	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyArrowRight, false)
+	modal.Key(ebiten.KeyTab, false)
+	blocker := filepath.Join(dialog.Options.Directory, "a file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
+	modal.Type(filepath.Join(blocker, "x")) // a folder that is a file
+	require.True(t, modal.Submit())
+	require.Len(t, *reports, 1)
+	assert.Contains(t, (*reports)[0], "error: writing")
+}

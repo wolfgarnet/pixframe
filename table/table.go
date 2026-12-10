@@ -126,6 +126,10 @@ type Table struct {
 	// marked. Both by the row's place in rows.
 	expanded map[int][]detail.Field
 	marked   map[int]bool
+	// anchor is the row a range of marks starts from, -1 for none;
+	// onlyMarked shows only the marked rows.
+	anchor     int
+	onlyMarked bool
 
 	// lines are what is on show, built again when anything above changes;
 	// shown are the rows that pass the filter, in order.
@@ -182,6 +186,7 @@ func New(kit widgets.Kit, face *text.Face, columns []Column) *Table {
 		expanded:    map[int][]detail.Field{},
 		marked:      map[int]bool{},
 		cell:        -1,
+		anchor:      -1,
 		pointer:     pointerState{pressedLine: -1, pressedColumn: -1},
 	}
 	table.rebuild()
@@ -194,6 +199,7 @@ func (table *Table) SetRows(rows []Row) {
 	table.rows = rows
 	table.expanded = map[int][]detail.Field{}
 	table.marked = map[int]bool{}
+	table.anchor, table.onlyMarked = -1, false
 	table.widths, table.decimals = nil, nil
 	for index, column := range table.columns {
 		width := len([]rune(column.Name)) + 2 // room for the sort arrow
@@ -268,25 +274,6 @@ func (table *Table) GroupBy(column int) {
 
 // Grouping is the column grouped by, -1 for none.
 func (table *Table) Grouping() int { return table.groupColumn }
-
-// Mark marks a row, or unmarks it.
-func (table *Table) Mark(row int, marked bool) {
-	if marked {
-		table.marked[row] = true
-	} else {
-		delete(table.marked, row)
-	}
-}
-
-// MarkShown marks every row that passes the filter.
-func (table *Table) MarkShown() {
-	for _, index := range table.shown {
-		table.marked[index] = true
-	}
-}
-
-// ClearMarks unmarks every row.
-func (table *Table) ClearMarks() { table.marked = map[int]bool{} }
 
 // Expand opens a row to show its detail, or closes it.
 func (table *Table) Expand(row int, open bool) {
@@ -370,7 +357,7 @@ func (table *Table) rebuild() {
 	column, filter := table.filterParts()
 	table.shown = table.shown[:0]
 	for index, row := range table.rows {
-		if table.passes(row, column, filter) {
+		if table.passes(row, column, filter) && (!table.onlyMarked || table.marked[index]) {
 			table.shown = append(table.shown, index)
 		}
 	}
