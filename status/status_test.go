@@ -1,0 +1,48 @@
+package status
+
+import (
+	"testing"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+func TestShown(t *testing.T) {
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	bar.Left, bar.Right = "Local database · read only", "4 rows"
+
+	shown, role := bar.Shown()
+	assert.Equal(t, "Local database · read only", shown)
+	assert.Empty(t, role)
+
+	board := &notice.Board{}
+	bar.Notices = board
+	board.Notify("Exported")
+	shown, role = bar.Shown()
+	assert.Equal(t, "Exported", shown, "a fresh notice over the left text")
+	assert.Equal(t, "notice", role)
+
+	board.SetProblem("No connection")
+	shown, role = bar.Shown()
+	assert.Equal(t, "No connection", shown, "a problem over a notice")
+	assert.Equal(t, "problem", role)
+
+	board.SetProblem("")
+	for range notice.Showing * ebiten.TPS() {
+		bar.Update(&widget.UpdateObject{})
+	}
+	shown, _ = bar.Shown()
+	assert.Equal(t, "Local database · read only", shown, "the bar ticked the notice away")
+}

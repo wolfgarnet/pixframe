@@ -1,0 +1,233 @@
+package menu
+
+import (
+	stdimage "image"
+	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+// testBar is a bar of two menus, File and View, View with a submenu, laid
+// out along the top of an 800 by 600 window. ran collects what ran.
+func testBar(t *testing.T) (*Bar, *[]string) {
+	t.Helper()
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	var ran []string
+	run := func(name string) func() { return func() { ran = append(ran, name) } }
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face, []Menu{
+		{Name: "&File", Items: []Item{
+			Action(coreframe.Action{Name: "Open", Key: "ctrl+o", Run: run("open")}),
+			Separator,
+			{Name: "Quit", Key: "ctrl+q", Run: run("quit")},
+		}},
+		{Name: "&View", Items: []Item{
+			{Name: "Zoom", Items: []Item{
+				{Name: "In", Run: run("in")},
+				{Name: "Out", Run: run("out")},
+			}},
+			{Name: "Refresh", Run: run("refresh")},
+		}},
+	})
+	_, height := bar.PreferredSize()
+	bar.SetLocation(stdimage.Rect(0, 0, 800, height))
+	return bar, &ran
+}
+
+func TestLetter(t *testing.T) {
+	tests := []struct {
+		name string
+		want rune
+	}{
+		{"&File", 'f'},
+		{"Fi&le", 'l'},
+		{"View", 'v'},
+		{"", 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, Letter(test.name))
+		})
+	}
+}
+
+func TestNextItemPassesSeparators(t *testing.T) {
+	items := []Item{{Name: "A"}, Separator, {Name: "B"}}
+	tests := []struct {
+		name      string
+		from      int
+		direction int
+		want      int
+	}{
+		{"first down from none", -1, 1, 0},
+		{"last up from none", -1, -1, 2},
+		{"over a separator", 0, 1, 2},
+		{"round from the end", 2, 1, 0},
+		{"round from the start", 0, -1, 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, nextItem(items, test.from, test.direction))
+		})
+	}
+	assert.Equal(t, -1, nextItem([]Item{Separator}, -1, 1), "nothing to pick")
+}
+
+func TestKeys(t *testing.T) {
+	bar, ran := testBar(t)
+	bar.OpenMenu(0, true)
+	assert.Equal(t, "Open", bar.Selected(), "opened by a key: the first item picked")
+
+	bar.Key(ebiten.KeyArrowDown)
+	assert.Equal(t, "Quit", bar.Selected(), "over the separator")
+	bar.Key(ebiten.KeyArrowRight)
+	assert.Equal(t, "Zoom", bar.Selected(), "on to the next menu")
+
+	bar.Key(ebiten.KeyArrowRight)
+	assert.Equal(t, "In", bar.Selected(), "into the submenu")
+	bar.Key(ebiten.KeyEscape)
+	assert.Equal(t, "Zoom", bar.Selected(), "Escape closes one level")
+	bar.Key(ebiten.KeyEnter)
+	assert.Equal(t, "In", bar.Selected(), "Enter opens a submenu")
+	bar.Key(ebiten.KeyArrowDown)
+	bar.Key(ebiten.KeyEnter)
+	assert.Equal(t, []string{"out"}, *ran)
+	assert.False(t, bar.IsOpen(), "running an item closes the menus")
+
+	bar.OpenMenu(1, true)
+	bar.Key(ebiten.KeyArrowLeft)
+	assert.Equal(t, "Open", bar.Selected(), "back to the menu before")
+	bar.Key(ebiten.KeyEscape)
+	assert.False(t, bar.IsOpen())
+}
+
+func TestMouse(t *testing.T) {
+	bar, ran := testBar(t)
+	view := bar.titles()[1]
+	bar.OpenMenu(0, false)
+	assert.Empty(t, bar.Selected(), "opened by a click: nothing picked")
+
+	bar.Pointer(view.Min.Add(stdimage.Pt(2, 2)), false, false)
+	require.Equal(t, 1, bar.open, "hovering another name opens its menu")
+
+	bar.place()
+	zoom := bar.levels[0].box.Min.Add(stdimage.Pt(4, 4))
+	bar.Pointer(zoom, false, false)
+	require.Len(t, bar.levels, 2, "hovering a submenu's item opens it")
+
+	out := bar.levels[1].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight())+4))
+	bar.Pointer(out, true, false)
+	bar.Pointer(out, false, true)
+	assert.Equal(t, []string{"out"}, *ran, "a press and release on an item runs it")
+	assert.False(t, bar.IsOpen())
+
+	bar.OpenMenu(0, false)
+	bar.Pointer(stdimage.Pt(700, 500), true, false)
+	assert.False(t, bar.IsOpen(), "a press outside closes the menus")
+}
+
+func TestARestingMouseLeavesTheKeysPick(t *testing.T) {
+	bar, _ := testBar(t)
+	bar.OpenMenu(0, true)
+	bar.place()
+	quit := bar.levels[0].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight()+bar.separatorHeight())+4))
+	bar.Pointer(quit, false, false)
+	require.Equal(t, "Quit", bar.Selected())
+	bar.Key(ebiten.KeyArrowDown)
+	bar.Pointer(quit, false, false)
+	assert.Equal(t, "Open", bar.Selected(), "the mouse didn't move")
+}
+
+func TestRegister(t *testing.T) {
+	bar, _ := testBar(t)
+	var window coreframe.Window
+	bar.Register(&window)
+	assert.Nil(t, window.TopOverlay())
+	bar.OpenMenu(0, true)
+	assert.NotNil(t, window.TopOverlay(), "an open menu is an overlay")
+	assert.True(t, window.TakesKeys())
+}
+
+func TestAltTap(t *testing.T) {
+	tests := []struct {
+		name  string
+		ticks [][2]bool // Alt down, anything else down
+		want  bool
+	}{
+		{"pressed and let go", [][2]bool{{true, false}, {true, false}, {false, false}}, true},
+		{"a shortcut on the way", [][2]bool{{true, false}, {true, true}, {false, false}}, false},
+		{"pressed with another key", [][2]bool{{true, true}, {false, false}}, false},
+		{"let go with another key", [][2]bool{{true, false}, {false, true}}, false},
+		{"never pressed", [][2]bool{{false, false}, {false, false}}, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var tap altTap
+			tapped := false
+			for _, tick := range test.ticks {
+				tapped = tap.update(tick[0], tick[1])
+			}
+			assert.Equal(t, test.want, tapped)
+		})
+	}
+}
+
+func TestLettersInAMenu(t *testing.T) {
+	bar, ran := testBar(t)
+	bar.OpenMenu(0, false)
+	bar.Typed('Q')
+	assert.Equal(t, []string{"quit"}, *ran, "the one item with that letter runs, whatever its case")
+	assert.False(t, bar.IsOpen())
+
+	bar.OpenMenu(1, true)
+	bar.Typed('z')
+	assert.Equal(t, "In", bar.Selected(), "a submenu's letter opens it")
+	bar.Typed('x')
+	assert.Equal(t, "In", bar.Selected(), "no item with that letter: nothing")
+	bar.Typed('o')
+	assert.Equal(t, []string{"quit", "out"}, *ran)
+}
+
+func TestLettersPickInTurnWhenShared(t *testing.T) {
+	bar, ran := testBar(t)
+	bar.SetMenus([]Menu{{Name: "File", Items: []Item{{Name: "Save"}, {Name: "S&how"}, {Name: "Sort"}, {Name: "Export"}}}})
+	bar.OpenMenu(0, false)
+	bar.Typed('s')
+	assert.Equal(t, "Save", bar.Selected())
+	bar.Typed('s')
+	assert.Equal(t, "Sort", bar.Selected(), "Show is picked by h")
+	bar.Typed('s')
+	assert.Equal(t, "Save", bar.Selected(), "round again")
+	assert.Empty(t, *ran, "with several, none runs")
+	bar.Typed('h')
+	assert.False(t, bar.IsOpen())
+}
+
+func TestArmedBar(t *testing.T) {
+	bar, _ := testBar(t)
+	var window coreframe.Window
+	bar.Register(&window)
+	bar.Arm()
+	assert.True(t, bar.Armed())
+	assert.NotNil(t, window.TopOverlay(), "lit, the bar has the input")
+
+	bar.Typed('v')
+	assert.Equal(t, 1, bar.open, "a menu's letter opens it")
+	assert.False(t, bar.Armed())
+
+	bar.Close()
+	bar.Arm()
+	bar.Typed('q')
+	assert.False(t, bar.Armed(), "a letter no menu has puts the bar out")
+	assert.False(t, bar.IsOpen())
+}

@@ -98,3 +98,20 @@ func TestTable(t *testing.T) {
 	assert.Equal(t, "a     "+tag("D", " │ ")+tag("C", "x|y"), lines[2], "an escaped pipe stays in its cell")
 	assert.Equal(t, "longer"+tag("D", " │ ")+"2", lines[3])
 }
+
+func TestKeepBrackets(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"a bracket and a space keep their width", "[ / ]", "[ / ]"},
+		{"a bracket before a letter", "[x]", "[ x]"},
+		{"no bracket", "ctrl+c", "ctrl+c"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, KeepBrackets(test.value))
+		})
+	}
+}

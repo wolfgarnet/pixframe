@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +23,26 @@ func TestBuilds(t *testing.T) {
 			require.NoError(t, example.window.Update())
 		})
 	}
+}
+
+func TestMenuAndStatusBar(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "Picked: apple", example.status.Left)
+
+	example.menus.OpenMenu(1, true)
+	example.menus.Key(ebiten.KeyArrowDown)
+	example.menus.Key(ebiten.KeyArrowRight)
+	example.menus.Key(ebiten.KeyArrowDown)
+	example.menus.Key(ebiten.KeyEnter) // View, Fruit, banana
+	assert.Equal(t, "banana", example.list.SelectedEntry())
+	assert.Equal(t, "Picked: banana", example.status.Left)
+
+	example.startWork()
+	example.window.CancelBlock()
+	text, role := example.status.Shown()
+	assert.Equal(t, "Cancelled", text, "the window's notices show in the status bar")
+	assert.Equal(t, "notice", role)
 }
 
 func TestAboutIsAnOverlay(t *testing.T) {

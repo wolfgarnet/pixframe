@@ -1,6 +1,6 @@
 // Command example is the smallest app on the framework: a window in the
-// house style, with a list, a button that counts, an overlay, and work that
-// blocks the window. It shows how an app starts, and building it shows the
+// house style, with a menu bar and a status bar, a list, a button that
+// counts, an overlay, and work that blocks the window. It shows how an app starts, and building it shows the
 // framework stands alone.
 package main
 
@@ -20,6 +20,8 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/menu"
+	"github.com/wolfgarnet/goreview/coreframe/status"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -45,6 +47,8 @@ type example struct {
 	theme   look.Theme
 	list    *widget.List
 	count   *widget.Text
+	menus   *menu.Bar
+	status  *status.Bar
 	presses int
 	// about is the overlay, open while aboutOpen.
 	about     *ebitenui.UI
@@ -73,7 +77,7 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 
 	result.list = kit.List(&face, int(200*scale),
 		func(entry any) string { return entry.(string) },
-		func(entry any) {},
+		func(entry any) { result.showPicked() },
 	)
 	result.list.SetEntries([]any{"apple", "banana", "cherry", "damson"})
 	result.list.SetSelectedEntry("apple")
@@ -107,15 +111,31 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
 	)
 
-	root := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.Background)),
+	content := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
 			widget.GridLayoutOpts.Spacing(int(6*scale), 0),
 		)),
 	)
-	root.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
+	content.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
+
+	result.menus = menu.New(kit, &face, result.menuList())
+	result.menus.Register(result.window)
+	result.status = status.New(kit, &face)
+	result.status.Notices = &result.window.Notices
+	result.status.Right = "Escape twice quits"
+	result.showPicked()
+
+	// The menu bar, the content, the status bar.
+	root := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.Background)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true, false}),
+		)),
+	)
+	root.AddChild(result.menus, content, result.status)
 	result.window.UI = &ebitenui.UI{Container: root}
 
 	panel := widget.NewContainer(
@@ -136,6 +156,41 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	})
 	result.window.AddPoll(result.pollWork)
 	return result, nil
+}
+
+// menuList is the menu bar's menus. Fruit is a submenu, picking from the
+// list.
+func (example *example) menuList() []menu.Menu {
+	var fruit []menu.Item
+	for _, entry := range example.list.Entries() {
+		name := entry.(string)
+		fruit = append(fruit, menu.Item{Name: name, Run: func() {
+			// Picked in code, the list says nothing: say it here.
+			example.list.SetSelectedEntry(name)
+			example.showPicked()
+		}})
+	}
+	return []menu.Menu{
+		{Name: "&File", Items: []menu.Item{
+			menu.Action(coreframe.Action{Name: "Press", Run: example.press}),
+			menu.Action(coreframe.Action{Name: "Work", Run: example.startWork}),
+			menu.Separator,
+			menu.Action(coreframe.Action{Name: "Quit", Key: "ctrl+q", Run: example.window.Quit}),
+		}},
+		{Name: "&View", Items: []menu.Item{
+			menu.Action(coreframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
+			{Name: "Fruit", Items: fruit},
+		}},
+	}
+}
+
+// showPicked says in the status bar which fruit is picked.
+func (example *example) showPicked() {
+	if example.status == nil {
+		return
+	}
+	picked, _ := example.list.SelectedEntry().(string)
+	example.status.Left = "Picked: " + picked
 }
 
 // press counts a press, and says so under the button.

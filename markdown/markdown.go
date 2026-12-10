@@ -437,6 +437,26 @@ func Text(text string, hex string) string {
 	return colour(hex, escape(text))
 }
 
+// KeepBrackets keeps every bracket in value from being read as a tag,
+// keeping the text's width where it can: a space after a bracket becomes
+// the no-break space escape uses, and only a bracket before anything else
+// grows by one. Keys such as "[ / ]" so stay lined up in a column.
+func KeepBrackets(value string) string {
+	var escaped strings.Builder
+	runes := []rune(value)
+	for index := 0; index < len(runes); index++ {
+		escaped.WriteRune(runes[index])
+		if runes[index] != '[' {
+			continue
+		}
+		escaped.WriteRune('\u00a0')
+		if index+1 < len(runes) && runes[index+1] == ' ' {
+			index++
+		}
+	}
+	return escaped.String()
+}
+
 // colour wraps text in a colour tag; an empty colour leaves it as it is.
 func colour(hex string, text string) string {
 	if hex == "" || text == "" {
