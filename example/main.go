@@ -1,18 +1,23 @@
 // Command example is the smallest app on the framework: a window in the
-// house style, with a list and a button. It shows how an app starts, and
-// building it shows the framework stands alone.
+// house style, with a list, a button that counts, an overlay, and work that
+// blocks the window. It shows how an app starts, and building it shows the
+// framework stands alone.
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
@@ -25,26 +30,36 @@ func main() {
 	}
 	ebiten.SetWindowSize(800, 500)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	if err := ebiten.RunGame(example); err != nil {
+	if err := ebiten.RunGame(example.window); err != nil {
 		log.Fatal(err)
 	}
 }
 
-// example is the app: a list of fruit on the left, and beside it a button
-// and how often it was pressed.
+// workTime is how long the example's work takes.
+const workTime = 3 * time.Second
+
+// example is the app: a list of fruit on the left, and beside it buttons
+// to count, to open an overlay about the fruit picked, and to work.
 type example struct {
-	ui      *ebitenui.UI
-	scale   float64
+	window  *coreframe.Window
 	theme   look.Theme
 	list    *widget.List
-	button  *widget.Button
 	count   *widget.Text
 	presses int
+	// about is the overlay, open while aboutOpen.
+	about     *ebitenui.UI
+	aboutText *widget.Text
+	aboutOpen bool
+	// working delivers the work's result; block is the window waiting
+	// for it, and cancel stops it.
+	working chan string
+	block   *coreframe.Block
+	cancel  context.CancelFunc
 }
 
 // newExample builds the window from a theme, at a scale.
 func newExample(palette look.Theme, scale float64) (*example, error) {
-	result := &example{scale: scale}
+	result := &example{}
 	// A live theme, so widgets follow if the palette changes in place.
 	result.theme = look.Live(&palette)
 	kit := widgets.Kit{Theme: &result.theme, Scale: scale}
@@ -54,21 +69,25 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		return nil, fmt.Errorf("making the window's face: %w", err)
 	}
 	face := text.Face(plain)
+	result.window = &coreframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
 
 	result.list = kit.List(&face, int(200*scale),
 		func(entry any) string { return entry.(string) },
 		func(entry any) {},
 	)
 	result.list.SetEntries([]any{"apple", "banana", "cherry", "damson"})
+	result.list.SetSelectedEntry("apple")
 
-	label := &widget.ButtonTextColor{Idle: result.theme.Text, Hover: result.theme.Text, Pressed: result.theme.Text}
-	result.button = widget.NewButton(
-		widget.ButtonOpts.Image(kit.ToggleImage(false)),
-		widget.ButtonOpts.Text("Press", &face, label),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
-		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(kit.Tooltip(&face, "Counts how often it is pressed"))),
-		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { result.press() }),
-	)
+	button := func(label string, tip string, clicked func()) *widget.Button {
+		colours := &widget.ButtonTextColor{Idle: result.theme.Text, Hover: result.theme.Text, Pressed: result.theme.Text}
+		return widget.NewButton(
+			widget.ButtonOpts.Image(kit.ToggleImage(false)),
+			widget.ButtonOpts.Text(label, &face, colours),
+			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
+			widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(kit.Tooltip(&face, tip))),
+			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
+		)
+	}
 
 	side := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
@@ -81,7 +100,12 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
 		widget.RowLayoutOpts.Spacing(int(8*scale)),
 	)))
-	beside.AddChild(result.button, result.count)
+	beside.AddChild(
+		button("Press", "Counts how often it is pressed", result.press),
+		result.count,
+		button("About", "Opens a page about the fruit picked; Escape closes it", result.openAbout),
+		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
+	)
 
 	root := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.Background)),
@@ -92,7 +116,25 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		)),
 	)
 	root.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
-	result.ui = &ebitenui.UI{Container: root}
+	result.window.UI = &ebitenui.UI{Container: root}
+
+	panel := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
+			widget.RowLayoutOpts.Spacing(int(8*scale)),
+		)),
+	)
+	result.aboutText = widget.NewText(widget.TextOpts.Text("", &face, result.theme.Text))
+	panel.AddChild(result.aboutText, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
+	result.about = kit.WindowModal(panel)
+	result.window.AddOverlay(coreframe.Overlay{
+		Open:   func() bool { return result.aboutOpen },
+		Update: result.updateAbout,
+		Draw:   func(screen *ebiten.Image) { result.about.Draw(screen) },
+	})
+	result.window.AddPoll(result.pollWork)
 	return result, nil
 }
 
@@ -102,15 +144,57 @@ func (example *example) press() {
 	example.count.Label = fmt.Sprintf("Pressed %d times", example.presses)
 }
 
-func (example *example) Update() error {
-	example.ui.Update()
-	return nil
+// openAbout opens the overlay about the fruit picked.
+func (example *example) openAbout() {
+	picked, _ := example.list.SelectedEntry().(string)
+	example.aboutText.Label = fmt.Sprintf("You picked %s.", picked)
+	example.aboutOpen = true
 }
 
-func (example *example) Draw(screen *ebiten.Image) {
-	example.ui.Draw(screen)
+// updateAbout runs while the overlay is on top: Escape closes it.
+func (example *example) updateAbout() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		example.aboutOpen = false
+		return
+	}
+	example.about.Update()
 }
 
-func (example *example) Layout(outsideWidth int, outsideHeight int) (int, int) {
-	return int(float64(outsideWidth) * example.scale), int(float64(outsideHeight) * example.scale)
+// startWork runs the work in the background, the window blocked until
+// it is done or Escape cancels it.
+func (example *example) startWork() {
+	if example.working != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	results := make(chan string, 1)
+	example.working, example.cancel = results, cancel
+	example.block = example.window.Block("Working", coreframe.BlockOptions{Cancel: func() {
+		cancel()
+		example.window.Notices.Notify("Cancelled")
+	}})
+	go func() {
+		select {
+		case <-time.After(workTime):
+			results <- "Worked"
+		case <-ctx.Done():
+			results <- "Stopped"
+		}
+	}()
+}
+
+// pollWork takes the work's result on the UI's goroutine and ends its
+// block.
+func (example *example) pollWork() {
+	if example.working == nil {
+		return
+	}
+	select {
+	case result := <-example.working:
+		example.working = nil
+		example.cancel()
+		example.window.EndBlock(example.block)
+		example.count.Label = result
+	default:
+	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,34 @@ func TestBuilds(t *testing.T) {
 			assert.Len(t, example.list.Entries(), 4)
 			example.press()
 			assert.Equal(t, "Pressed 1 times", example.count.Label)
+			require.NoError(t, example.window.Update())
 		})
 	}
+}
+
+func TestAboutIsAnOverlay(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	example.openAbout()
+	assert.Equal(t, "You picked apple.", example.aboutText.Label)
+	assert.NotNil(t, example.window.TopOverlay())
+	assert.True(t, example.window.TakesKeys())
+}
+
+func TestWorkBlocksUntilCancelled(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	example.startWork()
+	assert.Equal(t, "Working", example.window.BlockedMessage())
+
+	example.window.CancelBlock() // Escape
+	assert.Empty(t, example.window.BlockedMessage(), "the window back at once")
+	deadline := time.Now().Add(10 * time.Second)
+	for example.working != nil {
+		require.True(t, time.Now().Before(deadline), "the work did not stop")
+		require.NoError(t, example.window.Update())
+		time.Sleep(time.Millisecond)
+	}
+	assert.Equal(t, "Stopped", example.count.Label)
+	assert.Equal(t, "Cancelled", example.window.Notices.Notice())
 }
