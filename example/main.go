@@ -18,6 +18,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/clip"
+	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/help"
 	"github.com/wolfgarnet/goreview/coreframe/look"
@@ -51,6 +53,7 @@ type example struct {
 	menus   *menu.Bar
 	status  *status.Bar
 	help    *help.Page
+	details *detail.Stack
 	presses int
 	// about is the overlay, open while aboutOpen.
 	about     *ebitenui.UI
@@ -79,7 +82,11 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 
 	result.list = kit.List(&face, int(200*scale),
 		func(entry any) string { return entry.(string) },
-		func(entry any) { result.showPicked() },
+		func(entry any) {
+			result.showPicked()
+			result.openLink(detail.Link{Kind: "fruit", ID: entry.(string)})
+		},
+		widget.ListOpts.AllowReselect(),
 	)
 	result.list.SetEntries([]any{"apple", "banana", "cherry", "damson"})
 	result.list.SetSelectedEntry("apple")
@@ -158,8 +165,60 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		Draw:   func(screen *ebiten.Image) { result.about.Draw(screen) },
 	})
 	result.help.Register(result.window)
+	// The details lie over the help, so a link followed from a page of
+	// keys would show; added last, they lie over everything.
+	result.details = detail.New(kit, &face)
+	result.details.OnLink = result.openLink
+	result.details.OnCopy = result.copy
+	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
 	return result, nil
+}
+
+// fruitFacts are what the example knows of its fruit: the colour, and the
+// plant it grows on.
+var fruitFacts = map[string][2]string{
+	"apple":  {"red or green", "apple tree"},
+	"banana": {"yellow", "banana plant"},
+	"cherry": {"dark red", "cherry tree"},
+	"damson": {"purple", "plum tree"},
+}
+
+// openLink shows what a link points to: a fruit, with a link to the plant
+// it grows on, or a plant, with links to its fruit. A real app would ask
+// its data, perhaps in the background, and show it when it came.
+func (example *example) openLink(link detail.Link) {
+	switch link.Kind {
+	case "fruit":
+		facts := fruitFacts[link.ID]
+		example.details.Show(detail.Detail{Title: "Fruit: " + link.ID, Sections: []detail.Section{
+			{Fields: []detail.Field{
+				{Label: "Name", Value: link.ID},
+				{Label: "Colour", Value: facts[0]},
+				{Label: "Grows on", Value: facts[1], Link: &detail.Link{Kind: "plant", ID: facts[1]}},
+			}},
+		}})
+	case "plant":
+		var fruit []detail.Field
+		for name, facts := range fruitFacts {
+			if facts[1] == link.ID {
+				fruit = append(fruit, detail.Field{Label: "Fruit", Value: name, Link: &detail.Link{Kind: "fruit", ID: name}})
+			}
+		}
+		example.details.Show(detail.Detail{Title: "Plant: " + link.ID, Sections: []detail.Section{
+			{Fields: []detail.Field{{Label: "Name", Value: link.ID}}},
+			{Name: "What grows on it", Fields: fruit},
+		}})
+	}
+}
+
+// copy puts a value on the clipboard, saying so in the status bar.
+func (example *example) copy(value string) {
+	if err := clip.Open().Write(value); err != nil {
+		example.window.Notices.SetProblem("Not copied: " + err.Error())
+		return
+	}
+	example.window.Notices.Notify("Copied " + value)
 }
 
 // keySections are the example's keys, for the help page.
@@ -170,6 +229,12 @@ var keySections = []help.Section{
 		{Key: "alt", Does: "light the menu bar; then a menu's letter opens it"},
 		{Key: "esc esc", Does: "quit"},
 		{Key: "ctrl+q", Does: "quit"},
+	}},
+	{Name: "Fruit", Keys: []help.Key{
+		{Key: "click", Does: "show a fruit's details; links open more, on top"},
+		{Key: "↑ ↓, enter", Does: "in the details: pick a field, open its link"},
+		{Key: "ctrl+c", Does: "in the details: copy the field picked"},
+		{Key: "esc", Does: "close the top details"},
 	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},
@@ -201,6 +266,10 @@ func (example *example) menuList() []menu.Menu {
 		}},
 		{Name: "&View", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
+			menu.Action(coreframe.Action{Name: "Details of the fruit picked", Run: func() {
+				picked, _ := example.list.SelectedEntry().(string)
+				example.openLink(detail.Link{Kind: "fruit", ID: picked})
+			}}),
 			{Name: "Fruit", Items: fruit},
 		}},
 		{Name: "&Help", Items: []menu.Item{

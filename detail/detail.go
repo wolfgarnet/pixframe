@@ -1,0 +1,478 @@
+// Package detail shows what a link points to in a modal over the window:
+// a title, and label and value pairs in sections. A value can be a link of
+// its own, which opens another modal on top, and Escape closes the top one,
+// so following links and coming back needs no pages.
+//
+// The framework never sees the app's data. A link names what it points to
+// by kind and ID; the app is asked to open it, finds what to show, perhaps
+// in the background, and shows it with Show.
+package detail
+
+import (
+	stdimage "image"
+	"image/color"
+	"math"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+// Link names what a value points to: its kind, such as "employee", and
+// its ID.
+type Link struct {
+	Kind string
+	ID   string
+}
+
+// Field is a label and its value. With Link set, the value is a link.
+type Field struct {
+	Label string
+	Value string
+	Link  *Link
+}
+
+// Section is a group of fields under a heading; the first may have none.
+type Section struct {
+	Name   string
+	Fields []Field
+}
+
+// Detail is what a modal shows.
+type Detail struct {
+	Title    string
+	Sections []Section
+}
+
+// Stack is the modals on show, the top one taking the input. Make it with
+// New and register it on the window.
+type Stack struct {
+	// OnLink asks the app to open a link: it shows what the link points
+	// to with Show, now or once it has it.
+	OnLink func(link Link)
+	// OnCopy, when set, copies a field's value: Ctrl+C on the field
+	// picked.
+	OnCopy func(value string)
+	// Bounds is the area modals are placed in; the window's, as a rule.
+	Bounds func() stdimage.Rectangle
+
+	kit     widgets.Kit
+	face    *text.Face
+	modals  []*modal
+	options text.DrawOptions
+	// pointer is where the mouse was last: only a move picks by hovering.
+	pointer stdimage.Point
+	// pressed is the field the mouse went down on, -1 for none.
+	pressed int
+}
+
+// modal is a detail on show.
+type modal struct {
+	detail Detail
+	// lines are the detail laid out at the width the modal had when last
+	// drawn, and fields each field's first line.
+	lines  []line
+	fields []int
+	// picked is the field picked, -1 for none; top the first line shown.
+	picked int
+	top    int
+	box    stdimage.Rectangle
+}
+
+// line is a line of a modal.
+type line struct {
+	label string
+	value string
+	// field is the field the line belongs to, -1 for a title, heading or
+	// gap.
+	field   int
+	heading bool
+}
+
+// New makes an empty stack.
+func New(kit widgets.Kit, face *text.Face) *Stack {
+	return &Stack{kit: kit, face: face, pressed: -1}
+}
+
+// Register adds the stack to the window as an overlay over those added
+// before it, placed in the window's bounds.
+func (stack *Stack) Register(window *coreframe.Window) {
+	if stack.Bounds == nil {
+		stack.Bounds = window.Bounds
+	}
+	window.AddOverlay(coreframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw})
+}
+
+// Show puts a detail on top of the modals on show, its first link picked.
+func (stack *Stack) Show(detail Detail) {
+	shown := &modal{detail: detail, picked: -1}
+	for index, field := range fields(detail) {
+		if field.Link != nil {
+			shown.picked = index
+			break
+		}
+	}
+	stack.modals = append(stack.modals, shown)
+	stack.pressed = -1
+}
+
+// IsOpen says whether a modal is on show.
+func (stack *Stack) IsOpen() bool {
+	return len(stack.modals) > 0
+}
+
+// Depth is how many modals are on show.
+func (stack *Stack) Depth() int {
+	return len(stack.modals)
+}
+
+// Title is the top modal's title, or "".
+func (stack *Stack) Title() string {
+	if !stack.IsOpen() {
+		return ""
+	}
+	return stack.modals[len(stack.modals)-1].detail.Title
+}
+
+// Picked is the field picked in the top modal, or false.
+func (stack *Stack) Picked() (Field, bool) {
+	if !stack.IsOpen() {
+		return Field{}, false
+	}
+	top := stack.modals[len(stack.modals)-1]
+	all := fields(top.detail)
+	if top.picked < 0 || top.picked >= len(all) {
+		return Field{}, false
+	}
+	return all[top.picked], true
+}
+
+// Close closes the top modal, back to the one under it.
+func (stack *Stack) Close() {
+	if stack.IsOpen() {
+		stack.modals = stack.modals[:len(stack.modals)-1]
+	}
+	stack.pressed = -1
+}
+
+// CloseAll closes every modal.
+func (stack *Stack) CloseAll() {
+	stack.modals = nil
+	stack.pressed = -1
+}
+
+// fields are a detail's fields in order, across its sections.
+func fields(detail Detail) []Field {
+	var all []Field
+	for _, section := range detail.Sections {
+		all = append(all, section.Fields...)
+	}
+	return all
+}
+
+// update runs while the stack is the top overlay.
+func (stack *Stack) update() {
+	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
+		stack.Key(ebiten.KeyEscape)
+		return
+	case keys.ControlPressed(ebiten.KeyC):
+		stack.Copy()
+		return
+	}
+	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyPageUp, ebiten.KeyPageDown,
+		ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
+		if inpututil.IsKeyJustPressed(key) {
+			stack.Key(key)
+			return
+		}
+	}
+	if _, wheel := ebiten.Wheel(); wheel != 0 {
+		stack.scroll(-int(math.Copysign(math.Ceil(math.Abs(wheel)), wheel)))
+	}
+	stack.Pointer(stdimage.Pt(ebiten.CursorPosition()),
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+}
+
+// Key acts on a key in the top modal: Escape closes it, the arrows pick a
+// field, Enter opens the field's link, and Page Up and Down scroll.
+func (stack *Stack) Key(key ebiten.Key) {
+	if !stack.IsOpen() {
+		return
+	}
+	top := stack.modals[len(stack.modals)-1]
+	count := len(fields(top.detail))
+	switch key {
+	case ebiten.KeyEscape:
+		stack.Close()
+	case ebiten.KeyArrowDown:
+		if count > 0 {
+			top.picked = min(top.picked+1, count-1)
+			stack.keepPickedShown(top)
+		}
+	case ebiten.KeyArrowUp:
+		if count > 0 {
+			top.picked = max(top.picked-1, 0)
+			stack.keepPickedShown(top)
+		}
+	case ebiten.KeyPageDown:
+		stack.scroll(stack.rows(top))
+	case ebiten.KeyPageUp:
+		stack.scroll(-stack.rows(top))
+	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
+		stack.follow(top.picked)
+	}
+}
+
+// Copy copies the picked field's value, as Ctrl+C does.
+func (stack *Stack) Copy() {
+	if field, ok := stack.Picked(); ok && stack.OnCopy != nil {
+		stack.OnCopy(field.Value)
+	}
+}
+
+// follow asks the app to open a field's link, if it has one.
+func (stack *Stack) follow(index int) {
+	top := stack.modals[len(stack.modals)-1]
+	all := fields(top.detail)
+	if index < 0 || index >= len(all) || all[index].Link == nil || stack.OnLink == nil {
+		return
+	}
+	stack.OnLink(*all[index].Link)
+}
+
+// Pointer acts on the mouse: hovering a field picks it, a press and
+// release on a link opens it, and a press outside the top modal closes it.
+func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool) {
+	if !stack.IsOpen() {
+		return
+	}
+	moved := point != stack.pointer
+	stack.pointer = point
+	top := stack.modals[len(stack.modals)-1]
+	stack.layOut(top)
+	if pressed && !point.In(top.box) {
+		stack.Close()
+		return
+	}
+	field := stack.fieldAt(top, point)
+	if field >= 0 && moved {
+		top.picked = field
+	}
+	if pressed {
+		stack.pressed = field
+	}
+	if released {
+		if field >= 0 && field == stack.pressed {
+			top.picked = field
+			stack.follow(field)
+		}
+		stack.pressed = -1
+	}
+}
+
+// scroll moves the top modal's lines by rows, within its length.
+func (stack *Stack) scroll(rows int) {
+	top := stack.modals[len(stack.modals)-1]
+	stack.layOut(top)
+	top.top = max(0, min(top.top+rows, len(top.lines)-stack.rows(top)))
+}
+
+// keepPickedShown scrolls the picked field into view.
+func (stack *Stack) keepPickedShown(top *modal) {
+	stack.layOut(top)
+	if top.picked < 0 || top.picked >= len(top.fields) {
+		return
+	}
+	first := top.fields[top.picked]
+	last := first
+	for last+1 < len(top.lines) && top.lines[last+1].field == top.picked {
+		last++
+	}
+	rows := stack.rows(top)
+	if first < top.top {
+		top.top = first
+	} else if last >= top.top+rows {
+		top.top = last - rows + 1
+	}
+}
+
+// geometry -----------------------------------------------------------
+
+func (stack *Stack) scale() float64 { return stack.kit.Scale }
+
+func (stack *Stack) lineHeight() float64 {
+	metrics := (*stack.face).Metrics()
+	return math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
+}
+
+func (stack *Stack) padding() float64 { return 16 * stack.scale() }
+
+// bounds is the area to place modals in.
+func (stack *Stack) bounds() stdimage.Rectangle {
+	if stack.Bounds != nil {
+		if bounds := stack.Bounds(); !bounds.Empty() {
+			return bounds
+		}
+	}
+	return stdimage.Rect(0, 0, int(1024*stack.scale()), int(768*stack.scale()))
+}
+
+// rows is how many lines a modal shows at once.
+func (stack *Stack) rows(shown *modal) int {
+	usable := float64(shown.box.Dy()) - 2*stack.padding()
+	return max(1, int(usable/stack.lineHeight()))
+}
+
+// layOut works out a modal's box and lines: as wide as half the window or
+// more, as tall as its lines up to most of the window, each above the one
+// under it set a little down and right so the stack shows.
+func (stack *Stack) layOut(shown *modal) {
+	depth := 0
+	for index, each := range stack.modals {
+		if each == shown {
+			depth = index
+		}
+	}
+	bounds := stack.bounds()
+	width := min(max(float64(bounds.Dx())/2, 520*stack.scale()), float64(bounds.Dx())-80*stack.scale())
+
+	face := *stack.face
+	labelWidth := 0.0
+	for _, field := range fields(shown.detail) {
+		labelWidth = max(labelWidth, text.Advance(field.Label, face))
+	}
+	gap := 2 * stack.padding()
+	character := text.Advance("x", face)
+	columns := max(10, int((width-2*stack.padding()-labelWidth-gap)/character))
+
+	shown.lines, shown.fields = nil, nil
+	shown.lines = append(shown.lines, line{value: shown.detail.Title, field: -1, heading: true})
+	index := 0
+	for _, section := range shown.detail.Sections {
+		shown.lines = append(shown.lines, line{field: -1})
+		if section.Name != "" {
+			shown.lines = append(shown.lines, line{value: section.Name, field: -1, heading: true})
+		}
+		for _, field := range section.Fields {
+			shown.fields = append(shown.fields, len(shown.lines))
+			wrapped := strings.Split(widgets.WrapWords(field.Value, columns), "\n")
+			for number, value := range wrapped {
+				label := ""
+				if number == 0 {
+					label = field.Label
+				}
+				shown.lines = append(shown.lines, line{label: label, value: value, field: index})
+			}
+			index++
+		}
+	}
+
+	height := min(float64(len(shown.lines))*stack.lineHeight()+2*stack.padding(), float64(bounds.Dy())*0.8)
+	offset := float64(depth) * 24 * stack.scale()
+	x := float64(bounds.Min.X) + (float64(bounds.Dx())-width)/2 + offset
+	y := float64(bounds.Min.Y) + float64(bounds.Dy())/8 + offset
+	shown.box = stdimage.Rect(int(x), int(y), int(x+width), int(y+height))
+	shown.top = max(0, min(shown.top, len(shown.lines)-stack.rows(shown)))
+}
+
+// labelWidth is the width of a modal's label column, gap included.
+func (stack *Stack) labelWidth(shown *modal) float64 {
+	width := 0.0
+	for _, field := range fields(shown.detail) {
+		width = max(width, text.Advance(field.Label, *stack.face))
+	}
+	return width + 2*stack.padding()
+}
+
+// fieldAt is the field at a point in a modal, or -1.
+func (stack *Stack) fieldAt(shown *modal, point stdimage.Point) int {
+	if !point.In(shown.box) {
+		return -1
+	}
+	row := int((float64(point.Y-shown.box.Min.Y) - stack.padding()) / stack.lineHeight())
+	if row < 0 || row >= stack.rows(shown) {
+		return -1
+	}
+	at := shown.top + row
+	if at >= len(shown.lines) {
+		return -1
+	}
+	return shown.lines[at].field
+}
+
+// drawing ------------------------------------------------------------
+
+// draw draws the modals, lowest first, each dimming what is under it.
+func (stack *Stack) draw(screen *ebiten.Image) {
+	theme := stack.kit.Theme
+	bounds := screen.Bounds()
+	for _, shown := range stack.modals {
+		stack.layOut(shown)
+		fill(screen, bounds, theme.Overlay)
+		border := int(max(1, math.Round(stack.scale())))
+		fill(screen, shown.box.Inset(-border), theme.Border)
+		fill(screen, shown.box, theme.HeaderBackground)
+		stack.drawLines(screen, shown, shown == stack.modals[len(stack.modals)-1])
+	}
+}
+
+// drawLines draws a modal's lines on show: the title and headings, then
+// labels dim and values in the text colour, links in the link colour and
+// underlined. The picked field is lit in the top modal.
+func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
+	theme := stack.kit.Theme
+	all := fields(shown.detail)
+	left := float64(shown.box.Min.X) + stack.padding()
+	valueLeft := left + stack.labelWidth(shown)
+	canvas := screen.SubImage(shown.box).(*ebiten.Image)
+	for row := range stack.rows(shown) {
+		at := shown.top + row
+		if at >= len(shown.lines) {
+			break
+		}
+		current := shown.lines[at]
+		top := float64(shown.box.Min.Y) + stack.padding() + float64(row)*stack.lineHeight()
+		if current.field < 0 {
+			colour := theme.Text
+			if at > 0 {
+				colour = theme.Dim // a section's heading
+			}
+			stack.drawText(canvas, current.value, left, top, colour)
+			continue
+		}
+		if isTop && current.field == shown.picked {
+			fill(canvas, stdimage.Rect(shown.box.Min.X, int(top), shown.box.Max.X, int(top+stack.lineHeight())), theme.ListFocused)
+		}
+		stack.drawText(canvas, current.label, left, top, theme.Dim)
+		colour := theme.Text
+		if all[current.field].Link != nil {
+			colour = theme.Link
+			width := text.Advance(current.value, *stack.face)
+			metrics := (*stack.face).Metrics()
+			y := top + math.Ceil(metrics.HAscent+metrics.HDescent)
+			vector.FillRect(canvas, float32(valueLeft), float32(y), float32(width), float32(max(1, math.Round(stack.scale()))), theme.Link, false)
+		}
+		stack.drawText(canvas, current.value, valueLeft, top, colour)
+	}
+}
+
+func (stack *Stack) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {
+	options := &stack.options
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(left), math.Round(top))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	text.Draw(screen, value, *stack.face, options)
+}
+
+func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
+	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
+}

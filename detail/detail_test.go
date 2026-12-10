@@ -1,0 +1,121 @@
+package detail
+
+import (
+	stdimage "image"
+	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+// employee is a detail with a plain field, two links, and a section.
+var employee = Detail{Title: "Employee", Sections: []Section{
+	{Fields: []Field{
+		{Label: "Name", Value: "Ada"},
+		{Label: "Company", Value: "Acme", Link: &Link{Kind: "company", ID: "c1"}},
+	}},
+	{Name: "Employments", Fields: []Field{
+		{Label: "Since", Value: "2026-01-01", Link: &Link{Kind: "employment", ID: "e1"}},
+	}},
+}}
+
+// testStack is a stack in a 1000 by 800 window that shows what a link
+// points to by its ID, recording the links opened.
+func testStack(t *testing.T) (*Stack, *[]Link) {
+	t.Helper()
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	stack := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	stack.Bounds = func() stdimage.Rectangle { return stdimage.Rect(0, 0, 1000, 800) }
+	var opened []Link
+	stack.OnLink = func(link Link) {
+		opened = append(opened, link)
+		stack.Show(Detail{Title: link.ID, Sections: []Section{{Fields: []Field{{Label: "ID", Value: link.ID}}}}})
+	}
+	return stack, &opened
+}
+
+func TestKeysFollowLinksAndComeBack(t *testing.T) {
+	stack, opened := testStack(t)
+	stack.Show(employee)
+	picked, ok := stack.Picked()
+	require.True(t, ok)
+	assert.Equal(t, "Company", picked.Label, "the first link is picked")
+
+	stack.Key(ebiten.KeyEnter)
+	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened)
+	assert.Equal(t, 2, stack.Depth(), "on top of the employee")
+	assert.Equal(t, "c1", stack.Title())
+
+	stack.Key(ebiten.KeyEscape)
+	assert.Equal(t, "Employee", stack.Title(), "Escape goes back one")
+	stack.Key(ebiten.KeyArrowDown)
+	stack.Key(ebiten.KeyArrowDown)
+	picked, _ = stack.Picked()
+	assert.Equal(t, "Since", picked.Label, "the arrows stop at the last field")
+	stack.Key(ebiten.KeyArrowUp)
+	stack.Key(ebiten.KeyArrowUp)
+	stack.Key(ebiten.KeyEnter)
+	assert.Len(t, *opened, 1, "a plain field opens nothing")
+
+	stack.Key(ebiten.KeyEscape)
+	assert.False(t, stack.IsOpen())
+}
+
+func TestCopy(t *testing.T) {
+	stack, _ := testStack(t)
+	var copied []string
+	stack.OnCopy = func(value string) { copied = append(copied, value) }
+	stack.Show(employee)
+	stack.Copy()
+	assert.Equal(t, []string{"Acme"}, copied)
+}
+
+func TestMouse(t *testing.T) {
+	stack, opened := testStack(t)
+	stack.Show(employee)
+	top := stack.modals[0]
+	stack.layOut(top)
+	// Title, gap, Name, Company: the company's line is the fourth.
+	company := stdimage.Pt(top.box.Min.X+40, top.box.Min.Y+int(stack.padding()+3.5*stack.lineHeight()))
+	require.Equal(t, 1, stack.fieldAt(top, company))
+
+	stack.Pointer(company, true, false)
+	stack.Pointer(company, false, true)
+	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened, "a click on a link opens it")
+
+	stack.Pointer(stdimage.Pt(5, 5), true, false)
+	assert.Equal(t, 1, stack.Depth(), "a press outside closes the top one")
+}
+
+func TestLongValuesWrap(t *testing.T) {
+	stack, _ := testStack(t)
+	long := ""
+	for range 60 {
+		long += "word "
+	}
+	stack.Show(Detail{Title: "Note", Sections: []Section{{Fields: []Field{{Label: "Text", Value: long}, {Label: "After", Value: "x"}}}}})
+	top := stack.modals[0]
+	stack.layOut(top)
+	assert.Greater(t, top.fields[1]-top.fields[0], 1, "the long value takes more than one line")
+}
+
+func TestRegister(t *testing.T) {
+	stack, _ := testStack(t)
+	var window coreframe.Window
+	stack.Register(&window)
+	assert.Nil(t, window.TopOverlay())
+	stack.Show(employee)
+	assert.NotNil(t, window.TopOverlay())
+	require.NoError(t, window.Update())
+	assert.Equal(t, 1, stack.Depth())
+}
