@@ -119,3 +119,15 @@ func TestRegister(t *testing.T) {
 	require.NoError(t, window.Update())
 	assert.Equal(t, 1, stack.Depth())
 }
+
+func TestCursor(t *testing.T) {
+	stack, _ := testStack(t)
+	stack.Show(employee)
+	top := stack.modals[0]
+	stack.layOut(top)
+	line := func(number float64) stdimage.Point {
+		return stdimage.Pt(top.box.Min.X+40, top.box.Min.Y+int(stack.padding()+number*stack.lineHeight()))
+	}
+	assert.Equal(t, coreframe.CursorDefault, stack.CursorAt(line(2.5)), "Name is plain")
+	assert.Equal(t, coreframe.CursorPointer, stack.CursorAt(line(3.5)), "Company links")
+}

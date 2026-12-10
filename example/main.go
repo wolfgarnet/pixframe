@@ -7,7 +7,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/ebitenui/ebitenui"
@@ -21,6 +23,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/help"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/menu"
@@ -56,7 +59,12 @@ type example struct {
 	help    *help.Page
 	details *detail.Stack
 	sales   *table.Table
-	presses int
+	// allSales are every sale; the table shows those found.
+	allSales []table.Row
+	finder   *form.Modal
+	// lastFind is what was asked last, so Find starts from it.
+	lastFind form.Values
+	presses  int
 	// about is the overlay, open while aboutOpen.
 	about     *ebitenui.UI
 	aboutText *widget.Text
@@ -121,7 +129,8 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
 	)
 	result.sales = table.New(kit, &face, salesColumns)
-	result.sales.SetRows(salesRows(2000))
+	result.allSales = salesRows(2000)
+	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
 	result.sales.OnCopy = func(value string) { result.copy(value) }
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -176,6 +185,17 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	})
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
+	result.finder = form.New(kit, &face)
+	result.finder.Paste = func() string {
+		pasted, _ := clip.Open().Read()
+		return pasted
+	}
+	result.finder.Register(result.window)
+	result.window.AddOpener(func(typing bool) {
+		if !typing && keys.ControlPressed(ebiten.KeyF) {
+			result.openFind()
+		}
+	})
 	// The details lie over the help, so a link followed from a page of
 	// keys would show; added last, they lie over everything.
 	result.details = detail.New(kit, &face)
@@ -231,6 +251,67 @@ func salesRows(count int) []table.Row {
 		})
 	}
 	return rows
+}
+
+// findForm asks which sales to show, starting from what was asked last.
+func (example *example) findForm() form.Form {
+	fruit := []string{"any", "apple", "banana", "cherry", "damson"}
+	markets := []string{"any", "North", "Harbour", "Old Town"}
+	last := example.lastFind
+	return form.Form{
+		Title:  "Find sales",
+		Submit: "Find",
+		Fields: []form.Field{
+			{Name: "fruit", Label: "Fruit", Kind: form.Choice, Choices: fruit, Value: last["fruit"]},
+			{Name: "market", Label: "Market", Kind: form.Choice, Choices: markets, Value: last["market"]},
+			{Name: "from", Label: "From", Kind: form.Date, Hint: "2026-01-01", Value: last["from"]},
+			{Name: "to", Label: "To", Kind: form.Date, Hint: "2026-12-31", Value: last["to"]},
+			{Name: "kilos", Label: "At least kilos", Kind: form.Decimal, Hint: "12.50", Value: last["kilos"]},
+			{Name: "sale", Label: "Sale", Kind: form.ID, Hint: "S-00042", Value: last["sale"]},
+		},
+		Check: func(values form.Values) (string, string) {
+			if values["from"] != "" && values["to"] != "" && values["to"] < values["from"] {
+				return "to", "Before From"
+			}
+			return "", ""
+		},
+	}
+}
+
+// openFind opens the form that finds sales.
+func (example *example) openFind() {
+	example.finder.Open(example.findForm(), example.find)
+}
+
+// find shows the sales that match a find's values. A real app would run
+// its query here, perhaps in the background.
+func (example *example) find(values form.Values) {
+	example.lastFind = values
+	from, hasFrom := values.Date("from")
+	to, hasTo := values.Date("to")
+	kilos, hasKilos := values.Float("kilos")
+	var found []table.Row
+	for _, row := range example.allSales {
+		cells := row.Cells
+		switch {
+		case values["fruit"] != "any" && cells[1].Text != values["fruit"]:
+		case values["market"] != "any" && cells[2].Text != values["market"]:
+		case hasFrom && cells[0].Time.Before(from):
+		case hasTo && cells[0].Time.After(to):
+		case hasKilos && cells[3].Number < kilos:
+		case values["sale"] != "" && !strings.EqualFold(cells[6].Text, values["sale"]):
+		default:
+			found = append(found, row)
+		}
+	}
+	example.sales.SetRows(found)
+	example.window.Notices.Notify(fmt.Sprintf("Found %d of %d sales", len(found), len(example.allSales)))
+}
+
+// showAll shows every sale again.
+func (example *example) showAll() {
+	example.lastFind = nil
+	example.sales.SetRows(example.allSales)
 }
 
 // fruitFacts are what the example knows of its fruit: the colour, and the
@@ -307,6 +388,12 @@ var keySections = []help.Section{
 		{Key: "ctrl+c", Does: "copy the cell picked, or the row"},
 		{Key: "esc", Does: "clear the filter"},
 	}},
+	{Name: "Find", Keys: []help.Key{
+		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},
+		{Key: "tab, ↑ ↓", Does: "next or previous field"},
+		{Key: "← → or a letter", Does: "in a choice: pick another"},
+		{Key: "enter, esc", Does: "find, or cancel"},
+	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},
 		{Key: "← →", Does: "another menu, or out of and into a submenu"},
@@ -342,6 +429,13 @@ func (example *example) menuList() []menu.Menu {
 				example.openLink(detail.Link{Kind: "fruit", ID: picked})
 			}}),
 			{Name: "Fruit", Items: fruit},
+		}},
+		{Name: "&Sales", Items: []menu.Item{
+			menu.Action(coreframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
+			menu.Action(coreframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
+			menu.Separator,
+			menu.Action(coreframe.Action{Name: "Mark all shown", Key: "ctrl+a", Run: func() { example.sales.MarkShown() }}),
+			menu.Action(coreframe.Action{Name: "Clear marks", Run: func() { example.sales.ClearMarks() }}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),

@@ -2,6 +2,7 @@ package coreframe
 
 import (
 	"errors"
+	stdimage "image"
 	"testing"
 	"time"
 
@@ -173,4 +174,35 @@ func TestQuit(t *testing.T) {
 	window.Quit()
 	assert.True(t, window.Quitting())
 	assert.ErrorIs(t, window.Update(), ebiten.Termination)
+}
+
+func TestCursorAt(t *testing.T) {
+	hand := func(stdimage.Point) Cursor { return CursorPointer }
+	arrow := func(stdimage.Point) Cursor { return CursorDefault }
+	text := func(stdimage.Point) bool { return true }
+	open := func() bool { return true }
+	tests := []struct {
+		name     string
+		overlay  *Overlay
+		cursors  []func(stdimage.Point) Cursor
+		expected Cursor
+	}{
+		{"nothing says", nil, nil, CursorDefault},
+		{"the first that says wins", nil, []func(stdimage.Point) Cursor{arrow, hand}, CursorPointer},
+		{"an overlay's own", &Overlay{Open: open, Cursor: hand}, nil, CursorPointer},
+		{"an overlay's text box", &Overlay{Open: open, Cursor: arrow, TextBox: text}, nil, CursorText},
+		{"an overlay hides what is under it", &Overlay{Open: open}, []func(stdimage.Point) Cursor{hand}, CursorDefault},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var window Window
+			if test.overlay != nil {
+				window.AddOverlay(*test.overlay)
+			}
+			for _, cursor := range test.cursors {
+				window.AddCursor(cursor)
+			}
+			assert.Equal(t, test.expected, window.CursorAt(stdimage.Pt(1, 1)))
+		})
+	}
 }

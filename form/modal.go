@@ -1,0 +1,579 @@
+package form
+
+import (
+	stdimage "image"
+	"image/color"
+	"math"
+	"strings"
+	"unicode"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+// Modal shows a form over the window. Make it with New, register it, and
+// open a form in it with Open.
+type Modal struct {
+	// Paste, when set, gives the clipboard's text for Ctrl+V.
+	Paste func() string
+	// Bounds is the area the modal is placed in; the window's, as a rule.
+	Bounds func() stdimage.Rectangle
+
+	kit     widgets.Kit
+	face    *text.Face
+	form    *Form
+	submit  func(values Values)
+	options text.DrawOptions
+
+	// texts are the fields' texts as typed, cursors where the cursor is in
+	// each, in characters; problems what is wrong with each, shown once
+	// the field was left or the form tried.
+	texts    []string
+	cursors  []int
+	problems []string
+	focus    int
+	// quiet ignores characters for the first ticks: a character arrives a
+	// tick after its key, and the key that opened the form is not for it.
+	quiet int
+}
+
+// quietTicks is how many ticks a new form ignores typing.
+const quietTicks = 2
+
+// New makes a modal with no form open.
+func New(kit widgets.Kit, face *text.Face) *Modal {
+	return &Modal{kit: kit, face: face}
+}
+
+// Register adds the modal to the window as an overlay over those added
+// before it, placed in the window's bounds.
+func (modal *Modal) Register(window *coreframe.Window) {
+	if modal.Bounds == nil {
+		modal.Bounds = window.Bounds
+	}
+	window.AddOverlay(coreframe.Overlay{
+		Open:    modal.IsOpen,
+		Update:  modal.update,
+		Draw:    modal.draw,
+		TextBox: modal.inField,
+		Cursor:  modal.CursorAt,
+	})
+}
+
+// CursorAt is the hand over the buttons and a choice; over a text field,
+// TextBox gives the text cursor.
+func (modal *Modal) CursorAt(point stdimage.Point) coreframe.Cursor {
+	if !modal.IsOpen() {
+		return coreframe.CursorDefault
+	}
+	layout := modal.layOut()
+	if point.In(layout.submit) || point.In(layout.cancel) {
+		return coreframe.CursorPointer
+	}
+	for index, box := range layout.fields {
+		if point.In(box) && modal.form.Fields[index].Kind == Choice {
+			return coreframe.CursorPointer
+		}
+	}
+	return coreframe.CursorDefault
+}
+
+// Open shows a form, its first field focused. submit gets the values,
+// checked, once the form runs; the modal has closed by then, so it can
+// open another.
+func (modal *Modal) Open(form Form, submit func(values Values)) {
+	modal.form = &form
+	modal.submit = submit
+	modal.texts = make([]string, len(form.Fields))
+	modal.cursors = make([]int, len(form.Fields))
+	modal.problems = make([]string, len(form.Fields))
+	for index, field := range form.Fields {
+		value := field.Value
+		if field.Kind == Choice && value == "" && len(field.Choices) > 0 {
+			value = field.Choices[0]
+		}
+		modal.texts[index] = value
+		modal.cursors[index] = len([]rune(value))
+	}
+	modal.focus = 0
+	modal.quiet = quietTicks
+}
+
+// IsOpen says whether a form is on show.
+func (modal *Modal) IsOpen() bool { return modal.form != nil }
+
+// Close closes the form without running it.
+func (modal *Modal) Close() { modal.form = nil }
+
+// Focused is the field focused.
+func (modal *Modal) Focused() int { return modal.focus }
+
+// Text is a field's text as typed.
+func (modal *Modal) Text(field int) string { return modal.texts[field] }
+
+// Problem is what is wrong with a field, as shown, or "".
+func (modal *Modal) Problem(field int) string { return modal.problems[field] }
+
+// Submit checks every field and runs the form when all are right, saying
+// whether it ran. When not, the first wrong field is focused.
+func (modal *Modal) Submit() bool {
+	if !modal.IsOpen() {
+		return false
+	}
+	values := Values{}
+	wrong := -1
+	for index, field := range modal.form.Fields {
+		value, problem := Check(field, modal.texts[index])
+		modal.problems[index] = problem
+		values[field.Name] = value
+		if problem != "" && wrong < 0 {
+			wrong = index
+		}
+	}
+	if wrong < 0 && modal.form.Check != nil {
+		if name, problem := modal.form.Check(values); problem != "" {
+			wrong = 0
+			for index, field := range modal.form.Fields {
+				if field.Name == name {
+					wrong = index
+				}
+			}
+			modal.problems[wrong] = problem
+		}
+	}
+	if wrong >= 0 {
+		modal.focus = wrong
+		return false
+	}
+	submit := modal.submit
+	modal.Close()
+	if submit != nil {
+		submit(values)
+	}
+	return true
+}
+
+// Type puts text in the focused field at its cursor; in a choice, a
+// letter picks the next choice starting with it.
+func (modal *Modal) Type(typed string) {
+	if !modal.IsOpen() || len(modal.texts) == 0 {
+		return
+	}
+	field := modal.form.Fields[modal.focus]
+	if field.Kind == Choice {
+		for _, character := range typed {
+			modal.pickByLetter(character)
+		}
+		return
+	}
+	typed = strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) {
+			return -1
+		}
+		return character
+	}, typed)
+	runes := []rune(modal.texts[modal.focus])
+	at := modal.cursors[modal.focus]
+	runes = append(runes[:at], append([]rune(typed), runes[at:]...)...)
+	modal.texts[modal.focus] = string(runes)
+	modal.cursors[modal.focus] = at + len([]rune(typed))
+	modal.problems[modal.focus] = ""
+}
+
+// pickByLetter picks the next choice, after the one picked, that starts
+// with a letter; space picks the next.
+func (modal *Modal) pickByLetter(character rune) {
+	choices := modal.form.Fields[modal.focus].Choices
+	current := indexOf(choices, modal.texts[modal.focus])
+	letter := unicode.ToLower(character)
+	if letter == ' ' && len(choices) > 0 {
+		modal.setChoice(choices[(current+1)%len(choices)])
+		return
+	}
+	for step := 1; step <= len(choices); step++ {
+		candidate := choices[(current+step+len(choices))%len(choices)]
+		if first := []rune(candidate); len(first) > 0 && unicode.ToLower(first[0]) == letter {
+			modal.setChoice(candidate)
+			return
+		}
+	}
+}
+
+func indexOf(choices []string, value string) int {
+	for index, choice := range choices {
+		if choice == value {
+			return index
+		}
+	}
+	return -1
+}
+
+func (modal *Modal) setChoice(value string) {
+	modal.texts[modal.focus] = value
+	modal.cursors[modal.focus] = len([]rune(value))
+	modal.problems[modal.focus] = ""
+}
+
+// Key acts on a key: Escape closes, Enter runs, Tab and the arrows up and
+// down move between fields, and the rest edit the focused field or, in a
+// choice, ← → pick another.
+func (modal *Modal) Key(key ebiten.Key, shift bool) {
+	if !modal.IsOpen() {
+		return
+	}
+	switch key {
+	case ebiten.KeyEscape:
+		modal.Close()
+		return
+	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
+		modal.Submit()
+		return
+	case ebiten.KeyTab:
+		if shift {
+			modal.moveFocus(-1)
+		} else {
+			modal.moveFocus(1)
+		}
+		return
+	case ebiten.KeyArrowDown:
+		modal.moveFocus(1)
+		return
+	case ebiten.KeyArrowUp:
+		modal.moveFocus(-1)
+		return
+	}
+	if len(modal.texts) == 0 {
+		return
+	}
+	field := modal.form.Fields[modal.focus]
+	runes := []rune(modal.texts[modal.focus])
+	at := modal.cursors[modal.focus]
+	if field.Kind == Choice {
+		if count := len(field.Choices); count > 0 {
+			current := indexOf(field.Choices, modal.texts[modal.focus])
+			switch key {
+			case ebiten.KeyArrowLeft:
+				modal.setChoice(field.Choices[(current-1+count)%count])
+			case ebiten.KeyArrowRight:
+				modal.setChoice(field.Choices[(current+1)%count])
+			}
+		}
+		return
+	}
+	switch key {
+	case ebiten.KeyArrowLeft:
+		modal.cursors[modal.focus] = max(0, at-1)
+	case ebiten.KeyArrowRight:
+		modal.cursors[modal.focus] = min(len(runes), at+1)
+	case ebiten.KeyHome:
+		modal.cursors[modal.focus] = 0
+	case ebiten.KeyEnd:
+		modal.cursors[modal.focus] = len(runes)
+	case ebiten.KeyBackspace:
+		if at > 0 {
+			modal.texts[modal.focus] = string(append(runes[:at-1:at-1], runes[at:]...))
+			modal.cursors[modal.focus] = at - 1
+			modal.problems[modal.focus] = ""
+		}
+	case ebiten.KeyDelete:
+		if at < len(runes) {
+			modal.texts[modal.focus] = string(append(runes[:at:at], runes[at+1:]...))
+			modal.problems[modal.focus] = ""
+		}
+	}
+}
+
+// moveFocus moves to another field, wrapping round, and checks the one
+// left, so what is wrong shows as soon as it is left.
+func (modal *Modal) moveFocus(by int) {
+	count := len(modal.texts)
+	if count == 0 {
+		return
+	}
+	left := modal.focus
+	if modal.texts[left] != "" {
+		_, modal.problems[left] = Check(modal.form.Fields[left], modal.texts[left])
+	}
+	modal.focus = (modal.focus + by + count) % count
+}
+
+// update runs while the form is the top overlay.
+func (modal *Modal) update() {
+	if modal.quiet > 0 {
+		modal.quiet--
+		ebiten.AppendInputChars(nil) // read and let go
+	} else if typed := ebiten.AppendInputChars(nil); len(typed) > 0 {
+		modal.Type(string(typed))
+	}
+	if keys.ControlPressed(ebiten.KeyV) && modal.Paste != nil {
+		modal.Type(strings.Join(strings.Fields(modal.Paste()), " "))
+	}
+	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
+	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab} {
+		if inpututil.IsKeyJustPressed(key) {
+			modal.Key(key, shift)
+			if !modal.IsOpen() {
+				return
+			}
+		}
+	}
+	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyArrowLeft, ebiten.KeyArrowRight,
+		ebiten.KeyHome, ebiten.KeyEnd, ebiten.KeyBackspace, ebiten.KeyDelete} {
+		if repeated(key) {
+			modal.Key(key, shift)
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		modal.Click(stdimage.Pt(ebiten.CursorPosition()))
+	}
+}
+
+// repeated says whether a key was pressed this tick, or is held long
+// enough to repeat.
+func repeated(key ebiten.Key) bool {
+	duration := inpututil.KeyPressDuration(key)
+	if duration == 1 {
+		return true
+	}
+	delay, interval := ebiten.TPS()*2/5, max(1, ebiten.TPS()/25)
+	return duration > delay && (duration-delay)%interval == 0
+}
+
+// Click acts on a click: on a field it focuses it, the cursor where the
+// click was, or in a choice picks the next; on a button it runs or
+// cancels. A click outside leaves the form open, as what was typed would
+// be lost.
+func (modal *Modal) Click(point stdimage.Point) {
+	if !modal.IsOpen() {
+		return
+	}
+	layout := modal.layOut()
+	switch {
+	case point.In(layout.submit):
+		modal.Submit()
+		return
+	case point.In(layout.cancel):
+		modal.Close()
+		return
+	}
+	for index, box := range layout.fields {
+		if !point.In(box) {
+			continue
+		}
+		if index != modal.focus {
+			modal.moveFocus(index - modal.focus)
+		}
+		if modal.form.Fields[index].Kind == Choice {
+			modal.Key(ebiten.KeyArrowRight, false)
+			return
+		}
+		offset := (float64(point.X-box.Min.X) - modal.inset()) / modal.character()
+		start := modal.scrolled(index, box)
+		modal.cursors[index] = max(0, min(len([]rune(modal.texts[index])), start+int(math.Round(offset))))
+		return
+	}
+}
+
+// inField says whether a point is on a field that takes text, for the
+// text cursor.
+func (modal *Modal) inField(point stdimage.Point) bool {
+	if !modal.IsOpen() {
+		return false
+	}
+	for index, box := range modal.layOut().fields {
+		if point.In(box) && modal.form.Fields[index].Kind != Choice {
+			return true
+		}
+	}
+	return false
+}
+
+// geometry -----------------------------------------------------------
+
+func (modal *Modal) scale() float64 { return modal.kit.Scale }
+
+func (modal *Modal) lineHeight() float64 {
+	metrics := (*modal.face).Metrics()
+	return math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
+}
+
+func (modal *Modal) textHeight() float64 {
+	metrics := (*modal.face).Metrics()
+	return math.Ceil(metrics.HAscent + metrics.HDescent)
+}
+
+func (modal *Modal) character() float64 { return text.Advance("0", *modal.face) }
+
+func (modal *Modal) padding() float64 { return 16 * modal.scale() }
+
+// inset is the space left of a field's text in its box.
+func (modal *Modal) inset() float64 { return 6 * modal.scale() }
+
+// layout is where the parts of a form are.
+type layout struct {
+	box        stdimage.Rectangle
+	labelLeft  float64
+	fields     []stdimage.Rectangle
+	problemTop []float64
+	submit     stdimage.Rectangle
+	cancel     stdimage.Rectangle
+	hintTop    float64
+}
+
+// layOut places the form: its title, a row per field with its problem
+// under it when it has one, then the buttons, centred in the bounds.
+func (modal *Modal) layOut() layout {
+	bounds := stdimage.Rect(0, 0, int(1024*modal.scale()), int(768*modal.scale()))
+	if modal.Bounds != nil {
+		if given := modal.Bounds(); !given.Empty() {
+			bounds = given
+		}
+	}
+	face := *modal.face
+	labelWidth := 0.0
+	for _, field := range modal.form.Fields {
+		labelWidth = max(labelWidth, text.Advance(field.Label, face))
+	}
+	width := min(max(560*modal.scale(), labelWidth+2*modal.padding()+40*modal.character()), float64(bounds.Dx())-40*modal.scale())
+	line := modal.lineHeight()
+	row := line + 8*modal.scale()
+
+	height := modal.padding() + line + row/2 // the title
+	for _, problem := range modal.problems {
+		height += row
+		if problem != "" {
+			height += line
+		}
+	}
+	height += row/2 + row + line + modal.padding() // the buttons and the hint
+
+	left := float64(bounds.Min.X) + (float64(bounds.Dx())-width)/2
+	top := float64(bounds.Min.Y) + max(0, (float64(bounds.Dy())-height)/3)
+	result := layout{
+		box:       stdimage.Rect(int(left), int(top), int(left+width), int(top+height)),
+		labelLeft: left + modal.padding(),
+	}
+	fieldLeft := left + modal.padding() + labelWidth + modal.padding()
+	fieldRight := left + width - modal.padding()
+	y := top + modal.padding() + line + row/2
+	for _, problem := range modal.problems {
+		result.fields = append(result.fields, stdimage.Rect(int(fieldLeft), int(y), int(fieldRight), int(y+line)))
+		y += row
+		result.problemTop = append(result.problemTop, y-row+line)
+		if problem != "" {
+			y += line
+		}
+	}
+	y += row / 2
+	buttonWidth := text.Advance(modal.submitName(), face) + 4*modal.inset()
+	cancelWidth := text.Advance("Cancel", face) + 4*modal.inset()
+	result.cancel = stdimage.Rect(int(fieldRight-cancelWidth), int(y), int(fieldRight), int(y+line))
+	result.submit = stdimage.Rect(int(fieldRight-cancelWidth-modal.padding()-buttonWidth), int(y), int(fieldRight-cancelWidth-modal.padding()), int(y+line))
+	result.hintTop = y + row
+	return result
+}
+
+func (modal *Modal) submitName() string {
+	if modal.form.Submit != "" {
+		return modal.form.Submit
+	}
+	return "OK"
+}
+
+// scrolled is the first character shown in a field, so its cursor shows.
+func (modal *Modal) scrolled(index int, box stdimage.Rectangle) int {
+	columns := max(1, int((float64(box.Dx())-2*modal.inset())/modal.character()))
+	return max(0, modal.cursors[index]-columns+1)
+}
+
+// drawing ------------------------------------------------------------
+
+// draw dims the window and draws the form.
+func (modal *Modal) draw(screen *ebiten.Image) {
+	theme := modal.kit.Theme
+	layout := modal.layOut()
+	fill(screen, screen.Bounds(), theme.Overlay)
+	border := int(max(1, math.Round(modal.scale())))
+	fill(screen, layout.box.Inset(-border), theme.Border)
+	fill(screen, layout.box, theme.HeaderBackground)
+	modal.drawText(screen, modal.form.Title, layout.labelLeft, float64(layout.box.Min.Y)+modal.padding(), theme.Text)
+
+	for index, field := range modal.form.Fields {
+		box := layout.fields[index]
+		top := float64(box.Min.Y)
+		modal.drawText(screen, field.Label, layout.labelLeft, top, theme.Dim)
+		edge := theme.Border
+		if index == modal.focus {
+			edge = theme.Accent
+		}
+		if modal.problems[index] != "" {
+			edge = theme.Problem
+		}
+		fill(screen, box.Inset(-border), edge)
+		fill(screen, box, theme.Background)
+		canvas := screen.SubImage(box).(*ebiten.Image)
+		textLeft := float64(box.Min.X) + modal.inset()
+		value := modal.texts[index]
+		switch {
+		case field.Kind == Choice:
+			modal.drawText(canvas, "‹ "+value+" ›", textLeft, top, theme.Text)
+		case value == "" && field.Hint != "":
+			modal.drawText(canvas, field.Hint, textLeft, top, faint(theme.Dim, theme.Background))
+		default:
+			start := modal.scrolled(index, box)
+			modal.drawText(canvas, string([]rune(value)[start:]), textLeft, top, theme.Text)
+		}
+		if index == modal.focus && field.Kind != Choice {
+			x := textLeft + float64(modal.cursors[index]-modal.scrolled(index, box))*modal.character()
+			fill(canvas, stdimage.Rect(int(x), int(top+2*modal.scale()), int(x)+border, int(top+modal.lineHeight()-2*modal.scale())), theme.Text)
+		}
+		if problem := modal.problems[index]; problem != "" {
+			modal.drawText(screen, problem, float64(box.Min.X), layout.problemTop[index], theme.Problem)
+		}
+	}
+
+	for _, button := range []struct {
+		box  stdimage.Rectangle
+		name string
+		main bool
+	}{{layout.submit, modal.submitName(), true}, {layout.cancel, "Cancel", false}} {
+		edge := theme.Border
+		if button.main {
+			edge = theme.Accent
+		}
+		fill(screen, button.box.Inset(-border), edge)
+		fill(screen, button.box, theme.Raised)
+		width := text.Advance(button.name, *modal.face)
+		modal.drawText(screen, button.name, float64(button.box.Min.X)+(float64(button.box.Dx())-width)/2, float64(button.box.Min.Y), theme.Text)
+	}
+	modal.drawText(screen, "Enter: "+strings.ToLower(modal.submitName())+" · Tab: next field · Esc: cancel",
+		layout.labelLeft, layout.hintTop, theme.Dim)
+}
+
+func (modal *Modal) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {
+	options := &modal.options
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(left), math.Round(top+(modal.lineHeight()-modal.textHeight())/2))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	text.Draw(screen, value, *modal.face, options)
+}
+
+// faint is a colour halfway to the background, for a hint that must not
+// read as typed.
+func faint(colour color.Color, background color.Color) color.Color {
+	red, green, blue, _ := colour.RGBA()
+	backRed, backGreen, backBlue, _ := background.RGBA()
+	mix := func(front uint32, back uint32) uint8 { return uint8((front*2 + back*3) / 5 >> 8) }
+	return color.RGBA{R: mix(red, backRed), G: mix(green, backGreen), B: mix(blue, backBlue), A: 0xff}
+}
+
+func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
+	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
+}

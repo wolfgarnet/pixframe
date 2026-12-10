@@ -328,3 +328,29 @@ func TestGroupLabel(t *testing.T) {
 	assert.Equal(t, "Day: 2026-01-01 · 2 rows", groupLabel("Day", line{group: "2026-01-01", count: 2}))
 	assert.Equal(t, "Team: (none) · 1 row", groupLabel("Team", line{count: 1}))
 }
+
+func TestCursor(t *testing.T) {
+	table, _, _ := testTable(t)
+	height := int(table.lineHeight())
+	middle := func(column int) int {
+		start, end := table.columnSpan(column)
+		return int(table.gutter() + (start+end)/2)
+	}
+	tests := []struct {
+		name     string
+		point    stdimage.Point
+		expected coreframe.Cursor
+	}{
+		{"a column's name", stdimage.Pt(middle(0), height/2), coreframe.CursorPointer},
+		{"a plain cell", stdimage.Pt(middle(0), height+height/2), coreframe.CursorDefault},
+		{"a link", stdimage.Pt(middle(4), height+height/2), coreframe.CursorPointer},
+		{"a row's mark", stdimage.Pt(int(table.padding())+2, height+height/2), coreframe.CursorPointer},
+		{"below the rows", stdimage.Pt(middle(0), height*7), coreframe.CursorDefault},
+		{"outside", stdimage.Pt(900, 10), coreframe.CursorDefault},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.expected, table.CursorAt(test.point))
+		})
+	}
+}

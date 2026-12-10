@@ -106,7 +106,21 @@ func (stack *Stack) Register(window *coreframe.Window) {
 	if stack.Bounds == nil {
 		stack.Bounds = window.Bounds
 	}
-	window.AddOverlay(coreframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw})
+	window.AddOverlay(coreframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw, Cursor: stack.CursorAt})
+}
+
+// CursorAt is the hand over a link in the top modal.
+func (stack *Stack) CursorAt(point stdimage.Point) coreframe.Cursor {
+	if !stack.IsOpen() {
+		return coreframe.CursorDefault
+	}
+	top := stack.modals[len(stack.modals)-1]
+	stack.layOut(top)
+	field := stack.fieldAt(top, point)
+	if all := fields(top.detail); field >= 0 && all[field].Link != nil {
+		return coreframe.CursorPointer
+	}
+	return coreframe.CursorDefault
 }
 
 // Show puts a detail on top of the modals on show, its first link picked.

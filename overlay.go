@@ -17,7 +17,22 @@ type Overlay struct {
 	// TextBox says whether a point is on a box text is typed in, for the
 	// text cursor. Nil for none.
 	TextBox func(point stdimage.Point) bool
+	// Cursor, when set, is the mouse cursor at a point, as the hand over
+	// what a click opens; it goes before TextBox.
+	Cursor func(point stdimage.Point) Cursor
 }
+
+// Cursor is a shape of the mouse cursor.
+type Cursor int
+
+const (
+	// CursorDefault is the arrow; a Cursor func gives it for "no opinion".
+	CursorDefault Cursor = iota
+	// CursorText is over text that can be typed in.
+	CursorText
+	// CursorPointer is the hand, over what a click opens or runs.
+	CursorPointer
+)
 
 // AddOverlay adds an overlay over those added before it. The order is
 // fixed, not the order they open in, and the top one open takes the input:

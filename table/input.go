@@ -31,6 +31,44 @@ func (table *Table) Register(window *coreframe.Window) {
 	table.window = window
 	window.AddKeyTaker(table.Filtering)
 	window.AddEscape(table.escape)
+	window.AddCursor(table.CursorAt)
+}
+
+// CursorAt is the hand over what a click opens or does: a column's name,
+// a link, a group's header, and a row's mark or arrow.
+func (table *Table) CursorAt(point stdimage.Point) coreframe.Cursor {
+	if !point.In(table.widget.Rect) {
+		return coreframe.CursorDefault
+	}
+	if table.inHeader(point) {
+		if table.columnAt(point.X) >= 0 {
+			return coreframe.CursorPointer
+		}
+		return coreframe.CursorDefault
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 {
+		return coreframe.CursorDefault
+	}
+	current := table.lines[at]
+	column := table.columnAt(point.X)
+	switch {
+	case current.kind == groupLine:
+		return coreframe.CursorPointer
+	case current.kind == detailLine:
+		if current.field.Link != nil {
+			return coreframe.CursorPointer
+		}
+	case column >= 0:
+		if table.link(current.row, column) != nil {
+			return coreframe.CursorPointer
+		}
+	case float64(point.X-table.widget.Rect.Min.X) < table.gutter():
+		if table.inMarkGutter(point.X) || table.rows[current.row].Detail != nil {
+			return coreframe.CursorPointer
+		}
+	}
+	return coreframe.CursorDefault
 }
 
 // Filtering says whether the filter is being typed.

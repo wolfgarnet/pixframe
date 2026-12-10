@@ -124,8 +124,21 @@ func New(kit widgets.Kit, face *text.Face, menus []Menu) *Bar {
 // Register adds the bar's open menu to the window as an overlay, and its
 // keys as an opener.
 func (bar *Bar) Register(window *coreframe.Window) {
-	window.AddOverlay(coreframe.Overlay{Open: bar.takesInput, Update: bar.update, Draw: bar.draw})
+	window.AddOverlay(coreframe.Overlay{Open: bar.takesInput, Update: bar.update, Draw: bar.draw, Cursor: bar.CursorAt})
 	window.AddOpener(bar.watchKeys)
+	window.AddCursor(bar.CursorAt)
+}
+
+// CursorAt is the hand over a menu's name and over an item, separators
+// left out.
+func (bar *Bar) CursorAt(point stdimage.Point) coreframe.Cursor {
+	if bar.titleAt(point) >= 0 {
+		return coreframe.CursorPointer
+	}
+	if at := bar.itemAt(point); at != none && bar.levels[at.level].items[at.item].Name != "" {
+		return coreframe.CursorPointer
+	}
+	return coreframe.CursorDefault
 }
 
 // SetMenus replaces the menus, closing any open.

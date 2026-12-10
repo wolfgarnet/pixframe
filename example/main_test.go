@@ -50,7 +50,7 @@ func TestMenuAndStatusBar(t *testing.T) {
 func TestHelpFromTheMenu(t *testing.T) {
 	example, err := newExample(look.Dark, 1)
 	require.NoError(t, err)
-	example.menus.OpenMenu(2, true)
+	example.menus.OpenMenu(3, true)
 	example.menus.Key(ebiten.KeyEnter)
 	assert.True(t, example.help.IsOpen())
 	assert.Contains(t, example.help.Shown(), "light the menu bar")
@@ -108,4 +108,38 @@ func TestWorkBlocksUntilCancelled(t *testing.T) {
 	}
 	assert.Equal(t, "Stopped", example.count.Label)
 	assert.Equal(t, "Cancelled", example.window.Notices.Notice())
+}
+
+func TestFindSales(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	example.openFind()
+	require.True(t, example.finder.IsOpen())
+	example.finder.Type("c") // the fruit: cherry
+	example.finder.Key(ebiten.KeyTab, false)
+	example.finder.Type("n") // the market: North
+	example.finder.Key(ebiten.KeyTab, false)
+	example.finder.Type("2026-01-10")
+	example.finder.Key(ebiten.KeyTab, false)
+	example.finder.Type("2026-01-05")
+	assert.False(t, example.finder.Submit(), "To before From")
+	assert.Equal(t, "Before From", example.finder.Problem(3))
+	for range 2 {
+		example.finder.Key(ebiten.KeyBackspace, false)
+	}
+	example.finder.Type("20")
+	require.True(t, example.finder.Submit())
+	for _, index := range example.sales.Shown() {
+		cells := example.sales.Rows()[index].Cells
+		assert.Equal(t, "cherry", cells[1].Text)
+		assert.Equal(t, "North", cells[2].Text)
+	}
+	assert.NotEmpty(t, example.sales.Shown())
+	assert.Contains(t, example.window.Notices.Notice(), "Found")
+
+	example.openFind()
+	assert.Equal(t, "cherry", example.finder.Text(0), "starts from what was asked last")
+	example.finder.Close()
+	example.showAll()
+	assert.Len(t, example.sales.Shown(), 2000)
 }

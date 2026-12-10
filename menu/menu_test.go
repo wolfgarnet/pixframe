@@ -231,3 +231,14 @@ func TestArmedBar(t *testing.T) {
 	assert.False(t, bar.Armed(), "a letter no menu has puts the bar out")
 	assert.False(t, bar.IsOpen())
 }
+
+func TestCursor(t *testing.T) {
+	bar, _ := testBar(t)
+	title := bar.titles()[0]
+	assert.Equal(t, coreframe.CursorPointer, bar.CursorAt(title.Min.Add(stdimage.Pt(2, 2))))
+	assert.Equal(t, coreframe.CursorDefault, bar.CursorAt(stdimage.Pt(title.Min.X+2, title.Max.Y+200)))
+	bar.OpenMenu(0, false)
+	bar.place()
+	list := bar.levels[0].box
+	assert.Equal(t, coreframe.CursorPointer, bar.CursorAt(list.Min.Add(stdimage.Pt(4, 4))), "an item")
+}

@@ -42,11 +42,14 @@ type Window struct {
 	overlays  []Overlay
 	escapes   []func() bool
 	keyTakers []func() bool
-	openers   []func(typing bool)
-	polls     []func()
-	blocks    []*Block
-	working   *work
-	effects   effects
+	// cursors give the mouse cursor over parts of the window that are not
+	// overlays, as a table's links.
+	cursors []func(point stdimage.Point) Cursor
+	openers []func(typing bool)
+	polls   []func()
+	blocks  []*Block
+	working *work
+	effects effects
 	// quitting ends the program at the next update.
 	quitting bool
 	// quitArmed is when Escape last found nothing to close: a second press
@@ -68,6 +71,13 @@ func (window *Window) AddPoll(poll func()) {
 // TakesKeys asks them all.
 func (window *Window) AddKeyTaker(takes func() bool) {
 	window.keyTakers = append(window.keyTakers, takes)
+}
+
+// AddCursor adds what says the mouse cursor at a point in the window
+// while no overlay is open: the first that gives other than the arrow
+// wins.
+func (window *Window) AddCursor(cursor func(point stdimage.Point) Cursor) {
+	window.cursors = append(window.cursors, cursor)
 }
 
 // AddOpener adds what runs each tick the window takes input, before the
@@ -182,16 +192,53 @@ func (window *Window) Bounds() stdimage.Rectangle {
 // asked for: so this runs every tick, after the UI's update.
 func (window *Window) updateTextCursor() {
 	point := stdimage.Pt(ebiten.CursorPosition())
-	var over bool
-	switch top := window.TopOverlay(); {
-	case top != nil:
-		over = top.TextBox != nil && top.TextBox(point)
-	case window.UI != nil:
-		over = widgets.TextBoxAt(window.UI.Container, point)
+	if top := window.TopOverlay(); top != nil {
+		// The UI's update, which puts the arrow back each tick, did not
+		// run, so the overlay's shape is set whatever it is.
+		input.SetCursorShape(shapeName(window.CursorAt(point)))
+		return
 	}
-	if over {
-		input.SetCursorShape(input.CURSOR_TEXT)
+	// The UI has put the arrow back, or a widget its own shape: only a
+	// shape found here replaces it.
+	if cursor := window.CursorAt(point); cursor != CursorDefault {
+		input.SetCursorShape(shapeName(cursor))
 	}
+}
+
+// CursorAt is the mouse cursor at a point: the top overlay's, else the
+// first given by AddCursor, else the text cursor over a text box.
+func (window *Window) CursorAt(point stdimage.Point) Cursor {
+	if top := window.TopOverlay(); top != nil {
+		if top.Cursor != nil {
+			if cursor := top.Cursor(point); cursor != CursorDefault {
+				return cursor
+			}
+		}
+		if top.TextBox != nil && top.TextBox(point) {
+			return CursorText
+		}
+		return CursorDefault
+	}
+	for _, cursor := range window.cursors {
+		if shape := cursor(point); shape != CursorDefault {
+			return shape
+		}
+	}
+	if window.UI != nil && widgets.TextBoxAt(window.UI.Container, point) {
+		return CursorText
+	}
+	return CursorDefault
+}
+
+// shapeName is ebitenui's name for a cursor.
+func shapeName(cursor Cursor) string {
+	switch cursor {
+	case CursorText:
+		return input.CURSOR_TEXT
+	case CursorPointer:
+		return input.CURSOR_POINTER
+	}
+	return input.CURSOR_DEFAULT
 }
 
 // AddEscape adds a handler for Escape: it closes one thing, if open, and

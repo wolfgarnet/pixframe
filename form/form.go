@@ -1,0 +1,128 @@
+// Package form asks for typed values in a modal: text, a date, an ID, a
+// number or a choice. Each field checks what was typed and says what is
+// wrong, and the form runs only when every field is right.
+//
+// The app describes the fields and gets the values back, already checked;
+// it runs its query with them.
+package form
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Kind is what a field takes.
+type Kind int
+
+const (
+	Text Kind = iota
+	Date
+	ID
+	Integer
+	Decimal
+	Choice
+)
+
+// Field is a field of a form. Name keys its value; Label is shown beside
+// it, Hint inside it while it is empty. A Choice field picks from Choices,
+// the first picked unless Value says otherwise. Check, when set, adds the
+// app's own check: it says what is wrong, or "".
+type Field struct {
+	Name     string
+	Label    string
+	Kind     Kind
+	Value    string
+	Hint     string
+	Choices  []string
+	Required bool
+	Check    func(value string) string
+}
+
+// Form is a title, its fields, and the name of what it does, such as
+// "Find". Check, when set, checks the values together once each field is
+// right, as that a period ends after it starts: it names the field to
+// blame and says what is wrong, or gives "".
+type Form struct {
+	Title  string
+	Fields []Field
+	Submit string
+	Check  func(values Values) (field string, problem string)
+}
+
+// Values are a form's values by field name, as checked: dates as
+// 2026-12-10, decimals with a point.
+type Values map[string]string
+
+// Text is a value as typed, or "".
+func (values Values) Text(name string) string { return values[name] }
+
+// Date is a date's value, and false when it was left empty.
+func (values Values) Date(name string) (time.Time, bool) {
+	day, err := time.Parse(time.DateOnly, values[name])
+	return day, err == nil
+}
+
+// Integer is a whole number's value, and false when it was left empty.
+func (values Values) Integer(name string) (int64, bool) {
+	number, err := strconv.ParseInt(values[name], 10, 64)
+	return number, err == nil
+}
+
+// Decimal is a decimal's value as text with a point, which the app can
+// read into its own decimal type, and false when it was left empty.
+func (values Values) Decimal(name string) (string, bool) {
+	return values[name], values[name] != ""
+}
+
+// Float is a decimal's value as a float, and false when it was left empty.
+func (values Values) Float(name string) (float64, bool) {
+	number, err := strconv.ParseFloat(values[name], 64)
+	return number, err == nil
+}
+
+// Check checks a value for a field. It gives the value as the app gets it
+// (a decimal's comma made a point, spaces trimmed) and what is wrong, or
+// "".
+func Check(field Field, typed string) (string, string) {
+	value := strings.TrimSpace(typed)
+	if value == "" {
+		if field.Required {
+			return "", "Needed"
+		}
+		return "", ""
+	}
+	switch field.Kind {
+	case Date:
+		day, err := time.Parse(time.DateOnly, value)
+		if err != nil {
+			return value, "A date as 2026-12-10"
+		}
+		value = day.Format(time.DateOnly)
+	case ID:
+		if strings.ContainsAny(value, " \t") {
+			return value, "An ID has no spaces"
+		}
+	case Integer:
+		if _, err := strconv.ParseInt(value, 10, 64); err != nil {
+			return value, "A whole number"
+		}
+	case Decimal:
+		value = strings.Replace(value, ",", ".", 1)
+		if _, err := strconv.ParseFloat(value, 64); err != nil || strings.ContainsAny(value, "eE") {
+			return value, "A number, as 12.50"
+		}
+	case Choice:
+		if !slices.Contains(field.Choices, value) {
+			return value, fmt.Sprintf("One of %s", strings.Join(field.Choices, ", "))
+		}
+	}
+	if field.Check != nil {
+		if problem := field.Check(value); problem != "" {
+			return value, problem
+		}
+	}
+	return value, ""
+}
