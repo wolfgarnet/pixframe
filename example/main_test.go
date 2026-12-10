@@ -73,6 +73,16 @@ func TestDetailsFollowLinks(t *testing.T) {
 	assert.True(t, example.window.TakesKeys())
 }
 
+func TestSalesLinkToTheirFruit(t *testing.T) {
+	example, err := newExample(look.Dark, 1)
+	require.NoError(t, err)
+	assert.Len(t, example.sales.Shown(), 2000)
+	example.sales.Key(ebiten.KeyArrowRight)
+	example.sales.Key(ebiten.KeyArrowRight) // the fruit
+	example.sales.Key(ebiten.KeyEnter)
+	assert.Equal(t, "Fruit: apple", example.details.Title())
+}
+
 func TestAboutIsAnOverlay(t *testing.T) {
 	example, err := newExample(look.Dark, 1)
 	require.NoError(t, err)

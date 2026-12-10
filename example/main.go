@@ -25,6 +25,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/menu"
 	"github.com/wolfgarnet/goreview/coreframe/status"
+	"github.com/wolfgarnet/goreview/coreframe/table"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -54,6 +55,7 @@ type example struct {
 	status  *status.Bar
 	help    *help.Page
 	details *detail.Stack
+	sales   *table.Table
 	presses int
 	// about is the overlay, open while aboutOpen.
 	about     *ebitenui.UI
@@ -108,17 +110,25 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	)))
 	side.AddChild(result.list)
 	result.count = widget.NewText(widget.TextOpts.Text("Pressed 0 times", &face, result.theme.Dim))
-	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
+	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
 		widget.RowLayoutOpts.Spacing(int(8*scale)),
 	)))
-	beside.AddChild(
+	buttons.AddChild(
 		button("Press", "Counts how often it is pressed", result.press),
 		result.count,
 		button("About", "Opens a page about the fruit picked; Escape closes it", result.openAbout),
 		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
 	)
+	result.sales = table.New(kit, &face, salesColumns)
+	result.sales.SetRows(salesRows(2000))
+	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
+	result.sales.OnCopy = func(value string) { result.copy(value) }
+	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
+	)))
+	beside.AddChild(buttons, result.sales)
 
 	content := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -165,6 +175,7 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 		Draw:   func(screen *ebiten.Image) { result.about.Draw(screen) },
 	})
 	result.help.Register(result.window)
+	result.sales.Register(result.window)
 	// The details lie over the help, so a link followed from a page of
 	// keys would show; added last, they lie over everything.
 	result.details = detail.New(kit, &face)
@@ -173,6 +184,53 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
 	return result, nil
+}
+
+// salesColumns are the example's table: a day's sales of a fruit at a
+// market.
+var salesColumns = []table.Column{
+	{Name: "Day", Kind: table.Date},
+	{Name: "Fruit", Kind: table.Text, Link: "fruit"},
+	{Name: "Market", Kind: table.Text},
+	{Name: "Kilos", Kind: table.Decimal, Sum: true},
+	{Name: "Price", Kind: table.Decimal},
+	{Name: "Sales", Kind: table.Integer, Sum: true},
+	{Name: "Sale", Kind: table.ID},
+}
+
+// salesRows makes count rows of sales, the same every time.
+func salesRows(count int) []table.Row {
+	fruit := []string{"apple", "banana", "cherry", "damson"}
+	markets := []string{"North", "Harbour", "Old Town"}
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rows := make([]table.Row, 0, count)
+	for index := range count {
+		name := fruit[(index*7)%len(fruit)]
+		market := markets[(index*5)%len(markets)]
+		kilos := float64((index*37)%400+5) / 4
+		price := float64((index*13)%90+20) / 10
+		sales := (index*11)%40 + 1
+		id := fmt.Sprintf("S-%05d", index+1)
+		rows = append(rows, table.Row{
+			Cells: []table.Cell{
+				table.DateCell(start.AddDate(0, 0, index/8)),
+				table.TextCell(name),
+				table.TextCell(market),
+				table.DecimalCell(fmt.Sprintf("%.2f", kilos), kilos),
+				table.DecimalCell(fmt.Sprintf("%.2f", price), price),
+				table.IntegerCell(int64(sales)),
+				table.TextCell(id),
+			},
+			Detail: func() []detail.Field {
+				return []detail.Field{
+					{Label: "Sale", Value: id},
+					{Label: "Takings", Value: fmt.Sprintf("%.2f", kilos*price)},
+					{Label: "Grows on", Value: fruitFacts[name][1], Link: &detail.Link{Kind: "plant", ID: fruitFacts[name][1]}},
+				}
+			},
+		})
+	}
+	return rows
 }
 
 // fruitFacts are what the example knows of its fruit: the colour, and the
@@ -235,6 +293,19 @@ var keySections = []help.Section{
 		{Key: "↑ ↓, enter", Does: "in the details: pick a field, open its link"},
 		{Key: "ctrl+c", Does: "in the details: copy the field picked"},
 		{Key: "esc", Does: "close the top details"},
+	}},
+	{Name: "Sales", Keys: []help.Key{
+		{Key: "↑ ↓, pgup pgdn, home end", Does: "move"},
+		{Key: "← →", Does: "pick a column; left of the first, the whole row"},
+		{Key: "enter", Does: "open the link picked, the row's details, or a group"},
+		{Key: "click", Does: "pick a cell, or in the margin the whole row; open a link, a group, or ▸"},
+		{Key: "s, click a name", Does: "sort by the column picked: up, down, then not"},
+		{Key: "g", Does: "group by the column picked, or ungroup"},
+		{Key: "+ -", Does: "open and close every group"},
+		{Key: "/", Does: "filter: rows containing the text, or name:text for one column"},
+		{Key: "space, ctrl+a", Does: "mark the row, mark every row shown"},
+		{Key: "ctrl+c", Does: "copy the cell picked, or the row"},
+		{Key: "esc", Does: "clear the filter"},
 	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},

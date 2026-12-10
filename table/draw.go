@@ -1,0 +1,299 @@
+package table
+
+import (
+	"fmt"
+	stdimage "image"
+	"image/color"
+	"math"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+// geometry -----------------------------------------------------------
+
+func (table *Table) lineHeight() float64 {
+	metrics := (*table.face).Metrics()
+	return math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
+}
+
+// character is a character's width; the face is monospaced.
+func (table *Table) character() float64 { return text.Advance("0", *table.face) }
+
+func (table *Table) padding() float64 { return 8 * table.kit.Scale }
+
+// gutter is the width left of the columns: a row's mark, and whether it
+// opens.
+func (table *Table) gutter() float64 { return 4*table.character() + table.padding() }
+
+// inMarkGutter says whether x is on the gutter's mark.
+func (table *Table) inMarkGutter(x int) bool {
+	return float64(x-table.widget.Rect.Min.X) < table.padding()+2*table.character()
+}
+
+// columnWidth is a column's width, its padding included.
+func (table *Table) columnWidth(column int) float64 {
+	width := len([]rune(table.columns[column].Name)) + 2
+	if column < len(table.widths) {
+		width = table.widths[column]
+	}
+	return float64(width)*table.character() + 2*table.padding()
+}
+
+// columnSpan is where a column starts and ends, from the first column's
+// start, before scrolling.
+func (table *Table) columnSpan(column int) (float64, float64) {
+	start := 0.0
+	for index := range column {
+		start += table.columnWidth(index)
+	}
+	return start, start + table.columnWidth(column)
+}
+
+// contentWidth is the width of every column.
+func (table *Table) contentWidth() float64 {
+	_, end := table.columnSpan(len(table.columns) - 1)
+	return end
+}
+
+// pageRows is how many lines show between the names and the footer.
+func (table *Table) pageRows() int {
+	return max(1, int(float64(table.widget.Rect.Dy())/table.lineHeight())-2)
+}
+
+func (table *Table) inHeader(point stdimage.Point) bool {
+	return float64(point.Y-table.widget.Rect.Min.Y) < table.lineHeight()
+}
+
+// lineAt is the line at y, or -1.
+func (table *Table) lineAt(y int) int {
+	row := int(math.Floor((float64(y-table.widget.Rect.Min.Y) - table.lineHeight()) / table.lineHeight()))
+	if row < 0 || row >= table.pageRows() || table.top+row >= len(table.lines) {
+		return -1
+	}
+	return table.top + row
+}
+
+// columnAt is the column at x, or -1 in the gutter or past the last.
+func (table *Table) columnAt(x int) int {
+	position := float64(x-table.widget.Rect.Min.X) - table.gutter()
+	if position < 0 {
+		return -1
+	}
+	position += table.left
+	for index := range table.columns {
+		if _, end := table.columnSpan(index); position < end {
+			return index
+		}
+	}
+	return -1
+}
+
+// drawing ------------------------------------------------------------
+
+// Render is part of ebitenui's widget interface. Only the lines on show
+// are drawn.
+func (table *Table) Render(screen *ebiten.Image) {
+	table.widget.Render(screen)
+	theme := table.kit.Theme
+	rect := table.widget.Rect
+	if rect.Empty() {
+		return
+	}
+	canvas := screen.SubImage(rect).(*ebiten.Image)
+	fill(canvas, rect, theme.Background)
+	height := table.lineHeight()
+	left := float64(rect.Min.X) + table.gutter()
+	columns := canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image)
+
+	// The names, with the sort's arrow.
+	fill(canvas, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+int(height)), theme.HeaderBackground)
+	for index, column := range table.columns {
+		name := column.Name
+		if index == table.sortColumn {
+			name += map[bool]string{false: " ▲", true: " ▼"}[table.descending]
+		}
+		colour := theme.Dim
+		if index == table.groupColumn {
+			colour = theme.Strong
+		}
+		table.drawCell(columns, index, name, float64(rect.Min.Y), colour, false)
+	}
+
+	for row := range table.pageRows() {
+		at := table.top + row
+		if at >= len(table.lines) {
+			break
+		}
+		top := float64(rect.Min.Y) + float64(row+1)*height
+		band := stdimage.Rect(rect.Min.X, int(top), rect.Max.X, int(top+height))
+		current := table.lines[at]
+		switch {
+		case current.kind == groupLine:
+			fill(canvas, band, theme.HeaderBackground)
+		case table.marked[current.row]:
+			fill(canvas, band, theme.ListMark)
+		}
+		if at == table.cursor {
+			fill(canvas, band, theme.ListFocused)
+			if table.cell >= 0 && current.kind == rowLine {
+				start, end := table.columnSpan(table.cell)
+				fill(columns, stdimage.Rect(int(left+start-table.left), band.Min.Y, int(left+end-table.left), band.Max.Y), theme.ListSelected)
+			}
+		}
+		switch current.kind {
+		case rowLine:
+			table.drawRow(canvas, columns, current, top)
+		case groupLine:
+			table.drawGroup(canvas, columns, current, top)
+		case detailLine:
+			table.drawField(columns, current, top)
+		}
+	}
+
+	footer := float64(rect.Max.Y) - height
+	fill(canvas, stdimage.Rect(rect.Min.X, int(footer), rect.Max.X, rect.Max.Y), theme.HeaderBackground)
+	table.drawText(canvas, table.footer(), float64(rect.Min.X)+table.padding(), footer, theme.Dim, text.AlignStart)
+}
+
+// drawRow draws a row: its mark and whether it opens in the gutter, then
+// its cells, links in the link colour.
+func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current line, top float64) {
+	theme := table.kit.Theme
+	left := float64(table.widget.Rect.Min.X) + table.padding()
+	if table.marked[current.row] {
+		table.drawText(canvas, "●", left, top, theme.CheckMark, text.AlignStart)
+	}
+	if table.rows[current.row].Detail != nil {
+		_, open := table.expanded[current.row]
+		table.drawText(canvas, map[bool]string{false: "▸", true: "▾"}[open], left+2*table.character(), top, theme.Dim, text.AlignStart)
+	}
+	for index := range table.columns {
+		colour := theme.Text
+		link := table.link(current.row, index) != nil
+		if link {
+			colour = theme.Link
+		}
+		table.drawCell(columns, index, table.cellOf(current.row, index).Text, top, colour, link)
+	}
+}
+
+// drawGroup draws a group's header: whether it is open, the column and
+// its text, and the count, from the gutter on and not scrolled away; then
+// its sums under their columns.
+func (table *Table) drawGroup(canvas *ebiten.Image, columns *ebiten.Image, current line, top float64) {
+	theme := table.kit.Theme
+	left := float64(table.widget.Rect.Min.X) + table.padding()
+	sign := map[bool]string{false: "▾ ", true: "▸ "}[table.folded[current.group]]
+	table.drawText(canvas, sign+groupLabel(table.columns[table.groupColumn].Name, current), left, top, theme.Strong, text.AlignStart)
+	for index, sum := range current.sums {
+		table.drawCell(columns, index, table.sumText(index, sum), top, theme.Strong, false)
+	}
+}
+
+// drawField draws a field of an open row, under the first column.
+func (table *Table) drawField(columns *ebiten.Image, current line, top float64) {
+	theme := table.kit.Theme
+	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + table.padding()
+	table.drawText(columns, current.field.Label, origin, top, theme.Dim, text.AlignStart)
+	colour := theme.Text
+	if current.field.Link != nil {
+		colour = theme.Link
+	}
+	valueLeft := origin + 24*table.character()
+	table.drawText(columns, current.field.Value, valueLeft, top, colour, text.AlignStart)
+	if current.field.Link != nil {
+		table.underline(columns, valueLeft, top, text.Advance(current.field.Value, *table.face))
+	}
+}
+
+// drawCell draws a value in a column, cut to fit: numbers to the right,
+// the rest to the left.
+func (table *Table) drawCell(columns *ebiten.Image, column int, value string, top float64, colour color.Color, link bool) {
+	start, end := table.columnSpan(column)
+	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left
+	characters := max(1, int((end-start-2*table.padding())/table.character()))
+	value = cut(value, characters)
+	width := text.Advance(value, *table.face)
+	x := origin + start + table.padding()
+	if table.columns[column].Kind.numeric() {
+		x = origin + end - table.padding() - width
+	}
+	table.drawText(columns, value, x, top, colour, text.AlignStart)
+	if link {
+		table.underline(columns, x, top, width)
+	}
+}
+
+// groupLabel says what a group is: "Market: North · 12 rows".
+func groupLabel(column string, current line) string {
+	value := current.group
+	if value == "" {
+		value = "(none)"
+	}
+	rows := "rows"
+	if current.count == 1 {
+		rows = "row"
+	}
+	return fmt.Sprintf("%s: %s · %d %s", column, value, current.count, rows)
+}
+
+// footer says how many rows there are, shown and marked, and the filter.
+func (table *Table) footer() string {
+	parts := []string{fmt.Sprintf("%d rows", len(table.rows))}
+	if len(table.shown) != len(table.rows) {
+		parts[0] = fmt.Sprintf("%d of %d rows", len(table.shown), len(table.rows))
+	}
+	if marked := len(table.marked); marked > 0 {
+		parts = append(parts, fmt.Sprintf("%d marked", marked))
+	}
+	switch {
+	case table.filtering:
+		parts = append(parts, "Filter: "+table.filter+"▏")
+	case table.filter != "":
+		parts = append(parts, "Filter: "+table.filter+" (Escape clears)")
+	}
+	return strings.Join(parts, "  ·  ")
+}
+
+// cut shortens a value to characters, ending it with … when cut.
+func cut(value string, characters int) string {
+	runes := []rune(value)
+	if len(runes) <= characters {
+		return value
+	}
+	return string(runes[:max(0, characters-1)]) + "…"
+}
+
+func (table *Table) underline(screen *ebiten.Image, x float64, top float64, width float64) {
+	y := table.textTop(top) + table.textHeight()
+	vector.FillRect(screen, float32(x), float32(y), float32(width), float32(max(1, math.Round(table.kit.Scale))), table.kit.Theme.Link, false)
+}
+
+func (table *Table) drawText(screen *ebiten.Image, value string, x float64, top float64, colour color.Color, align text.Align) {
+	options := &table.options
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(x), math.Round(table.textTop(top)))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	options.PrimaryAlign = align
+	text.Draw(screen, value, *table.face, options)
+}
+
+// textHeight is the height of the text in a line.
+func (table *Table) textHeight() float64 {
+	metrics := (*table.face).Metrics()
+	return math.Ceil(metrics.HAscent + metrics.HDescent)
+}
+
+// textTop is where the text of a line starting at top starts, centred in
+// it.
+func (table *Table) textTop(top float64) float64 {
+	return top + (table.lineHeight()-table.textHeight())/2
+}
+
+func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
+	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
+}

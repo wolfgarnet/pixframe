@@ -1,0 +1,380 @@
+package table
+
+import (
+	stdimage "image"
+	"math"
+	"unicode"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
+)
+
+// pointerState is what the mouse did last: where it was, and the line
+// and column it went down on.
+type pointerState struct {
+	point stdimage.Point
+	// pressedLine is the line pressed, -1 for none; pressedColumn its
+	// column, -1 for the gutter; header says the press was on the names.
+	pressedLine   int
+	pressedColumn int
+	header        bool
+}
+
+// Register gives the table its keys while nothing else takes them; while
+// its filter is typed, it takes them, and Escape clears the filter
+// before the window's own Escape.
+func (table *Table) Register(window *coreframe.Window) {
+	table.window = window
+	window.AddKeyTaker(table.Filtering)
+	window.AddEscape(table.escape)
+}
+
+// Filtering says whether the filter is being typed.
+func (table *Table) Filtering() bool { return table.filtering }
+
+// StartFilter starts typing the filter, as / does.
+func (table *Table) StartFilter() { table.filtering = true }
+
+// escape stops typing the filter and clears it, and says whether it did.
+func (table *Table) escape() bool {
+	if !table.filtering && table.filter == "" {
+		return false
+	}
+	table.filtering = false
+	table.SetFilter("")
+	return true
+}
+
+// GetWidget is part of ebitenui's widget interface.
+func (table *Table) GetWidget() *widget.Widget { return table.widget }
+
+// SetLocation is part of ebitenui's widget interface.
+func (table *Table) SetLocation(rect stdimage.Rectangle) { table.widget.Rect = rect }
+
+// PreferredSize is part of ebitenui's widget interface: as large as the
+// layout makes it.
+func (table *Table) PreferredSize() (int, int) { return 0, 0 }
+
+// Validate is part of ebitenui's widget interface.
+func (table *Table) Validate() {}
+
+// Update is part of ebitenui's widget interface. The keys go to the table
+// unless a text box or an overlay has them.
+func (table *Table) Update(updateObject *widget.UpdateObject) {
+	table.widget.Update(updateObject)
+	table.keepCursorShown()
+	if table.window != nil && table.window.TakesKeys() && !table.filtering {
+		return
+	}
+	table.watchKeys()
+	table.watchMouse()
+}
+
+// watchKeys reads this tick's keys.
+func (table *Table) watchKeys() {
+	if table.filtering {
+		for _, character := range ebiten.AppendInputChars(nil) {
+			table.SetFilter(table.filter + string(character))
+		}
+		switch {
+		case inpututil.IsKeyJustPressed(ebiten.KeyBackspace) && table.filter != "":
+			runes := []rune(table.filter)
+			table.SetFilter(string(runes[:len(runes)-1]))
+		case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
+			inpututil.IsKeyJustPressed(ebiten.KeyArrowDown), inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
+			table.filtering = false
+		}
+		return
+	}
+	switch {
+	case keys.ControlPressed(ebiten.KeyC):
+		table.Copy()
+		return
+	case keys.ControlPressed(ebiten.KeyA):
+		table.MarkShown()
+		return
+	}
+	for _, character := range ebiten.AppendInputChars(nil) {
+		table.Typed(character)
+	}
+	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyArrowLeft, ebiten.KeyArrowRight,
+		ebiten.KeyPageUp, ebiten.KeyPageDown, ebiten.KeyHome, ebiten.KeyEnd} {
+		if repeated(key) {
+			table.Key(key)
+		}
+	}
+	// Enter opens and closes, so a held Enter must not do it over and
+	// over.
+	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
+		if inpututil.IsKeyJustPressed(key) {
+			table.Key(key)
+		}
+	}
+}
+
+// repeated says whether a key was pressed this tick, or is held long
+// enough to repeat.
+func repeated(key ebiten.Key) bool {
+	duration := inpututil.KeyPressDuration(key)
+	if duration == 1 {
+		return true
+	}
+	delay, interval := ebiten.TPS()*2/5, max(1, ebiten.TPS()/25)
+	return duration > delay && (duration-delay)%interval == 0
+}
+
+// Key acts on a key: the arrows move the cursor and pick a column (←
+// back to the whole row), Page Up and Down, Home and End move by more,
+// and Enter opens what the cursor is on: the picked cell's link, else the
+// row, or a group.
+func (table *Table) Key(key ebiten.Key) {
+	if len(table.lines) == 0 {
+		return
+	}
+	switch key {
+	case ebiten.KeyArrowUp:
+		table.moveCursor(-1)
+	case ebiten.KeyArrowDown:
+		table.moveCursor(1)
+	case ebiten.KeyPageUp:
+		table.moveCursor(-table.pageRows())
+	case ebiten.KeyPageDown:
+		table.moveCursor(table.pageRows())
+	case ebiten.KeyHome:
+		table.moveCursor(-len(table.lines))
+	case ebiten.KeyEnd:
+		table.moveCursor(len(table.lines))
+	case ebiten.KeyArrowLeft:
+		table.cell = max(-1, table.cell-1)
+		table.keepCellShown()
+	case ebiten.KeyArrowRight:
+		table.cell = min(len(table.columns)-1, table.cell+1)
+		table.keepCellShown()
+	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
+		table.open(table.cursor, table.cell)
+	}
+}
+
+// Typed acts on a character: space marks the row and moves on, / starts
+// the filter, s sorts by the picked column (up, down, then not), g groups
+// by it, or ungroups, and + and - open and close every group.
+func (table *Table) Typed(character rune) {
+	switch unicode.ToLower(character) {
+	case ' ':
+		if current, ok := table.cursorLine(); ok && current.kind == rowLine {
+			table.Mark(current.row, !table.marked[current.row])
+		}
+		table.moveCursor(1)
+	case '/':
+		table.StartFilter()
+	case 's':
+		table.cycleSort(table.cell)
+	case 'g':
+		switch {
+		case table.cell < 0:
+		case table.groupColumn == table.cell:
+			table.GroupBy(-1)
+		default:
+			table.GroupBy(table.cell)
+		}
+	case '+':
+		table.folded = map[string]bool{}
+		table.rebuild()
+	case '-':
+		for _, current := range table.lines {
+			if current.kind == groupLine {
+				table.folded[current.group] = true
+			}
+		}
+		table.rebuild()
+	}
+}
+
+// cycleSort sorts by a column up, then down, then not at all.
+func (table *Table) cycleSort(column int) {
+	switch {
+	case column < 0:
+	case table.sortColumn != column:
+		table.SortBy(column, false)
+	case !table.descending:
+		table.SortBy(column, true)
+	default:
+		table.SortBy(-1, false)
+	}
+}
+
+// Copy copies the picked cell, or with none picked the row, or a group's
+// text.
+func (table *Table) Copy() {
+	current, ok := table.cursorLine()
+	if !ok || table.OnCopy == nil {
+		return
+	}
+	switch {
+	case current.kind == groupLine:
+		table.OnCopy(current.group)
+	case current.kind == detailLine:
+		table.OnCopy(current.field.Value)
+	case table.cell >= 0:
+		table.OnCopy(table.cellOf(current.row, table.cell).Text)
+	default:
+		table.OnCopy(table.RowText(current.row))
+	}
+}
+
+// open acts on a line and a column, as Enter or a click: a link opens, a
+// group folds or opens, and a row with a detail expands or closes.
+func (table *Table) open(at int, column int) {
+	if at < 0 || at >= len(table.lines) {
+		return
+	}
+	current := table.lines[at]
+	switch current.kind {
+	case groupLine:
+		table.Fold(current.group, !table.folded[current.group])
+	case detailLine:
+		if current.field.Link != nil && table.OnLink != nil {
+			table.OnLink(*current.field.Link)
+		}
+	case rowLine:
+		if link := table.link(current.row, column); link != nil && table.OnLink != nil {
+			table.OnLink(*link)
+			return
+		}
+		_, open := table.expanded[current.row]
+		table.Expand(current.row, !open)
+	}
+}
+
+// cursorLine is the line the cursor is on.
+func (table *Table) cursorLine() (line, bool) {
+	if table.cursor < 0 || table.cursor >= len(table.lines) {
+		return line{}, false
+	}
+	return table.lines[table.cursor], true
+}
+
+// Cursor is the row the cursor is on, its place in Rows, or -1 on a
+// group's line.
+func (table *Table) Cursor() int {
+	current, ok := table.cursorLine()
+	if !ok || current.kind == groupLine {
+		return -1
+	}
+	return current.row
+}
+
+func (table *Table) moveCursor(by int) {
+	table.cursor = max(0, min(len(table.lines)-1, table.cursor+by))
+	table.keepCursorShown()
+}
+
+// keepCursorShown scrolls the cursor's line into view.
+func (table *Table) keepCursorShown() {
+	rows := table.pageRows()
+	if table.cursor < table.top {
+		table.top = table.cursor
+	} else if table.cursor >= table.top+rows {
+		table.top = table.cursor - rows + 1
+	}
+	table.top = max(0, min(table.top, len(table.lines)-rows))
+}
+
+// keepCellShown scrolls sideways so the picked column shows.
+func (table *Table) keepCellShown() {
+	if table.cell < 0 {
+		table.left = 0
+		return
+	}
+	start, end := table.columnSpan(table.cell)
+	width := float64(table.widget.Rect.Dx()) - table.gutter()
+	if start < table.left {
+		table.left = start
+	} else if end > table.left+width {
+		table.left = end - width
+	}
+}
+
+// watchMouse reads this tick's mouse.
+func (table *Table) watchMouse() {
+	point := stdimage.Pt(ebiten.CursorPosition())
+	if !point.In(table.widget.Rect) {
+		table.pointer.point = point
+		return
+	}
+	if horizontal, vertical := ebiten.Wheel(); horizontal != 0 || vertical != 0 {
+		if ebiten.IsKeyPressed(ebiten.KeyShift) {
+			horizontal, vertical = vertical, 0
+		}
+		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Scale)
+	}
+	table.Pointer(point,
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+}
+
+// scroll moves the lines on show by rows, and the columns by pixels.
+func (table *Table) scroll(rows int, pixels float64) {
+	table.top = max(0, min(table.top+rows, len(table.lines)-table.pageRows()))
+	table.left = max(0, min(table.left+pixels, table.contentWidth()-(float64(table.widget.Rect.Dx())-table.gutter())))
+}
+
+// Pointer acts on the mouse: a click on a column's name sorts by it, a
+// press on a line puts the cursor there and picks its column, or in the
+// gutter the whole row. A click on a link opens it, on a group folds it,
+// on the gutter's mark marks the row and on its arrow opens the row. A
+// plain cell is only picked, so picking cells leaves rows as they are.
+func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool) {
+	table.pointer.point = point
+	if pressed {
+		table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header = -1, -1, false
+		if table.inHeader(point) {
+			table.pointer.header = true
+			table.pointer.pressedColumn = table.columnAt(point.X)
+			return
+		}
+		at := table.lineAt(point.Y)
+		if at < 0 {
+			return
+		}
+		table.cursor = at
+		table.pointer.pressedLine = at
+		table.pointer.pressedColumn = table.columnAt(point.X)
+		// The gutter picks the whole row, so it copies whole.
+		table.cell = table.pointer.pressedColumn
+	}
+	if !released {
+		return
+	}
+	pressedLine, pressedColumn, header := table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header
+	table.pointer.pressedLine, table.pointer.header = -1, false
+	if header {
+		if column := table.columnAt(point.X); column >= 0 && column == pressedColumn {
+			table.cycleSort(column)
+		}
+		return
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 || at != pressedLine {
+		return
+	}
+	column := table.columnAt(point.X)
+	if column != pressedColumn {
+		return
+	}
+	current := table.lines[at]
+	if current.kind == rowLine {
+		switch {
+		case column >= 0 && table.link(current.row, column) == nil:
+			return
+		case column < 0 && table.inMarkGutter(point.X):
+			table.Mark(current.row, !table.marked[current.row])
+			return
+		}
+	}
+	table.open(at, column)
+}
