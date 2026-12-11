@@ -1,6 +1,6 @@
 // Package clip is the system clipboard, failing soft: when the clipboard
 // cannot be reached (no display, no X11 library), copying and pasting return
-// an error to show the reviewer, and nothing else breaks.
+// an error to show in the window, and nothing else breaks.
 package clip
 
 import (

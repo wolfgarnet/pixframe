@@ -1,4 +1,4 @@
-// Package palette matches what is typed in a command line against names:
+// Package palette matches what is typed in a search box against names:
 // fuzzy, ignoring case, scored so the likeliest name comes first. It uses
 // only the standard library.
 package palette

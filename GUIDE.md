@@ -3,8 +3,13 @@
 coreframe is a window framework for desktop tools in Go: a window that
 runs the loop, a menu bar and a status bar, modals, tables of typed rows,
 forms, export, a help page, themes and keys. It is built on ebiten and a
-fork of ebitenui. goreview is its first app; this guide is for the next
-ones.
+fork of ebitenui. This guide is for apps built on it.
+
+goreview, where the framework lives, uses its window, overlays, blocks,
+help page, themes and keys. It does not use the menu bar, status bar,
+details, tables, forms or export: those were built for the next app, and
+so far only their tests and the example have used them. Expect rough
+edges there, and report them (see "Asking the framework for something").
 
 The guide ships inside the module, so an app reads the version it
 builds against:
@@ -19,9 +24,14 @@ In this order:
 
 1. **This guide:** how the window works, how to use each part, and how
    to tell a framework feature from an app feature.
-2. **`coreframe/example/main.go`:** the smallest app on the framework.
-   It uses every part, in under 600 lines. Start a new app by copying its
-   shape, not by reading goreview.
+2. **`coreframe/example/main.go`:** the smallest app on the framework,
+   in under 600 lines. It shows the window, the menu and status bars,
+   help, details, a table, forms, export, an overlay of its own, and work
+   that blocks the window and can be cancelled. It does not show
+   `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
+   `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
+   `Window.Effect`; this guide and `go doc` cover those. Start a new app
+   by copying its shape, not by reading goreview.
 3. **`go doc`:** every exported name has a comment saying what it is
    and why. `go doc github.com/wolfgarnet/goreview/coreframe/table`.
 4. **The tests** beside each package: they drive every part without a
@@ -32,14 +42,27 @@ In this order:
 
 ## Getting it
 
+- **Give the app a module of its own** (its own `go.mod`), even when it
+  lives in another project's repository: a subfolder with its own module
+  keeps ebiten, cgo and the `replace` below out of that project's
+  `go.mod`, and out of its `go test ./...` and CI, which would fail
+  where there is no display.
+- **Go 1.26 or later:** goreview's `go.mod` asks for it.
+- **cgo and a display.** ebiten builds with cgo and, on Linux, the X11
+  and OpenGL headers (`CGO_ENABLED=0` fails). Its tests start ebiten,
+  which panics without a display: run them with `xvfb-run go test ./...`
+  where there is none, as in CI.
 - Pin goreview by commit:
   `go get github.com/wolfgarnet/goreview@<commit>`.
 - **Copy the ebitenui `replace` line from goreview's `go.mod`** into the
   app's. A `replace` doesn't carry over to modules that depend on
-  goreview; without it the app builds against upstream ebitenui and
-  fails or misbehaves.
+  goreview. Without it the build stops with
+  `(*widget.List).EntryAt undefined`: coreframe names something only the
+  fork has, so a missing `replace` can't go unnoticed and lose the fork's
+  fixes, such as backgrounds that follow a theme switch.
 - When bumping the pin, read `git log <old>..<new> -- coreframe` and the
-  spec's revision history first. The API is young and changes when an
+  spec's revision history first. Bump ebitenui's `replace` too when
+  goreview's changed. The API is young and changes when an
   app needs it to.
 - Import only `coreframe/...`. The rest of goreview is goreview's.
 - To try a framework change before it is pushed, point the app at a
@@ -68,7 +91,10 @@ the theme's effect over everything.
 page, detail modals, forms. Their order is fixed by the order added, not
 by the order they open: the top one open takes the input. Add one that
 opens from another after it. A good order: menu bar, help, the app's
-own, table, forms, details last.
+own, forms, details last. A table is not an overlay: its `Register` adds
+a key taker (while its filter is typed), an Escape handler (to clear
+the filter) and a mouse cursor, so where it is registered matters only
+for the order Escape closes things in.
 
 **Typing:** `TakesKeys()` says whether a text box has the keys. Key
 takers (`AddKeyTaker`) add to it; a table typing its filter is one.
@@ -76,6 +102,9 @@ Single-letter keys must check it.
 
 **Escape** closes one thing per press, by the handlers' order of
 registration. With nothing left to close, Escape twice quits.
+
+**Quitting:** Ctrl+Q and `Quit()` take effect only while no block or
+overlay is up; Ctrl+Q also not while a text box has the keys.
 
 **Blocks** stop all input while work runs that must finish first.
 `RunBlocked(message, task, done)` runs `task` in the background and
@@ -85,7 +114,19 @@ what Escape (cancel) and Enter (let it run aside) do. Work that needn't
 stop the window runs in a goroutine and reports through a poll instead.
 
 **Notices** (`window.Notices`) are a passing message and a problem that
-stays until fixed. The status bar shows them.
+stays until fixed. The status bar shows them, and ticks them so a
+notice goes after a few seconds; without the status bar, call
+`Notices.Tick()` where they are drawn.
+
+**Themes:** `look.Live(&palette)` gives a theme whose colours read
+`palette` each time they are used. Keep `palette` in the app, and switch
+theme by overwriting it: `app.palette = look.Light`. Everything made
+with the live theme follows. `look.Dark` and `look.Light` are built in;
+`look.Make(base, source)` lays colours from settings over a base, each
+an expression. Picking a theme by name from a settings file is
+goreview's for now, and comes to the framework with settings. Set
+`Window.Effect` to `func() look.Effect { return app.palette.Effect }`, or no
+theme's effect is drawn.
 
 **The mouse cursor** is set by place: an overlay's `Cursor` and
 `TextBox`, and `AddCursor` for the window under them. Give the hand to
@@ -94,6 +135,37 @@ what a click opens or runs.
 **Threads:** everything that touches the UI runs on the UI goroutine,
 in `Update`. Background work never touches widgets; it sends its result
 on a channel that a poll reads.
+
+**Work that can be cancelled,** as a query, is a block, a context, a
+channel and a poll; `RunBlocked` can't cancel. From the example:
+
+```go
+func (app *app) startQuery() {
+	if app.results != nil {
+		return // one at a time
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	results := make(chan result, 1)
+	app.results, app.cancel = results, cancel
+	app.block = app.window.Block("Querying", coreframe.BlockOptions{Cancel: cancel})
+	go func() { results <- query(ctx) }() // query returns when ctx is done
+}
+
+// pollQuery is added with window.AddPoll.
+func (app *app) pollQuery() {
+	select {
+	case found := <-app.results: // a nil channel never sends
+		app.results = nil
+		app.cancel()
+		app.window.EndBlock(app.block)
+		app.show(found)
+	default:
+	}
+}
+```
+
+A helper for this belongs in the framework; until it is there, keep the
+pattern in one place in the app.
 
 ## Building an app
 
@@ -153,6 +225,11 @@ per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`.
 
+Marks are kept by a row's place in the rows given, and `SetRows` drops
+them, with open rows and "only marked". An app that runs a query again
+and wants the marks kept reads `Marked()` first, finds the same rows in
+the new result by their IDs, and marks them again with `Mark`.
+
 **Forms** (`form`): fields of a kind (text, date, ID, integer, decimal,
 choice) with a label, hint, default, whether needed, and the app's own
 `Check`. `Form.Check` checks fields against each other. Choices are a
@@ -164,6 +241,12 @@ closed, so it can start a query or open details.
 the format (CSV, JSON, Markdown, text), the rows (marked or all shown)
 and where to (clipboard or a file). `Write` does it without the dialog.
 `Options.Copy` is the clipboard, so tests can fake it.
+
+**Masking:** export, copying and details write the text the app gave,
+exactly. There is no hook to change it on the way out, so a value that
+must not be shown in full is masked when the app builds its cells,
+detail fields and anything it copies. Then the screen, the clipboard and
+every export agree.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
@@ -194,6 +277,18 @@ at all), `notice`, `fonts`.
   is a poll.
 - **Never block the UI goroutine** on I/O or a query. Use `RunBlocked`
   or a goroutine and a poll.
+- **One table per window.** A table has no focus: it takes the keys
+  whenever no overlay or text box does. Two tables would both act, and
+  an app's own single-key shortcuts clash with the table's. The table
+  owns: the arrows, Page Up and Down, Home, End, Enter, Space, `/`,
+  `s`, `g`, `+`, `-`, `=`, `i`, `m`, Ctrl+A, Ctrl+C, Shift with the
+  arrows and pages, and Shift- and Ctrl-clicks on its rows. Put the
+  app's own keys on Ctrl or the menus until tables get focus.
+- **The parts' hooks differ in shape for now:** the table and details
+  copy through `OnCopy func(string)`, export through
+  `Copy func(string) error`, and forms paste through
+  `Paste func() string`; forms take `Type(string)` and `Key(key, shift)`
+  where others take `Typed(rune)` and `Key(key)`.
 
 ## Testing an app
 
@@ -201,7 +296,9 @@ at all), `notice`, `fonts`.
 - Drive it through the parts' own methods, as people do: `Key`,
   `Typed`, `Pointer`, `Click`, `Submit`, `OpenMenu`; and
   `window.Update()` for a whole tick.
-- Fonts load in tests (`fonts.Face`); nothing needs a screen.
+- Fonts load in tests (`fonts.Face`). No window opens, but ebiten
+  starts with the test binary and needs a display: run the tests with
+  `xvfb-run` where there is none.
 - Never touch the real clipboard: give `Copy` and `Paste` fakes.
 - Background work: wait for it by calling `window.Update()` until
   `Working()` is false.

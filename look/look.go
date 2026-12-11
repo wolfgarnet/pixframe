@@ -37,8 +37,8 @@ type Theme struct {
 	Overlay color.Color
 	// Creature draws the ghost that looks on while work goes on.
 	Creature color.Color
-	// Shade dims the window, more lightly than Overlay, behind the command
-	// line.
+	// Shade dims the window, more lightly than Overlay, behind a box that
+	// leaves the window readable, as a search box.
 	Shade color.Color
 	// Raised is behind a block set off inside a panel.
 	Raised color.Color

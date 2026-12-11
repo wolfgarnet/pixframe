@@ -1,6 +1,6 @@
 // Package markdown renders GitHub Markdown as coloured text for a text area
 // with one monospaced font: BBCode colour tags, no sizes or weights. It
-// covers what pull request descriptions use: headings, emphasis, code,
+// covers what descriptions written in it use: headings, emphasis, code,
 // links, lists, task lists, quotes, rules, tables, and HTML comments and
 // tags, which are dropped. Line breaks are kept, as GitHub keeps them.
 package markdown
