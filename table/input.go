@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
+	"github.com/wolfgarnet/goreview/coreframe/notice"
 )
 
 // pointerState is what the mouse did last: where it was, and the line
@@ -133,37 +133,30 @@ func (table *Table) watchKeys() {
 		}
 		return
 	}
-	switch {
-	case keys.ControlPressed(ebiten.KeyC):
-		table.Copy()
-		return
-	case keys.ControlPressed(ebiten.KeyA):
-		table.MarkShown()
+	modifiers := coreframe.HeldModifiers()
+	if modifiers.Control {
+		// Control turns typed characters off, so shortcuts go by key.
+		for _, key := range []ebiten.Key{ebiten.KeyC, ebiten.KeyA} {
+			if inpututil.IsKeyJustPressed(key) {
+				table.Key(key, modifiers)
+			}
+		}
 		return
 	}
 	for _, character := range ebiten.AppendInputChars(nil) {
 		table.Typed(character)
 	}
-	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyArrowLeft, ebiten.KeyArrowRight,
 		ebiten.KeyPageUp, ebiten.KeyPageDown, ebiten.KeyHome, ebiten.KeyEnd} {
-		if !repeated(key) {
-			continue
-		}
-		// Shift and a key that moves up or down marks on the way.
-		switch by := map[ebiten.Key]int{ebiten.KeyArrowUp: -1, ebiten.KeyArrowDown: 1,
-			ebiten.KeyPageUp: -table.pageRows(), ebiten.KeyPageDown: table.pageRows()}[key]; {
-		case shift && by != 0:
-			table.ExtendMarks(by)
-		default:
-			table.Key(key)
+		if repeated(key) {
+			table.Key(key, modifiers)
 		}
 	}
 	// Enter opens and closes, so a held Enter must not do it over and
 	// over.
 	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
-			table.Key(key)
+			table.Key(key, modifiers)
 		}
 	}
 }
@@ -182,10 +175,27 @@ func repeated(key ebiten.Key) bool {
 // Key acts on a key: the arrows move the cursor and pick a column (←
 // back to the whole row), Page Up and Down, Home and End move by more,
 // and Enter opens what the cursor is on: the picked cell's link, else the
-// row, or a group.
-func (table *Table) Key(key ebiten.Key) {
+// row, or a group. With Shift, moving up or down marks on the way; Ctrl+C
+// copies and Ctrl+A marks every row shown.
+func (table *Table) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if len(table.lines) == 0 {
 		return
+	}
+	if modifiers.Control {
+		switch key {
+		case ebiten.KeyC:
+			table.Copy()
+		case ebiten.KeyA:
+			table.MarkShown()
+		}
+		return
+	}
+	if modifiers.Shift {
+		if by := map[ebiten.Key]int{ebiten.KeyArrowUp: -1, ebiten.KeyArrowDown: 1,
+			ebiten.KeyPageUp: -table.pageRows(), ebiten.KeyPageDown: table.pageRows()}[key]; by != 0 {
+			table.ExtendMarks(by)
+			return
+		}
 	}
 	switch key {
 	case ebiten.KeyArrowUp:
@@ -272,22 +282,32 @@ func (table *Table) cycleSort(column int) {
 }
 
 // Copy copies the picked cell, or with none picked the row, or a group's
-// text.
+// text, to the kit's clipboard, and says so.
 func (table *Table) Copy() {
 	current, ok := table.cursorLine()
-	if !ok || table.OnCopy == nil {
+	if !ok {
 		return
 	}
+	var value string
 	switch {
 	case current.kind == groupLine:
-		table.OnCopy(current.group)
+		value = current.group
 	case current.kind == detailLine:
-		table.OnCopy(current.field.Value)
+		value = current.field.Value
 	case table.cell >= 0:
-		table.OnCopy(table.cellOf(current.row, table.cell).Text)
+		value = table.cellOf(current.row, table.cell).Text
 	default:
-		table.OnCopy(table.RowText(current.row))
+		value = table.RowText(current.row)
 	}
+	table.kit.Copy(value, table.notices())
+}
+
+// notices are the window's, once the table is registered.
+func (table *Table) notices() *notice.Board {
+	if table.window == nil {
+		return nil
+	}
+	return &table.window.Notices
 }
 
 // open acts on a line and a column, as Enter or a click: a link opens, a
@@ -377,10 +397,7 @@ func (table *Table) watchMouse() {
 		}
 		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Scale)
 	}
-	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, Modifiers{
-		Shift:   ebiten.IsKeyPressed(ebiten.KeyShift),
-		Control: ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta),
-	})
+	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, coreframe.HeldModifiers())
 }
 
 // scroll moves the lines on show by rows, and the columns by pixels.
@@ -397,7 +414,7 @@ func (table *Table) scroll(rows int, pixels float64) {
 // marks the row, and dragged on marks those passed; Shift+click marks
 // from the anchor to the row, and Ctrl+click marks or unmarks a row
 // anywhere on it, dragged on those passed too, or a group on its header.
-func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers Modifiers) {
+func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
 	table.pointer.point = point
 	if table.pointer.dragging {
 		if at := table.lineAt(point.Y); at >= 0 {
@@ -475,7 +492,7 @@ func (table *Table) startDrag(at int, row int) {
 
 // markPress acts on a press that marks: Shift or Control held, or on the
 // gutter's mark. It says whether it did.
-func (table *Table) markPress(point stdimage.Point, modifiers Modifiers) bool {
+func (table *Table) markPress(point stdimage.Point, modifiers coreframe.Modifiers) bool {
 	if table.inHeader(point) {
 		return false
 	}

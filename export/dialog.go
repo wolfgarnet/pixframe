@@ -9,6 +9,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
 	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // Choices in the export form.
@@ -21,13 +22,11 @@ const (
 
 // Options say what to export and where: Name is the file's name without
 // its extension, Directory where a file goes unless a full path is given.
-// Copy puts text on the clipboard, and Done says how it went, for the
-// status bar.
+// Done says how it went, for the status bar.
 type Options struct {
 	Title     string
 	Name      string
 	Directory string
-	Copy      func(value string) error
 	Done      func(message string, err error)
 }
 
@@ -36,14 +35,16 @@ type Options struct {
 type Dialog struct {
 	Options Options
 
+	kit    widgets.Kit
 	modal  *form.Modal
 	source *table.Table
 	last   form.Values
 }
 
-// NewDialog makes an export dialog for a table, shown in a form modal.
-func NewDialog(modal *form.Modal, source *table.Table, options Options) *Dialog {
-	return &Dialog{Options: options, modal: modal, source: source}
+// NewDialog makes an export dialog for a table, shown in a form modal. It
+// copies to the kit's clipboard.
+func NewDialog(kit widgets.Kit, modal *form.Modal, source *table.Table, options Options) *Dialog {
+	return &Dialog{Options: options, kit: kit, modal: modal, source: source}
 }
 
 // Open opens the export form: the format, which rows, and where to.
@@ -123,11 +124,11 @@ func (dialog *Dialog) export(values form.Values) {
 		count = "1 row"
 	}
 	if values["to"] == clipboard {
-		if dialog.Options.Copy == nil {
+		if dialog.kit.Clipboard == nil {
 			dialog.done("", fmt.Errorf("exporting to the clipboard: no clipboard"))
 			return
 		}
-		if err := dialog.Options.Copy(string(data)); err != nil {
+		if err := dialog.kit.Clipboard.Write(string(data)); err != nil {
 			dialog.done("", fmt.Errorf("copying the export: %w", err))
 			return
 		}

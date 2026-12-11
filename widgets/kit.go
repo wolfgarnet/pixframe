@@ -17,10 +17,12 @@ import (
 
 // Kit makes widgets in the house style. Theme is read each time a widget
 // is made; a live theme (look.Live) has what is made follow a change.
-// Scale is the window's: sizes are given before it.
+// Scale is the window's: sizes are given before it. Clipboard is what
+// every part made with the kit copies to and pastes from; nil for none.
 type Kit struct {
-	Theme *look.Theme
-	Scale float64
+	Theme     *look.Theme
+	Scale     float64
+	Clipboard Clipboard
 }
 
 // EntryPadding is the space left of a list entry's text, before scaling.

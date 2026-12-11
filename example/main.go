@@ -35,7 +35,7 @@ import (
 )
 
 func main() {
-	example, err := newExample(look.Dark, ebiten.Monitor().DeviceScaleFactor())
+	example, err := newExample(look.Dark, ebiten.Monitor().DeviceScaleFactor(), clip.Open())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -79,12 +79,13 @@ type example struct {
 	cancel  context.CancelFunc
 }
 
-// newExample builds the window from a theme, at a scale.
-func newExample(palette look.Theme, scale float64) (*example, error) {
+// newExample builds the window from a theme, at a scale, copying to and
+// pasting from a clipboard: the system's, or a test's.
+func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) (*example, error) {
 	result := &example{}
 	// A live theme, so widgets follow if the palette changes in place.
 	result.theme = look.Live(&palette)
-	kit := widgets.Kit{Theme: &result.theme, Scale: scale}
+	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard}
 
 	plain, err := fonts.Face(0, 14*scale)
 	if err != nil {
@@ -140,7 +141,6 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
-	result.sales.OnCopy = func(value string) { result.copy(value) }
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
@@ -194,25 +194,21 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.finder = form.New(kit, &face)
-	result.finder.Paste = func() string {
-		pasted, _ := clip.Open().Read()
-		return pasted
-	}
 	result.finder.Register(result.window)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "."
 	}
 	// The export asks in the same modal as Find; one form shows at a time.
-	result.exporter = export.NewDialog(result.finder, result.sales, export.Options{
+	result.exporter = export.NewDialog(kit, result.finder, result.sales, export.Options{
 		Title:     "Export sales",
 		Name:      "sales",
 		Directory: home,
-		Copy:      func(value string) error { return clip.Open().Write(value) },
 		Done: func(message string, err error) {
+			// A failed export can be tried again: a passing notice, as a
+			// problem would stay and hide every notice after it.
 			if err != nil {
-				result.window.Notices.SetProblem("Not exported: " + err.Error())
-				return
+				message = "Not exported: " + err.Error()
 			}
 			result.window.Notices.Notify(message)
 		},
@@ -230,7 +226,6 @@ func newExample(palette look.Theme, scale float64) (*example, error) {
 	// keys would show; added last, they lie over everything.
 	result.details = detail.New(kit, &face)
 	result.details.OnLink = result.openLink
-	result.details.OnCopy = result.copy
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
 	return result, nil
@@ -387,15 +382,6 @@ func (example *example) openLink(link detail.Link) {
 			{Name: "What grows on it", Fields: fruit},
 		}})
 	}
-}
-
-// copy puts a value on the clipboard, saying so in the status bar.
-func (example *example) copy(value string) {
-	if err := clip.Open().Write(value); err != nil {
-		example.window.Notices.SetProblem("Not copied: " + err.Error())
-		return
-	}
-	example.window.Notices.Notify("Copied " + value)
 }
 
 // keySections are the example's keys, for the help page.

@@ -114,9 +114,12 @@ what Escape (cancel) and Enter (let it run aside) do. Work that needn't
 stop the window runs in a goroutine and reports through a poll instead.
 
 **Notices** (`window.Notices`) are a passing message and a problem that
-stays until fixed. The status bar shows them, and ticks them so a
-notice goes after a few seconds; without the status bar, call
-`Notices.Tick()` where they are drawn.
+stays until fixed. A problem shows before any notice, so set one only
+for what stays wrong until something clears it; a failure the person
+can simply retry, as a copy or an export, is a passing notice. The
+status bar shows them, and ticks them so a notice goes after a few
+seconds; without the status bar, call `Notices.Tick()` where they are
+drawn.
 
 **Themes:** `look.Live(&palette)` gives a theme whose colours read
 `palette` each time they are used. Keep `palette` in the app, and switch
@@ -125,8 +128,9 @@ with the live theme follows. `look.Dark` and `look.Light` are built in;
 `look.Make(base, source)` lays colours from settings over a base, each
 an expression. Picking a theme by name from a settings file is
 goreview's for now, and comes to the framework with settings. Set
-`Window.Effect` to `func() look.Effect { return app.palette.Effect }`, or no
-theme's effect is drawn.
+`Window.Effect` to
+`func() look.Effect { return app.palette.Effect }`, or no theme's
+effect is drawn.
 
 **The mouse cursor** is set by place: an overlay's `Cursor` and
 `TextBox`, and `AddCursor` for the window under them. Give the hand to
@@ -173,7 +177,7 @@ The shape, from the example:
 
 ```go
 theme := look.Live(&palette)           // widgets follow a theme switch
-kit := widgets.Kit{Theme: &theme, Scale: scale}
+kit := widgets.Kit{Theme: &theme, Scale: scale, Clipboard: clipboard}
 plain, err := fonts.Face(0, 14*scale)
 face := text.Face(plain)
 window := &coreframe.Window{Theme: &theme, Face: &face, Scale: scale}
@@ -193,9 +197,34 @@ ebiten.RunGame(window)
 ```
 
 Build the whole app in a constructor that returns it without running
-it, as `newExample` does, so tests can build it.
+it, and takes the clipboard, as `newExample` does: `main` gives it
+`clip.Open()`, tests a clipboard of their own.
 
 ## The parts
+
+**What every part shares:**
+
+- **The kit** (`widgets.Kit`): the theme, the scale and the clipboard.
+  Every part is made with it, and copies and pastes through
+  `Kit.Clipboard` (`Write`, `Read`), so it is given once. A part that
+  copies says "Copied …" in the window's notices once registered, or
+  "Not copied: …" as a passing notice, never a problem that stays.
+- **Input methods,** for tests and for driving a part from the app. The
+  menu, details, table and forms take `Key(key, modifiers)` for a key
+  and `Pointer(point, pressed, released, modifiers)` for the mouse; the
+  menu, table and forms also take `Typed(character)` for a character
+  typed. `coreframe.Modifiers` says what was held: Shift, Control
+  (Command counts) and Alt. Shortcuts arrive as `Key` with Control
+  held: Ctrl+C is `Key(ebiten.KeyC, coreframe.Modifiers{Control: true})`.
+  With Control held, a part acts only on its shortcuts: Ctrl+Backspace
+  or Ctrl+← in a form do nothing. The help page has none of these; it
+  is driven by `Open` and `Close`.
+- **`Register(window)`** adds the part's overlay, keys, Escape handler
+  and cursor, as it needs.
+
+`textedit/editor`, the framework's older multi-line editor, which
+goreview uses, still takes `Copy` and `Paste` funcs and
+`Key(key, shift, control)`.
 
 **Actions and menus** (`coreframe.Action`, `menu`): an action is a name,
 a key to show and a func. Menus hold actions, submenus and separators;
@@ -237,10 +266,10 @@ choice) with a label, hint, default, whether needed, and the app's own
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.
 
-**Export** (`export`): `NewDialog(formModal, table, Options)` asks for
-the format (CSV, JSON, Markdown, text), the rows (marked or all shown)
-and where to (clipboard or a file). `Write` does it without the dialog.
-`Options.Copy` is the clipboard, so tests can fake it.
+**Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
+for the format (CSV, JSON, Markdown, text), the rows (marked or all
+shown) and where to (the kit's clipboard or a file), and reports through
+`Options.Done`. `Write` does it without the dialog.
 
 **Masking:** export, copying and details write the text the app gave,
 exactly. There is no hook to change it on the way out, so a value that
@@ -284,22 +313,18 @@ at all), `notice`, `fonts`.
   `s`, `g`, `+`, `-`, `=`, `i`, `m`, Ctrl+A, Ctrl+C, Shift with the
   arrows and pages, and Shift- and Ctrl-clicks on its rows. Put the
   app's own keys on Ctrl or the menus until tables get focus.
-- **The parts' hooks differ in shape for now:** the table and details
-  copy through `OnCopy func(string)`, export through
-  `Copy func(string) error`, and forms paste through
-  `Paste func() string`; forms take `Type(string)` and `Key(key, shift)`
-  where others take `Typed(rune)` and `Key(key)`.
 
 ## Testing an app
 
 - Build the app with its constructor, never `RunGame`.
 - Drive it through the parts' own methods, as people do: `Key`,
-  `Typed`, `Pointer`, `Click`, `Submit`, `OpenMenu`; and
-  `window.Update()` for a whole tick.
+  `Typed`, `Pointer`, `Submit`, `OpenMenu`; and `window.Update()` for
+  a whole tick.
 - Fonts load in tests (`fonts.Face`). No window opens, but ebiten
   starts with the test binary and needs a display: run the tests with
   `xvfb-run` where there is none.
-- Never touch the real clipboard: give `Copy` and `Paste` fakes.
+- Never touch the real clipboard: give the kit a `Clipboard` of the
+  test's own, a type with `Write` and `Read` that keeps what was copied.
 - Background work: wait for it by calling `window.Update()` until
   `Working()` is false.
 - The look is checked by a person running the app.

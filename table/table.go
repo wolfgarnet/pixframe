@@ -99,10 +99,8 @@ type Row struct {
 type Table struct {
 	// OnLink opens a link: a cell's, or one in an expanded row.
 	OnLink func(link detail.Link)
-	// OnCopy, when set, copies a cell or a row.
-	OnCopy func(value string)
-
-	// window gives the table its keys only when nothing else takes them.
+	// window gives the table its keys only when nothing else takes them,
+	// and its notices say what was copied.
 	window *coreframe.Window
 
 	widget  *widget.Widget

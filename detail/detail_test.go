@@ -51,33 +51,47 @@ func TestKeysFollowLinksAndComeBack(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "Company", picked.Label, "the first link is picked")
 
-	stack.Key(ebiten.KeyEnter)
+	stack.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened)
 	assert.Equal(t, 2, stack.Depth(), "on top of the employee")
 	assert.Equal(t, "c1", stack.Title())
 
-	stack.Key(ebiten.KeyEscape)
+	stack.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.Equal(t, "Employee", stack.Title(), "Escape goes back one")
-	stack.Key(ebiten.KeyArrowDown)
-	stack.Key(ebiten.KeyArrowDown)
+	stack.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
 	picked, _ = stack.Picked()
 	assert.Equal(t, "Since", picked.Label, "the arrows stop at the last field")
-	stack.Key(ebiten.KeyArrowUp)
-	stack.Key(ebiten.KeyArrowUp)
-	stack.Key(ebiten.KeyEnter)
+	stack.Key(ebiten.KeyArrowUp, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowUp, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Len(t, *opened, 1, "a plain field opens nothing")
 
-	stack.Key(ebiten.KeyEscape)
+	stack.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.False(t, stack.IsOpen())
 }
 
+// recorder is a clipboard that keeps what was copied.
+type recorder struct{ copies []string }
+
+func (clipboard *recorder) Write(value string) error {
+	clipboard.copies = append(clipboard.copies, value)
+	return nil
+}
+
+func (clipboard *recorder) Read() (string, error) { return "", nil }
+
 func TestCopy(t *testing.T) {
 	stack, _ := testStack(t)
-	var copied []string
-	stack.OnCopy = func(value string) { copied = append(copied, value) }
+	clipboard := &recorder{}
+	stack.kit.Clipboard = clipboard
+	var window coreframe.Window
+	stack.Register(&window)
 	stack.Show(employee)
-	stack.Copy()
-	assert.Equal(t, []string{"Acme"}, copied)
+	stack.Key(ebiten.KeyC, coreframe.Modifiers{Control: true})
+	assert.Equal(t, []string{"Acme"}, clipboard.copies)
+	assert.Equal(t, "Copied Acme", window.Notices.Notice())
+	assert.True(t, stack.IsOpen(), "C alone does nothing; with Ctrl it copies")
 }
 
 func TestMouse(t *testing.T) {
@@ -89,11 +103,11 @@ func TestMouse(t *testing.T) {
 	company := stdimage.Pt(top.box.Min.X+40, top.box.Min.Y+int(stack.padding()+3.5*stack.lineHeight()))
 	require.Equal(t, 1, stack.fieldAt(top, company))
 
-	stack.Pointer(company, true, false)
-	stack.Pointer(company, false, true)
+	stack.Pointer(company, true, false, coreframe.Modifiers{})
+	stack.Pointer(company, false, true, coreframe.Modifiers{})
 	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened, "a click on a link opens it")
 
-	stack.Pointer(stdimage.Pt(5, 5), true, false)
+	stack.Pointer(stdimage.Pt(5, 5), true, false, coreframe.Modifiers{})
 	assert.Equal(t, 1, stack.Depth(), "a press outside closes the top one")
 }
 

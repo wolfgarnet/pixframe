@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -8,7 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 )
 
@@ -16,7 +20,7 @@ import (
 func TestBuilds(t *testing.T) {
 	for name, theme := range map[string]look.Theme{"dark": look.Dark, "light": look.Light} {
 		t.Run(name, func(t *testing.T) {
-			example, err := newExample(theme, 1)
+			example, err := newExample(theme, 1, &recorder{})
 			require.NoError(t, err)
 			assert.Len(t, example.list.Entries(), 4)
 			example.press()
@@ -27,16 +31,16 @@ func TestBuilds(t *testing.T) {
 }
 
 func TestMenuAndStatusBar(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	assert.Equal(t, "Picked: apple", example.status.Left)
 
 	example.menus.OpenMenu(1, true)
-	example.menus.Key(ebiten.KeyArrowDown)
-	example.menus.Key(ebiten.KeyArrowDown)
-	example.menus.Key(ebiten.KeyArrowRight)
-	example.menus.Key(ebiten.KeyArrowDown)
-	example.menus.Key(ebiten.KeyEnter) // View, Fruit, banana
+	example.menus.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	example.menus.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	example.menus.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	example.menus.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	example.menus.Key(ebiten.KeyEnter, coreframe.Modifiers{}) // View, Fruit, banana
 	assert.Equal(t, "banana", example.list.SelectedEntry())
 	assert.Equal(t, "Picked: banana", example.status.Left)
 
@@ -48,10 +52,10 @@ func TestMenuAndStatusBar(t *testing.T) {
 }
 
 func TestHelpFromTheMenu(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.menus.OpenMenu(3, true)
-	example.menus.Key(ebiten.KeyEnter)
+	example.menus.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.True(t, example.help.IsOpen())
 	assert.Contains(t, example.help.Shown(), "light the menu bar")
 	require.NoError(t, example.window.Update())
@@ -59,32 +63,32 @@ func TestHelpFromTheMenu(t *testing.T) {
 }
 
 func TestDetailsFollowLinks(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.openLink(detail.Link{Kind: "fruit", ID: "cherry"})
 	assert.Equal(t, "Fruit: cherry", example.details.Title())
-	example.details.Key(ebiten.KeyEnter) // the first link: the plant
+	example.details.Key(ebiten.KeyEnter, coreframe.Modifiers{}) // the first link: the plant
 	assert.Equal(t, "Plant: cherry tree", example.details.Title())
-	example.details.Key(ebiten.KeyEnter) // and back to the fruit, on top
+	example.details.Key(ebiten.KeyEnter, coreframe.Modifiers{}) // and back to the fruit, on top
 	assert.Equal(t, 3, example.details.Depth())
-	example.details.Key(ebiten.KeyEscape)
-	example.details.Key(ebiten.KeyEscape)
+	example.details.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	example.details.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.Equal(t, "Fruit: cherry", example.details.Title(), "Escape goes back one at a time")
 	assert.True(t, example.window.TakesKeys())
 }
 
 func TestSalesLinkToTheirFruit(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	assert.Len(t, example.sales.Shown(), 2000)
-	example.sales.Key(ebiten.KeyArrowRight)
-	example.sales.Key(ebiten.KeyArrowRight) // the fruit
-	example.sales.Key(ebiten.KeyEnter)
+	example.sales.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	example.sales.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // the fruit
+	example.sales.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, "Fruit: apple", example.details.Title())
 }
 
 func TestAboutIsAnOverlay(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.openAbout()
 	assert.Equal(t, "You picked apple.", example.aboutText.Label)
@@ -93,7 +97,7 @@ func TestAboutIsAnOverlay(t *testing.T) {
 }
 
 func TestWorkBlocksUntilCancelled(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.startWork()
 	assert.Equal(t, "Working", example.window.BlockedMessage())
@@ -111,23 +115,23 @@ func TestWorkBlocksUntilCancelled(t *testing.T) {
 }
 
 func TestFindSales(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.openFind()
 	require.True(t, example.finder.IsOpen())
-	example.finder.Type("c") // the fruit: cherry
-	example.finder.Key(ebiten.KeyTab, false)
-	example.finder.Type("n") // the market: North
-	example.finder.Key(ebiten.KeyTab, false)
-	example.finder.Type("2026-01-10")
-	example.finder.Key(ebiten.KeyTab, false)
-	example.finder.Type("2026-01-05")
+	typeIn(example.finder, "c") // the fruit: cherry
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	typeIn(example.finder, "n") // the market: North
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	typeIn(example.finder, "2026-01-10")
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	typeIn(example.finder, "2026-01-05")
 	assert.False(t, example.finder.Submit(), "To before From")
 	assert.Equal(t, "Before From", example.finder.Problem(3))
 	for range 2 {
-		example.finder.Key(ebiten.KeyBackspace, false)
+		example.finder.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
 	}
-	example.finder.Type("20")
+	typeIn(example.finder, "20")
 	require.True(t, example.finder.Submit())
 	for _, index := range example.sales.Shown() {
 		cells := example.sales.Rows()[index].Cells
@@ -145,25 +149,56 @@ func TestFindSales(t *testing.T) {
 }
 
 func TestExportSales(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
-	var copied string
-	example.exporter.Options.Copy = func(value string) error {
-		copied = value
-		return nil
-	}
+	clipboard := &recorder{}
+	example, err = newExample(look.Dark, 1, clipboard)
+	require.NoError(t, err)
 	example.sales.SetFilter("S-00001")
 	example.exporter.Open()
 	require.True(t, example.finder.Submit())
-	assert.Equal(t, "Day,Fruit,Market,Kilos,Price,Sales,Sale\n2026-01-01,apple,North,1.25,2.00,1,S-00001\n", copied)
+	assert.Equal(t, []string{"Day,Fruit,Market,Kilos,Price,Sales,Sale\n2026-01-01,apple,North,1.25,2.00,1,S-00001\n"}, clipboard.copies)
 	assert.Equal(t, "Copied 1 row as CSV", example.window.Notices.Notice())
 }
 
 func TestNoDetailsOpenAtTheStart(t *testing.T) {
-	example, err := newExample(look.Dark, 1)
+	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	for range 3 {
 		require.NoError(t, example.window.Update())
 	}
 	assert.False(t, example.details.IsOpen(), "the fruit the example picks itself opens nothing")
+}
+
+// typeIn types text into the finder's form, as typed.
+func typeIn(modal *form.Modal, text string) {
+	for _, character := range text {
+		modal.Typed(character)
+	}
+}
+
+// recorder is a clipboard that keeps what was copied, so tests never
+// touch the system's.
+type recorder struct{ copies []string }
+
+func (clipboard *recorder) Write(value string) error {
+	clipboard.copies = append(clipboard.copies, value)
+	return nil
+}
+
+func (clipboard *recorder) Read() (string, error) { return "", nil }
+
+func TestAFailedExportPasses(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	blocker := filepath.Join(t.TempDir(), "a file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
+	example.exporter.Options.Directory = blocker // a folder that is a file
+	example.exporter.Open()
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	example.finder.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // to a file
+	require.True(t, example.finder.Submit())
+	assert.Contains(t, example.window.Notices.Notice(), "Not exported: ")
+	assert.Empty(t, example.window.Notices.Problem(), "no problem that stays")
 }

@@ -13,15 +13,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // Modal shows a form over the window. Make it with New, register it, and
 // open a form in it with Open.
 type Modal struct {
-	// Paste, when set, gives the clipboard's text for Ctrl+V.
-	Paste func() string
 	// Bounds is the area the modal is placed in; the window's, as a rule.
 	Bounds func() stdimage.Rectangle
 
@@ -154,7 +151,7 @@ func (modal *Modal) pickHovered() {
 // listKey acts on a key while a list is open: the arrows, Home and End
 // light an option, Enter picks it, Escape closes the list and Tab picks
 // it and goes on.
-func (modal *Modal) listKey(key ebiten.Key, shift bool) {
+func (modal *Modal) listKey(key ebiten.Key, modifiers coreframe.Modifiers) {
 	count := len(modal.form.Fields[modal.dropped].Choices)
 	switch key {
 	case ebiten.KeyEscape:
@@ -163,7 +160,7 @@ func (modal *Modal) listKey(key ebiten.Key, shift bool) {
 		modal.pickHovered()
 	case ebiten.KeyTab:
 		modal.pickHovered()
-		modal.Key(key, shift)
+		modal.Key(key, modifiers)
 	case ebiten.KeyArrowUp:
 		modal.hovered = max(0, modal.hovered-1)
 	case ebiten.KeyArrowDown:
@@ -223,9 +220,15 @@ func (modal *Modal) Submit() bool {
 	return true
 }
 
-// Type puts text in the focused field at its cursor; in a choice, a
-// letter picks the next choice starting with it.
-func (modal *Modal) Type(typed string) {
+// Typed acts on a character typed: it goes in the focused field at its
+// cursor; in a choice, a letter picks the next choice starting with it,
+// and space opens the list, or steps a stepper.
+func (modal *Modal) Typed(character rune) {
+	modal.typeText(string(character))
+}
+
+// typeText puts text in the focused field, as typed or pasted.
+func (modal *Modal) typeText(typed string) {
 	if !modal.IsOpen() || len(modal.texts) == 0 {
 		return
 	}
@@ -244,7 +247,7 @@ func (modal *Modal) Type(typed string) {
 		for _, character := range typed {
 			switch {
 			case character == ' ' && field.Picker == Stepper:
-				modal.Key(ebiten.KeyArrowRight, false)
+				modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 			case character == ' ':
 				modal.OpenList()
 				return
@@ -317,12 +320,19 @@ func (modal *Modal) setChoice(value string) {
 // Key acts on a key: Escape closes, Enter runs, Tab and the arrows up and
 // down move between fields, and the rest edit the focused field or, in a
 // choice, ← → pick another.
-func (modal *Modal) Key(key ebiten.Key, shift bool) {
+func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if !modal.IsOpen() {
 		return
 	}
+	if modifiers.Control {
+		if key == ebiten.KeyV {
+			// Pasted on one line: a field has no line breaks.
+			modal.typeText(strings.Join(strings.Fields(modal.kit.Paste()), " "))
+		}
+		return
+	}
 	if modal.ListOpen() {
-		modal.listKey(key, shift)
+		modal.listKey(key, modifiers)
 		return
 	}
 	switch key {
@@ -333,7 +343,7 @@ func (modal *Modal) Key(key ebiten.Key, shift bool) {
 		modal.Submit()
 		return
 	case ebiten.KeyTab:
-		if shift {
+		if modifiers.Shift {
 			modal.moveFocus(-1)
 		} else {
 			modal.moveFocus(1)
@@ -406,16 +416,15 @@ func (modal *Modal) update() {
 	if modal.quiet > 0 {
 		modal.quiet--
 		ebiten.AppendInputChars(nil) // read and let go
-	} else if typed := ebiten.AppendInputChars(nil); len(typed) > 0 {
-		modal.Type(string(typed))
+	} else {
+		for _, character := range ebiten.AppendInputChars(nil) {
+			modal.Typed(character)
+		}
 	}
-	if keys.ControlPressed(ebiten.KeyV) && modal.Paste != nil {
-		modal.Type(strings.Join(strings.Fields(modal.Paste()), " "))
-	}
-	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
-	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab} {
+	modifiers := coreframe.HeldModifiers()
+	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab, ebiten.KeyV} {
 		if inpututil.IsKeyJustPressed(key) {
-			modal.Key(key, shift)
+			modal.Key(key, modifiers)
 			if !modal.IsOpen() {
 				return
 			}
@@ -424,18 +433,30 @@ func (modal *Modal) update() {
 	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyArrowLeft, ebiten.KeyArrowRight,
 		ebiten.KeyHome, ebiten.KeyEnd, ebiten.KeyBackspace, ebiten.KeyDelete} {
 		if repeated(key) {
-			modal.Key(key, shift)
+			modal.Key(key, modifiers)
 		}
 	}
-	point := stdimage.Pt(ebiten.CursorPosition())
+	modal.Pointer(stdimage.Pt(ebiten.CursorPosition()),
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
+		modifiers)
+}
+
+// Pointer acts on the mouse: moving over an open list lights an option,
+// and a press clicks (see click). The form acts on the press, not the
+// release; the modifiers change nothing yet.
+func (modal *Modal) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+	if !modal.IsOpen() {
+		return
+	}
 	if point != modal.pointer && modal.ListOpen() {
 		if option := modal.optionAt(point); option >= 0 {
 			modal.hovered = option
 		}
 	}
 	modal.pointer = point
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		modal.Click(point)
+	if pressed {
+		modal.click(point)
 	}
 }
 
@@ -450,12 +471,12 @@ func repeated(key ebiten.Key) bool {
 	return duration > delay && (duration-delay)%interval == 0
 }
 
-// Click acts on a click: on a field it focuses it, the cursor where the
+// click acts on a click: on a field it focuses it, the cursor where the
 // click was, or on a choice opens its list; on an option in the list it
 // picks it, and anywhere else closes the list. On a button it runs or
 // cancels. A click outside leaves the form open, as what was typed would
 // be lost.
-func (modal *Modal) Click(point stdimage.Point) {
+func (modal *Modal) click(point stdimage.Point) {
 	if !modal.IsOpen() {
 		return
 	}
@@ -492,9 +513,9 @@ func (modal *Modal) Click(point stdimage.Point) {
 			case field.Picker != Stepper:
 				modal.OpenList()
 			case point.X < box.Min.X+box.Dx()/2:
-				modal.Key(ebiten.KeyArrowLeft, false) // the left half steps back
+				modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{}) // the left half steps back
 			default:
-				modal.Key(ebiten.KeyArrowRight, false)
+				modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 			}
 			return
 		}

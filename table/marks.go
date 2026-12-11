@@ -5,12 +5,6 @@ package table
 // shown, rows only: group headers and open rows' fields are passed over,
 // and rows filtered out or in a folded group are not in it.
 
-// Modifiers are the keys held with a click.
-type Modifiers struct {
-	Shift   bool
-	Control bool
-}
-
 // setMark marks or unmarks a row without building the lines again.
 func (table *Table) setMark(row int, marked bool) {
 	if marked {

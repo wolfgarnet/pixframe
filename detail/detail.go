@@ -20,7 +20,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
+	"github.com/wolfgarnet/goreview/coreframe/notice"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -56,14 +56,12 @@ type Stack struct {
 	// OnLink asks the app to open a link: it shows what the link points
 	// to with Show, now or once it has it.
 	OnLink func(link Link)
-	// OnCopy, when set, copies a field's value: Ctrl+C on the field
-	// picked.
-	OnCopy func(value string)
 	// Bounds is the area modals are placed in; the window's, as a rule.
 	Bounds func() stdimage.Rectangle
 
 	kit     widgets.Kit
 	face    *text.Face
+	window  *coreframe.Window
 	modals  []*modal
 	options text.DrawOptions
 	// pointer is where the mouse was last: only a move picks by hovering.
@@ -106,6 +104,7 @@ func (stack *Stack) Register(window *coreframe.Window) {
 	if stack.Bounds == nil {
 		stack.Bounds = window.Bounds
 	}
+	stack.window = window
 	window.AddOverlay(coreframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw, Cursor: stack.CursorAt})
 }
 
@@ -192,18 +191,11 @@ func fields(detail Detail) []Field {
 
 // update runs while the stack is the top overlay.
 func (stack *Stack) update() {
-	switch {
-	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
-		stack.Key(ebiten.KeyEscape)
-		return
-	case keys.ControlPressed(ebiten.KeyC):
-		stack.Copy()
-		return
-	}
-	for _, key := range []ebiten.Key{ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyPageUp, ebiten.KeyPageDown,
-		ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
+	modifiers := coreframe.HeldModifiers()
+	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyC, ebiten.KeyArrowUp, ebiten.KeyArrowDown,
+		ebiten.KeyPageUp, ebiten.KeyPageDown, ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
-			stack.Key(key)
+			stack.Key(key, modifiers)
 			return
 		}
 	}
@@ -212,13 +204,21 @@ func (stack *Stack) update() {
 	}
 	stack.Pointer(stdimage.Pt(ebiten.CursorPosition()),
 		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
-		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+		inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
+		modifiers)
 }
 
 // Key acts on a key in the top modal: Escape closes it, the arrows pick a
-// field, Enter opens the field's link, and Page Up and Down scroll.
-func (stack *Stack) Key(key ebiten.Key) {
+// field, Enter opens the field's link, Page Up and Down scroll, and
+// Ctrl+C copies the field's value.
+func (stack *Stack) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if !stack.IsOpen() {
+		return
+	}
+	if modifiers.Control {
+		if key == ebiten.KeyC {
+			stack.Copy()
+		}
 		return
 	}
 	top := stack.modals[len(stack.modals)-1]
@@ -245,11 +245,18 @@ func (stack *Stack) Key(key ebiten.Key) {
 	}
 }
 
-// Copy copies the picked field's value, as Ctrl+C does.
+// Copy copies the picked field's value to the kit's clipboard, and says
+// so, as Ctrl+C does.
 func (stack *Stack) Copy() {
-	if field, ok := stack.Picked(); ok && stack.OnCopy != nil {
-		stack.OnCopy(field.Value)
+	field, ok := stack.Picked()
+	if !ok {
+		return
 	}
+	var notices *notice.Board
+	if stack.window != nil {
+		notices = &stack.window.Notices
+	}
+	stack.kit.Copy(field.Value, notices)
 }
 
 // follow asks the app to open a field's link, if it has one.
@@ -264,7 +271,8 @@ func (stack *Stack) follow(index int) {
 
 // Pointer acts on the mouse: hovering a field picks it, a press and
 // release on a link opens it, and a press outside the top modal closes it.
-func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool) {
+// The modifiers change nothing yet; every part takes them alike.
+func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
 	if !stack.IsOpen() {
 		return
 	}

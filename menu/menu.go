@@ -307,12 +307,12 @@ func (bar *Bar) update() {
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyF10, ebiten.KeyArrowUp, ebiten.KeyArrowDown,
 		ebiten.KeyArrowLeft, ebiten.KeyArrowRight, ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
-			bar.Key(key)
+			bar.Key(key, coreframe.HeldModifiers())
 			return
 		}
 	}
 	point := stdimage.Pt(ebiten.CursorPosition())
-	bar.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+	bar.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft), coreframe.HeldModifiers())
 }
 
 // updateArmed runs while the bar is lit: a menu's letter, or Down or
@@ -386,7 +386,7 @@ func (bar *Bar) Typed(character rune) {
 }
 
 // Key acts on a key while a menu is open.
-func (bar *Bar) Key(key ebiten.Key) {
+func (bar *Bar) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if !bar.IsOpen() {
 		return
 	}
@@ -452,7 +452,7 @@ func (bar *Bar) openSubmenu(byKeyboard bool) {
 
 // Pointer acts on the mouse while a menu is open: hovering picks, a click
 // runs, and a press outside the bar and the lists closes them.
-func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool) {
+func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
 	if !bar.IsOpen() {
 		return
 	}

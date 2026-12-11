@@ -88,26 +88,26 @@ func TestKeys(t *testing.T) {
 	bar.OpenMenu(0, true)
 	assert.Equal(t, "Open", bar.Selected(), "opened by a key: the first item picked")
 
-	bar.Key(ebiten.KeyArrowDown)
+	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
 	assert.Equal(t, "Quit", bar.Selected(), "over the separator")
-	bar.Key(ebiten.KeyArrowRight)
+	bar.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 	assert.Equal(t, "Zoom", bar.Selected(), "on to the next menu")
 
-	bar.Key(ebiten.KeyArrowRight)
+	bar.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 	assert.Equal(t, "In", bar.Selected(), "into the submenu")
-	bar.Key(ebiten.KeyEscape)
+	bar.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.Equal(t, "Zoom", bar.Selected(), "Escape closes one level")
-	bar.Key(ebiten.KeyEnter)
+	bar.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, "In", bar.Selected(), "Enter opens a submenu")
-	bar.Key(ebiten.KeyArrowDown)
-	bar.Key(ebiten.KeyEnter)
+	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, []string{"out"}, *ran)
 	assert.False(t, bar.IsOpen(), "running an item closes the menus")
 
 	bar.OpenMenu(1, true)
-	bar.Key(ebiten.KeyArrowLeft)
+	bar.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
 	assert.Equal(t, "Open", bar.Selected(), "back to the menu before")
-	bar.Key(ebiten.KeyEscape)
+	bar.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.False(t, bar.IsOpen())
 }
 
@@ -117,22 +117,22 @@ func TestMouse(t *testing.T) {
 	bar.OpenMenu(0, false)
 	assert.Empty(t, bar.Selected(), "opened by a click: nothing picked")
 
-	bar.Pointer(view.Min.Add(stdimage.Pt(2, 2)), false, false)
+	bar.Pointer(view.Min.Add(stdimage.Pt(2, 2)), false, false, coreframe.Modifiers{})
 	require.Equal(t, 1, bar.open, "hovering another name opens its menu")
 
 	bar.place()
 	zoom := bar.levels[0].box.Min.Add(stdimage.Pt(4, 4))
-	bar.Pointer(zoom, false, false)
+	bar.Pointer(zoom, false, false, coreframe.Modifiers{})
 	require.Len(t, bar.levels, 2, "hovering a submenu's item opens it")
 
 	out := bar.levels[1].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight())+4))
-	bar.Pointer(out, true, false)
-	bar.Pointer(out, false, true)
+	bar.Pointer(out, true, false, coreframe.Modifiers{})
+	bar.Pointer(out, false, true, coreframe.Modifiers{})
 	assert.Equal(t, []string{"out"}, *ran, "a press and release on an item runs it")
 	assert.False(t, bar.IsOpen())
 
 	bar.OpenMenu(0, false)
-	bar.Pointer(stdimage.Pt(700, 500), true, false)
+	bar.Pointer(stdimage.Pt(700, 500), true, false, coreframe.Modifiers{})
 	assert.False(t, bar.IsOpen(), "a press outside closes the menus")
 }
 
@@ -141,10 +141,10 @@ func TestARestingMouseLeavesTheKeysPick(t *testing.T) {
 	bar.OpenMenu(0, true)
 	bar.place()
 	quit := bar.levels[0].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight()+bar.separatorHeight())+4))
-	bar.Pointer(quit, false, false)
+	bar.Pointer(quit, false, false, coreframe.Modifiers{})
 	require.Equal(t, "Quit", bar.Selected())
-	bar.Key(ebiten.KeyArrowDown)
-	bar.Pointer(quit, false, false)
+	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	bar.Pointer(quit, false, false, coreframe.Modifiers{})
 	assert.Equal(t, "Open", bar.Selected(), "the mouse didn't move")
 }
 

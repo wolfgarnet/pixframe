@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/look"
@@ -91,6 +92,16 @@ func TestPath(t *testing.T) {
 	assert.Equal(t, "export.csv", (&Dialog{}).Path(CSV, ""), "no name: export")
 }
 
+// recorder is a clipboard that keeps what was copied.
+type recorder struct{ copies []string }
+
+func (clipboard *recorder) Write(value string) error {
+	clipboard.copies = append(clipboard.copies, value)
+	return nil
+}
+
+func (clipboard *recorder) Read() (string, error) { return "", nil }
+
 // testDialog is a dialog over a table of the rows above, its clipboard
 // and its reports recorded.
 func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table, *[]string, *[]string) {
@@ -99,18 +110,15 @@ func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table, *[]string, *[
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	kit := widgets.Kit{Theme: &theme, Scale: 1}
+	clipboard := &recorder{}
+	kit := widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard}
 	source := table.New(kit, &face, columns)
 	source.SetRows(rows)
 	modal := form.New(kit, &face)
-	var copied, reports []string
-	dialog := NewDialog(modal, source, Options{
+	var reports []string
+	dialog := NewDialog(kit, modal, source, Options{
 		Name:      "people",
 		Directory: t.TempDir(),
-		Copy: func(value string) error {
-			copied = append(copied, value)
-			return nil
-		},
 		Done: func(message string, err error) {
 			if err != nil {
 				message = "error: " + err.Error()
@@ -118,7 +126,7 @@ func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table, *[]string, *[
 			reports = append(reports, message)
 		},
 	})
-	return dialog, modal, source, &copied, &reports
+	return dialog, modal, source, &clipboard.copies, &reports
 }
 
 func TestDialog(t *testing.T) {
@@ -133,9 +141,9 @@ func TestDialog(t *testing.T) {
 	source.Mark(1, true)
 	dialog.Open()
 	assert.Equal(t, marked, modal.Text(1), "marked rows first when there are some")
-	modal.Key(ebiten.KeyTab, false)
-	modal.Key(ebiten.KeyTab, false)
-	modal.Key(ebiten.KeyArrowRight, false) // to a file
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // to a file
 	require.True(t, modal.Submit())
 	path := filepath.Join(dialog.Options.Directory, "people.csv")
 	assert.Equal(t, "Wrote 1 row as CSV to "+path, (*reports)[1])
@@ -150,14 +158,21 @@ func TestDialog(t *testing.T) {
 func TestDialogReportsAFileNotWritten(t *testing.T) {
 	dialog, modal, _, _, reports := testDialog(t)
 	dialog.Open()
-	modal.Key(ebiten.KeyTab, false)
-	modal.Key(ebiten.KeyTab, false)
-	modal.Key(ebiten.KeyArrowRight, false)
-	modal.Key(ebiten.KeyTab, false)
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
 	blocker := filepath.Join(dialog.Options.Directory, "a file")
 	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
-	modal.Type(filepath.Join(blocker, "x")) // a folder that is a file
+	typeIn(modal, filepath.Join(blocker, "x")) // a folder that is a file
 	require.True(t, modal.Submit())
 	require.Len(t, *reports, 1)
 	assert.Contains(t, (*reports)[0], "error: writing")
+}
+
+// typeIn types text into a form, as typed.
+func typeIn(modal *form.Modal, text string) {
+	for _, character := range text {
+		modal.Typed(character)
+	}
 }

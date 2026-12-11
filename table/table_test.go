@@ -29,13 +29,24 @@ func day(value int) time.Time { return time.Date(2026, 1, value, 0, 0, 0, 0, tim
 
 // testTable is a table of four people in two teams, 800 by 400, which
 // records the links it opens and the values it copies.
+// recorder is a clipboard that keeps what was copied.
+type recorder struct{ copies []string }
+
+func (clipboard *recorder) Write(value string) error {
+	clipboard.copies = append(clipboard.copies, value)
+	return nil
+}
+
+func (clipboard *recorder) Read() (string, error) { return "", nil }
+
 func testTable(t *testing.T) (*Table, *[]detail.Link, *[]string) {
 	t.Helper()
 	plain, err := fonts.Face(0, 12)
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	table := New(widgets.Kit{Theme: &theme, Scale: 1}, &face, testColumns)
+	clipboard := &recorder{}
+	table := New(widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard}, &face, testColumns)
 	row := func(name string, team string, hours float64, shown string, started int, id string) Row {
 		return Row{
 			Cells: []Cell{TextCell(name), TextCell(team), DecimalCell(shown, hours), DateCell(day(started)), {Text: id[:4], LinkID: id}},
@@ -52,10 +63,8 @@ func testTable(t *testing.T) (*Table, *[]detail.Link, *[]string) {
 	})
 	table.SetLocation(stdimage.Rect(0, 0, 800, 400))
 	var links []detail.Link
-	var copies []string
 	table.OnLink = func(link detail.Link) { links = append(links, link) }
-	table.OnCopy = func(value string) { copies = append(copies, value) }
-	return table, &links, &copies
+	return table, &links, &clipboard.copies
 }
 
 // names are the names of the rows shown, in order.
@@ -132,7 +141,7 @@ func TestGroups(t *testing.T) {
 	assert.Len(t, table.lines, 2)
 
 	table.cursor = 0
-	table.Key(ebiten.KeyEnter)
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Len(t, table.lines, 4, "Enter on a group opens it")
 
 	table.GroupBy(-1)
@@ -141,31 +150,31 @@ func TestGroups(t *testing.T) {
 
 func TestKeys(t *testing.T) {
 	table, links, copies := testTable(t)
-	table.Key(ebiten.KeyArrowDown)
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
 	assert.Equal(t, 1, table.Cursor())
 
-	table.Key(ebiten.KeyEnter)
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Len(t, table.lines, 6, "Enter on the whole row opens it")
 	assert.Equal(t, detailLine, table.lines[2].kind)
-	table.Key(ebiten.KeyArrowDown)
-	table.Key(ebiten.KeyArrowDown)
-	table.Key(ebiten.KeyEnter)
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, []detail.Link{{Kind: "team", ID: "Red"}}, *links, "a link in an open row")
 
-	table.Key(ebiten.KeyHome)
+	table.Key(ebiten.KeyHome, coreframe.Modifiers{})
 	for range 5 {
-		table.Key(ebiten.KeyArrowRight)
+		table.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 	}
 	assert.Equal(t, 4, table.cell, "stops at the last column")
-	table.Key(ebiten.KeyEnter)
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, detail.Link{Kind: "employee", ID: "e3-long"}, (*links)[1], "a cell's link, by its LinkID")
 
 	table.Copy()
-	table.Key(ebiten.KeyArrowLeft)
-	table.Key(ebiten.KeyArrowLeft)
+	table.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
+	table.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
 	table.Copy()
 	for range 4 {
-		table.Key(ebiten.KeyArrowLeft)
+		table.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
 	}
 	assert.Equal(t, -1, table.cell)
 	table.Copy()
@@ -206,14 +215,14 @@ func TestTypedKeys(t *testing.T) {
 
 func TestCursorStaysOnItsRow(t *testing.T) {
 	table, _, _ := testTable(t)
-	table.Key(ebiten.KeyArrowDown) // Ada
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{}) // Ada
 	table.SortBy(0, true)
 	assert.Equal(t, 1, table.Cursor())
 	assert.Equal(t, 3, table.cursor)
 	table.SetFilter("zzz")
 	assert.Equal(t, -1, table.Cursor())
-	table.Key(ebiten.KeyArrowDown)
-	table.Key(ebiten.KeyEnter)
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 }
 
 func TestMouse(t *testing.T) {
@@ -224,26 +233,26 @@ func TestMouse(t *testing.T) {
 		return int(table.gutter() + (start+end)/2)
 	}
 	header := stdimage.Pt(middle(0), height/2)
-	table.Pointer(header, true, false, Modifiers{})
-	table.Pointer(header, false, true, Modifiers{})
+	table.Pointer(header, true, false, coreframe.Modifiers{})
+	table.Pointer(header, false, true, coreframe.Modifiers{})
 	column, _ := table.Sorting()
 	assert.Equal(t, 0, column, "a click on a name sorts by it")
 
 	second := height + height + height/2
 	link := stdimage.Pt(middle(4), second)
-	table.Pointer(link, true, false, Modifiers{})
-	table.Pointer(link, false, true, Modifiers{})
+	table.Pointer(link, true, false, coreframe.Modifiers{})
+	table.Pointer(link, false, true, coreframe.Modifiers{})
 	assert.Equal(t, []detail.Link{{Kind: "employee", ID: "e2-long"}}, *links)
 	assert.Equal(t, 1, table.cursor)
 
 	mark := stdimage.Pt(int(table.padding())+2, second)
-	table.Pointer(mark, true, false, Modifiers{})
-	table.Pointer(mark, false, true, Modifiers{})
+	table.Pointer(mark, true, false, coreframe.Modifiers{})
+	table.Pointer(mark, false, true, coreframe.Modifiers{})
 	assert.Equal(t, []int{2}, table.Marked(), "a click on the gutter marks")
 
 	elsewhere := stdimage.Pt(middle(0), height/2+height*3)
-	table.Pointer(stdimage.Pt(middle(0), second), true, false, Modifiers{})
-	table.Pointer(elsewhere, false, true, Modifiers{})
+	table.Pointer(stdimage.Pt(middle(0), second), true, false, coreframe.Modifiers{})
+	table.Pointer(elsewhere, false, true, coreframe.Modifiers{})
 	assert.Len(t, table.lines, 4, "pressed on one row, let go on another: nothing opens")
 }
 
@@ -296,12 +305,12 @@ func TestTheGutterPicksTheWholeRow(t *testing.T) {
 	height := int(table.lineHeight())
 	start, _ := table.columnSpan(1)
 	cell := stdimage.Pt(int(table.gutter()+start)+5, height+height/2)
-	table.Pointer(cell, true, false, Modifiers{})
-	table.Pointer(cell, false, true, Modifiers{})
+	table.Pointer(cell, true, false, coreframe.Modifiers{})
+	table.Pointer(cell, false, true, coreframe.Modifiers{})
 	table.Copy()
 	gutter := stdimage.Pt(int(table.gutter())-5, height+height/2)
-	table.Pointer(gutter, true, false, Modifiers{})
-	table.Pointer(gutter, false, true, Modifiers{})
+	table.Pointer(gutter, true, false, coreframe.Modifiers{})
+	table.Pointer(gutter, false, true, coreframe.Modifiers{})
 	table.Copy()
 	assert.Equal(t, []string{"Blue", "carl\tBlue\t7.50\t2026-01-03\te3-l"}, *copies)
 	assert.Len(t, table.lines, 6, "a click on a plain cell only picks it; on the arrow, the row opens")
@@ -312,13 +321,13 @@ func TestAClickOnAGroupFoldsItOnce(t *testing.T) {
 	table.GroupBy(1)
 	height := int(table.lineHeight())
 	header := stdimage.Pt(40, height+height/2)
-	table.Pointer(header, true, false, Modifiers{})
+	table.Pointer(header, true, false, coreframe.Modifiers{})
 	for range 10 {
-		table.Pointer(header, false, false, Modifiers{}) // held
+		table.Pointer(header, false, false, coreframe.Modifiers{}) // held
 	}
-	table.Pointer(header, false, true, Modifiers{})
+	table.Pointer(header, false, true, coreframe.Modifiers{})
 	for range 10 {
-		table.Pointer(header, false, false, Modifiers{})
+		table.Pointer(header, false, false, coreframe.Modifiers{})
 	}
 	assert.Equal(t, []string{"Ada", "Dan"}, names(table))
 	assert.Len(t, table.lines, 4)
@@ -366,17 +375,17 @@ func rowPoint(table *Table, at int, column int) stdimage.Point {
 	return stdimage.Pt(int(table.gutter()+(start+end)/2), y)
 }
 
-func click(table *Table, point stdimage.Point, modifiers Modifiers) {
+func click(table *Table, point stdimage.Point, modifiers coreframe.Modifiers) {
 	table.Pointer(point, true, false, modifiers)
 	table.Pointer(point, false, true, modifiers)
 }
 
 func TestShiftClickMarksARange(t *testing.T) {
 	table, _, _ := testTable(t)
-	click(table, rowPoint(table, 1, 0), Modifiers{})
-	click(table, rowPoint(table, 3, 0), Modifiers{Shift: true})
+	click(table, rowPoint(table, 1, 0), coreframe.Modifiers{})
+	click(table, rowPoint(table, 3, 0), coreframe.Modifiers{Shift: true})
 	assert.Equal(t, []int{1, 2, 3}, table.Marked(), "from the row clicked to the one Shift+clicked")
-	click(table, rowPoint(table, 0, 0), Modifiers{Shift: true})
+	click(table, rowPoint(table, 0, 0), coreframe.Modifiers{Shift: true})
 	assert.Equal(t, []int{0, 1, 2, 3}, table.Marked(), "the anchor stays")
 	assert.Equal(t, 0, table.cursor)
 	assert.Len(t, table.lines, 4, "nothing opens")
@@ -412,32 +421,32 @@ func TestShiftArrowsMark(t *testing.T) {
 
 func TestControlClickMarksAnywhere(t *testing.T) {
 	table, links, _ := testTable(t)
-	click(table, rowPoint(table, 2, 4), Modifiers{Control: true})
+	click(table, rowPoint(table, 2, 4), coreframe.Modifiers{Control: true})
 	assert.Equal(t, []int{2}, table.Marked())
 	assert.Empty(t, *links, "on a link, Ctrl+click marks rather than opens")
-	click(table, rowPoint(table, 2, 0), Modifiers{Control: true})
+	click(table, rowPoint(table, 2, 0), coreframe.Modifiers{Control: true})
 	assert.Empty(t, table.Marked())
 
 	table.GroupBy(1)
-	click(table, rowPoint(table, 0, 0), Modifiers{Control: true})
+	click(table, rowPoint(table, 0, 0), coreframe.Modifiers{Control: true})
 	assert.Equal(t, []int{0, 2}, table.Marked(), "on a group, its rows")
 	assert.Len(t, table.lines, 6, "and the group stays open")
 }
 
 func TestDragDownTheGutter(t *testing.T) {
 	table, _, _ := testTable(t)
-	table.Pointer(rowPoint(table, 0, -1), true, false, Modifiers{})
-	table.Pointer(rowPoint(table, 2, -1), false, false, Modifiers{}) // past 1 in one go
-	table.Pointer(rowPoint(table, 2, -1), false, true, Modifiers{})
+	table.Pointer(rowPoint(table, 0, -1), true, false, coreframe.Modifiers{})
+	table.Pointer(rowPoint(table, 2, -1), false, false, coreframe.Modifiers{}) // past 1 in one go
+	table.Pointer(rowPoint(table, 2, -1), false, true, coreframe.Modifiers{})
 	assert.Equal(t, []int{0, 1, 2}, table.Marked())
 
-	table.Pointer(rowPoint(table, 1, -1), true, false, Modifiers{})
-	table.Pointer(rowPoint(table, 3, 2), false, false, Modifiers{}) // off the gutter
-	table.Pointer(stdimage.Pt(900, 900), false, true, Modifiers{})
+	table.Pointer(rowPoint(table, 1, -1), true, false, coreframe.Modifiers{})
+	table.Pointer(rowPoint(table, 3, 2), false, false, coreframe.Modifiers{}) // off the gutter
+	table.Pointer(stdimage.Pt(900, 900), false, true, coreframe.Modifiers{})
 	assert.Equal(t, []int{0}, table.Marked(), "starting on a marked row unmarks those passed, off the gutter too")
-	table.Pointer(rowPoint(table, 2, -1), true, false, Modifiers{})
-	table.Pointer(rowPoint(table, 2, -1), false, true, Modifiers{})
-	table.Pointer(rowPoint(table, 3, -1), false, false, Modifiers{})
+	table.Pointer(rowPoint(table, 2, -1), true, false, coreframe.Modifiers{})
+	table.Pointer(rowPoint(table, 2, -1), false, true, coreframe.Modifiers{})
+	table.Pointer(rowPoint(table, 3, -1), false, false, coreframe.Modifiers{})
 	assert.Equal(t, []int{0, 2}, table.Marked(), "let go: the drag is over")
 }
 
@@ -485,13 +494,26 @@ func TestNewRowsEndOnlyMarked(t *testing.T) {
 
 func TestControlDrag(t *testing.T) {
 	table, _, _ := testTable(t)
-	control := Modifiers{Control: true}
+	control := coreframe.Modifiers{Control: true}
 	table.Pointer(rowPoint(table, 0, 2), true, false, control)
 	table.Pointer(rowPoint(table, 2, 3), false, false, control)
 	table.Pointer(rowPoint(table, 2, 3), false, true, control)
 	assert.Equal(t, []int{0, 1, 2}, table.Marked(), "Ctrl held and dragged over cells marks the rows")
 	assert.Equal(t, 0, table.cursor)
 	table.Pointer(rowPoint(table, 1, 0), true, false, control)
-	table.Pointer(rowPoint(table, 0, 0), false, true, Modifiers{})
+	table.Pointer(rowPoint(table, 0, 0), false, true, coreframe.Modifiers{})
 	assert.Equal(t, []int{2}, table.Marked(), "from a marked row, unmarks; Ctrl may be let go on the way")
+}
+
+func TestShortcutsThroughKey(t *testing.T) {
+	table, _, copies := testTable(t)
+	var window coreframe.Window
+	table.Register(&window)
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{Shift: true})
+	assert.Equal(t, []int{0, 1}, table.Marked(), "Shift and an arrow marks")
+	table.Key(ebiten.KeyA, coreframe.Modifiers{Control: true})
+	assert.Len(t, table.Marked(), 4, "Ctrl+A marks every row shown")
+	table.Key(ebiten.KeyC, coreframe.Modifiers{Control: true})
+	assert.Equal(t, []string{"Ada\tRed\t10.00\t2026-01-01\te1-l"}, *copies, "Ctrl+C copies the row")
+	assert.Equal(t, "Copied Ada\tRed\t10.00\t2026-01-01\te1-l", window.Notices.Notice(), "and says so")
 }
