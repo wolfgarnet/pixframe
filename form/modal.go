@@ -564,6 +564,7 @@ func (modal *Modal) inset() float64 { return 6 * modal.scale() }
 // layout is where the parts of a form are.
 type layout struct {
 	box        stdimage.Rectangle
+	title      []string
 	labelLeft  float64
 	fields     []stdimage.Rectangle
 	problemTop []float64
@@ -590,7 +591,10 @@ func (modal *Modal) layOut() layout {
 	line := modal.lineHeight()
 	row := line + 8*modal.scale()
 
-	height := modal.padding() + line + row/2 // the title
+	// The title wraps to the box, so a long one grows the form downwards.
+	title := strings.Split(widgets.WrapWords(modal.form.Title, max(1, int((width-2*modal.padding())/modal.character()))), "\n")
+	titleHeight := float64(len(title)) * line
+	height := modal.padding() + titleHeight + row/2
 	for _, problem := range modal.problems {
 		height += row
 		if problem != "" {
@@ -603,11 +607,12 @@ func (modal *Modal) layOut() layout {
 	top := float64(bounds.Min.Y) + max(0, (float64(bounds.Dy())-height)/3)
 	result := layout{
 		box:       stdimage.Rect(int(left), int(top), int(left+width), int(top+height)),
+		title:     title,
 		labelLeft: left + modal.padding(),
 	}
 	fieldLeft := left + modal.padding() + labelWidth + modal.padding()
 	fieldRight := left + width - modal.padding()
-	y := top + modal.padding() + line + row/2
+	y := top + modal.padding() + titleHeight + row/2
 	for _, problem := range modal.problems {
 		result.fields = append(result.fields, stdimage.Rect(int(fieldLeft), int(y), int(fieldRight), int(y+line)))
 		y += row
@@ -678,7 +683,9 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 	border := int(max(1, math.Round(modal.scale())))
 	fill(screen, layout.box.Inset(-border), theme.Border)
 	fill(screen, layout.box, theme.HeaderBackground)
-	modal.drawText(screen, modal.form.Title, layout.labelLeft, float64(layout.box.Min.Y)+modal.padding(), theme.Text)
+	for index, title := range layout.title {
+		modal.drawText(screen, title, layout.labelLeft, float64(layout.box.Min.Y)+modal.padding()+float64(index)*modal.lineHeight(), theme.Text)
+	}
 
 	for index, field := range modal.form.Fields {
 		box := layout.fields[index]

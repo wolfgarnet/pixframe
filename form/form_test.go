@@ -2,6 +2,7 @@ package form
 
 import (
 	stdimage "image"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -326,4 +327,23 @@ func TestPaste(t *testing.T) {
 	assert.Equal(t, "xS-0 42", modal.Text(0), "pasted on one line, at the cursor")
 	modal.Key(ebiten.KeyV, coreframe.Modifiers{})
 	assert.Equal(t, "xS-0 42", modal.Text(0), "V alone is typed, not a key")
+}
+
+// TestLongTitleWraps checks that a title too long for the form wraps inside it, and the fields move
+// down to make room.
+func TestLongTitleWraps(t *testing.T) {
+	modal := testModal(t)
+	modal.Open(findForm, func(Values) {})
+	short := modal.layOut()
+	require.Len(t, short.title, 1)
+
+	long := findForm
+	long.Title = strings.Repeat("A title far too long for one line of the form. ", 8)
+	modal.Open(long, func(Values) {})
+	layout := modal.layOut()
+	assert.Greater(t, len(layout.title), 1)
+	for _, line := range layout.title {
+		assert.LessOrEqual(t, layout.labelLeft+text.Advance(line, *modal.face), float64(layout.box.Max.X)-modal.padding(), line)
+	}
+	assert.InDelta(t, short.fields[0].Min.Y-short.box.Min.Y+int(float64(len(layout.title)-1)*modal.lineHeight()), layout.fields[0].Min.Y-layout.box.Min.Y, 1)
 }
