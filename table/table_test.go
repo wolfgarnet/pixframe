@@ -331,6 +331,28 @@ func TestEscapeClearsTheFilter(t *testing.T) {
 	assert.Len(t, table.Shown(), 4)
 }
 
+// With the filter clear, Escape clears the marks and shows every row; then
+// it is left for the window. A table off screen leaves it alone.
+func TestEscapeClearsTheMarks(t *testing.T) {
+	table, _, _ := testTable(t)
+	var window coreframe.Window
+	table.Register(&window)
+	table.Mark(0, true)
+	table.ShowOnlyMarked(true)
+	table.SetFilter("ada")
+	assert.True(t, window.Escape())
+	assert.Len(t, table.Marked(), 1, "the filter goes first")
+	assert.True(t, window.Escape())
+	assert.Empty(t, table.Marked())
+	assert.False(t, table.OnlyMarked())
+	assert.False(t, window.Escape(), "nothing left to clear")
+
+	table.Mark(0, true)
+	table.SetLocation(stdimage.Rectangle{})
+	assert.False(t, window.Escape(), "off screen")
+	assert.Len(t, table.Marked(), 1)
+}
+
 func TestFooter(t *testing.T) {
 	table, _, _ := testTable(t)
 	assert.Equal(t, "4 rows", table.footer())

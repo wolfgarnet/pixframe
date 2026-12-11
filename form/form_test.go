@@ -2,6 +2,7 @@ package form
 
 import (
 	stdimage "image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -346,4 +347,59 @@ func TestLongTitleWraps(t *testing.T) {
 		assert.LessOrEqual(t, layout.labelLeft+text.Advance(line, *modal.face), float64(layout.box.Max.X)-modal.padding(), line)
 	}
 	assert.InDelta(t, short.fields[0].Min.Y-short.box.Min.Y+int(float64(len(layout.title)-1)*modal.lineHeight()), layout.fields[0].Min.Y-layout.box.Min.Y, 1)
+}
+
+// The focused field's description shows under the fields, in room kept
+// for the longest, so the form keeps its size as the focus moves.
+func TestDescriptionOfTheFocusedField(t *testing.T) {
+	modal := testModal(t)
+	described := findForm
+	described.Fields = slices.Clone(findForm.Fields)
+	described.Fields[0].Description = "Who to find."
+	described.Fields[1].Description = strings.Repeat("A description long enough to take more than one line. ", 3)
+	modal.Open(described, func(Values) {})
+	first := modal.layOut()
+	assert.Equal(t, []string{"Who to find."}, first.description)
+	assert.Greater(t, first.descriptionTop, float64(first.fields[len(first.fields)-1].Max.Y))
+	assert.Less(t, first.descriptionTop, float64(first.submit.Min.Y))
+
+	modal.moveFocus(1)
+	second := modal.layOut()
+	assert.Greater(t, len(second.description), 1)
+	assert.Equal(t, first.box, second.box, "the form keeps its size")
+
+	modal.moveFocus(1)
+	assert.Empty(t, modal.layOut().description, "a field with none shows none")
+}
+
+// A form's text is read between its title and its fields, wrapped.
+func TestTextAboveTheFields(t *testing.T) {
+	modal := testModal(t)
+	modal.Open(findForm, func(Values) {})
+	plain := modal.layOut()
+	withText := findForm
+	withText.Text = strings.Repeat("A warning long enough to wrap. ", 6)
+	modal.Open(withText, func(Values) {})
+	layout := modal.layOut()
+	require.Greater(t, len(layout.text), 1)
+	assert.Greater(t, layout.textTop, float64(layout.box.Min.Y)+modal.padding())
+	assert.Greater(t, layout.fields[0].Min.Y-layout.box.Min.Y, plain.fields[0].Min.Y-plain.box.Min.Y)
+}
+
+// A required field's label has a star, and the hint says what it means.
+func TestRequiredFieldsAreMarked(t *testing.T) {
+	modal := testModal(t)
+	required := findForm
+	required.Fields = slices.Clone(findForm.Fields)
+	required.Fields[0].Required = true
+	modal.Open(required, func(Values) {})
+	assert.Equal(t, required.Fields[0].Label+" *", modal.label(required.Fields[0]))
+	assert.Equal(t, required.Fields[2].Label, modal.label(required.Fields[2]))
+	assert.Contains(t, modal.hint(), "*: needed")
+
+	for index := range required.Fields {
+		required.Fields[index].Required = false
+	}
+	modal.Open(required, func(Values) {})
+	assert.NotContains(t, modal.hint(), "*")
 }

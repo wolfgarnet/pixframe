@@ -25,6 +25,9 @@ type Bar struct {
 	// it is cleared, a notice for its time. The bar ticks them, so a
 	// notice waits out its time where it is seen.
 	Notices *notice.Board
+	// Alert draws the bar in the theme's problem colour, for a mode that
+	// must not be missed, such as one that changes data.
+	Alert bool
 
 	widget  *widget.Widget
 	kit     widgets.Kit
@@ -81,24 +84,36 @@ func (bar *Bar) Update(updateObject *widget.UpdateObject) {
 // first, so a long left text runs under it rather than over.
 func (bar *Bar) Render(screen *ebiten.Image) {
 	bar.widget.Render(screen)
-	theme := bar.kit.Theme
 	rect := bar.widget.Rect
-	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), theme.HeaderBackground, false)
+	background, left, right := bar.colours()
+	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), background, false)
 	padding := 12 * bar.kit.Scale
 	top := float64(rect.Min.Y) + (float64(rect.Dy())-bar.lineHeight())/2
 	canvas := screen.SubImage(rect).(*ebiten.Image)
-	left, role := bar.Shown()
-	colour := theme.Text
+	shown, _ := bar.Shown()
+	bar.draw(canvas, shown, float64(rect.Min.X)+padding, top, left, text.AlignStart)
+	if bar.Right != "" {
+		bar.draw(canvas, bar.Right, float64(rect.Max.X)-padding, top, right, text.AlignEnd)
+	}
+}
+
+// colours are the bar's background and its left and right texts' colours.
+// On an alert every text is in the background colour, which reads on the
+// problem colour.
+func (bar *Bar) colours() (color.Color, color.Color, color.Color) {
+	theme := bar.kit.Theme
+	if bar.Alert {
+		return theme.Problem, theme.Background, theme.Background
+	}
+	_, role := bar.Shown()
+	left := theme.Text
 	switch role {
 	case "problem":
-		colour = theme.Problem
+		left = theme.Problem
 	case "notice":
-		colour = theme.Notice
+		left = theme.Notice
 	}
-	bar.draw(canvas, left, float64(rect.Min.X)+padding, top, colour, text.AlignStart)
-	if bar.Right != "" {
-		bar.draw(canvas, bar.Right, float64(rect.Max.X)-padding, top, theme.Dim, text.AlignEnd)
-	}
+	return theme.HeaderBackground, left, theme.Dim
 }
 
 func (bar *Bar) draw(screen *ebiten.Image, value string, x float64, top float64, colour color.Color, align text.Align) {

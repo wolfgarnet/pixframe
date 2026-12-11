@@ -296,11 +296,12 @@ func (example *example) findForm() form.Form {
 	last := example.lastFind
 	return form.Form{
 		Title:  "Find sales",
+		Text:   "Every field may be left empty: an empty field finds them all.",
 		Submit: "Find",
 		Fields: []form.Field{
-			{Name: "fruit", Label: "Fruit", Kind: form.Choice, Choices: fruit, Value: last["fruit"]},
-			{Name: "market", Label: "Market", Kind: form.Choice, Choices: markets, Value: last["market"]},
-			{Name: "from", Label: "From", Kind: form.Date, Hint: "2026-01-01", Value: last["from"]},
+			{Name: "fruit", Label: "Fruit", Kind: form.Choice, Choices: fruit, Value: last["fruit"], Description: "Show the sales of this fruit only, or of any."},
+			{Name: "market", Label: "Market", Kind: form.Choice, Choices: markets, Value: last["market"], Description: "Show the sales at this market only, or at any."},
+			{Name: "from", Label: "From", Kind: form.Date, Hint: "2026-01-01", Value: last["from"], Description: "Show the sales on this day and after; empty is from the first."},
 			{Name: "to", Label: "To", Kind: form.Date, Hint: "2026-12-31", Value: last["to"]},
 			{Name: "kilos", Label: "At least kilos", Kind: form.Decimal, Hint: "12.50", Value: last["kilos"]},
 			{Name: "sale", Label: "Sale", Kind: form.ID, Hint: "S-00042", Value: last["sale"]},
@@ -463,6 +464,7 @@ func (example *example) menuList() []menu.Menu {
 				example.openLink(detail.Link{Kind: "fruit", ID: picked})
 			}}),
 			{Name: "Fruit", Items: fruit},
+			menu.Action(coreframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
 		}},
 		{Name: "&Sales", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),

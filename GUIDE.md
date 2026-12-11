@@ -232,7 +232,9 @@ a key to show and a func. Menus hold actions, submenus and separators;
 it: bind it with an opener, or in the part that owns it.
 
 **Status bar** (`status`): `Left` is the app's state, `Right` a quiet
-hint; a notice or problem replaces `Left` while it shows.
+hint; a notice or problem replaces `Left` while it shows. `Alert` draws
+the bar in the problem colour, for a mode that must not be missed, such
+as one that changes data.
 
 **Help page** (`help`): sections of keys and what they do. `Register`
 binds ? and F1. Keep it in step with the keys; it is how people learn
@@ -252,7 +254,9 @@ text, the framework sorts by the float. A column with `Link` makes its
 cells links (`LinkID` when the shown text is shortened); `Sum` totals it
 per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then. Sorting, filtering, grouping, folding, marking and copying
-need no app code; the app reads `Shown()` and `Marked()`.
+need no app code; the app reads `Shown()` and `Marked()`. Escape clears
+the filter, then the marks; a table with no place on screen takes no
+Escape.
 
 Marks are kept by a row's place in the rows given, and `SetRows` drops
 them, with open rows and "only marked". An app that runs a query again
@@ -261,7 +265,10 @@ the new result by their IDs, and marks them again with `Mark`.
 
 **Forms** (`form`): fields of a kind (text, date, ID, integer, decimal,
 choice) with a label, hint, default, whether needed, and the app's own
-`Check`. `Form.Check` checks fields against each other. Choices are a
+`Check`. A `Description` says what a field is for, under the fields
+while it has focus; a `Required` field's label has a star. `Form.Text`
+is read before the fields, under the title, for a question's warnings.
+`Form.Check` checks fields against each other. Choices are a
 `Dropdown` by default, or a `Stepper` for two or three known by heart.
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.

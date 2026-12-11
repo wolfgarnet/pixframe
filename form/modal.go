@@ -565,7 +565,13 @@ func (modal *Modal) inset() float64 { return 6 * modal.scale() }
 type layout struct {
 	box        stdimage.Rectangle
 	title      []string
+	text       []string
+	textTop    float64
 	labelLeft  float64
+	// description is the focused field's description, wrapped, and where
+	// it starts: under the fields, in room kept for the longest one.
+	description    []string
+	descriptionTop float64
 	fields     []stdimage.Rectangle
 	problemTop []float64
 	submit     stdimage.Rectangle
@@ -585,16 +591,39 @@ func (modal *Modal) layOut() layout {
 	face := *modal.face
 	labelWidth := 0.0
 	for _, field := range modal.form.Fields {
-		labelWidth = max(labelWidth, text.Advance(field.Label, face))
+		labelWidth = max(labelWidth, text.Advance(modal.label(field), face))
 	}
 	width := min(max(560*modal.scale(), labelWidth+2*modal.padding()+40*modal.character()), float64(bounds.Dx())-40*modal.scale())
 	line := modal.lineHeight()
 	row := line + 8*modal.scale()
 
 	// The title wraps to the box, so a long one grows the form downwards.
-	title := strings.Split(widgets.WrapWords(modal.form.Title, max(1, int((width-2*modal.padding())/modal.character()))), "\n")
+	characters := max(1, int((width-2*modal.padding())/modal.character()))
+	title := strings.Split(widgets.WrapWords(modal.form.Title, characters), "\n")
 	titleHeight := float64(len(title)) * line
-	height := modal.padding() + titleHeight + row/2
+	var paragraphs []string
+	if modal.form.Text != "" {
+		paragraphs = strings.Split(widgets.WrapWords(modal.form.Text, characters), "\n")
+		titleHeight += line / 2
+	}
+	textHeight := float64(len(paragraphs)) * line
+	descriptionLines := 0
+	var description []string
+	for index, field := range modal.form.Fields {
+		if field.Description == "" {
+			continue
+		}
+		wrapped := strings.Split(widgets.WrapWords(field.Description, characters), "\n")
+		descriptionLines = max(descriptionLines, len(wrapped))
+		if index == modal.focus {
+			description = wrapped
+		}
+	}
+	descriptionHeight := float64(descriptionLines) * line
+	if descriptionLines > 0 {
+		descriptionHeight += row / 2
+	}
+	height := modal.padding() + titleHeight + textHeight + row/2 + descriptionHeight
 	for _, problem := range modal.problems {
 		height += row
 		if problem != "" {
@@ -606,13 +635,16 @@ func (modal *Modal) layOut() layout {
 	left := float64(bounds.Min.X) + (float64(bounds.Dx())-width)/2
 	top := float64(bounds.Min.Y) + max(0, (float64(bounds.Dy())-height)/3)
 	result := layout{
-		box:       stdimage.Rect(int(left), int(top), int(left+width), int(top+height)),
-		title:     title,
-		labelLeft: left + modal.padding(),
+		box:         stdimage.Rect(int(left), int(top), int(left+width), int(top+height)),
+		title:       title,
+		text:        paragraphs,
+		textTop:     top + modal.padding() + titleHeight,
+		labelLeft:   left + modal.padding(),
+		description: description,
 	}
 	fieldLeft := left + modal.padding() + labelWidth + modal.padding()
 	fieldRight := left + width - modal.padding()
-	y := top + modal.padding() + titleHeight + row/2
+	y := top + modal.padding() + titleHeight + textHeight + row/2
 	for _, problem := range modal.problems {
 		result.fields = append(result.fields, stdimage.Rect(int(fieldLeft), int(y), int(fieldRight), int(y+line)))
 		y += row
@@ -621,6 +653,8 @@ func (modal *Modal) layOut() layout {
 			y += line
 		}
 	}
+	result.descriptionTop = y
+	y += descriptionHeight
 	y += row / 2
 	buttonWidth := text.Advance(modal.submitName(), face) + 4*modal.inset()
 	cancelWidth := text.Advance("Cancel", face) + 4*modal.inset()
@@ -660,6 +694,29 @@ func (modal *Modal) optionAt(point stdimage.Point) int {
 	return option
 }
 
+// requiredMark follows a required field's label.
+const requiredMark = " *"
+
+// label is a field's label as it is drawn, with the required mark.
+func (modal *Modal) label(field Field) string {
+	if field.Required {
+		return field.Label + requiredMark
+	}
+	return field.Label
+}
+
+// hint is the line under the buttons: the keys, and what the star means
+// when a field has one.
+func (modal *Modal) hint() string {
+	hint := "Enter: " + strings.ToLower(modal.submitName()) + " · Tab: next field · Esc: cancel"
+	for _, field := range modal.form.Fields {
+		if field.Required {
+			return hint + " · *: needed"
+		}
+	}
+	return hint
+}
+
 func (modal *Modal) submitName() string {
 	if modal.form.Submit != "" {
 		return modal.form.Submit
@@ -686,11 +743,20 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 	for index, title := range layout.title {
 		modal.drawText(screen, title, layout.labelLeft, float64(layout.box.Min.Y)+modal.padding()+float64(index)*modal.lineHeight(), theme.Text)
 	}
+	for index, paragraph := range layout.text {
+		modal.drawText(screen, paragraph, layout.labelLeft, layout.textTop+float64(index)*modal.lineHeight(), theme.Text)
+	}
+	for index, description := range layout.description {
+		modal.drawText(screen, description, layout.labelLeft, layout.descriptionTop+float64(index)*modal.lineHeight(), theme.Dim)
+	}
 
 	for index, field := range modal.form.Fields {
 		box := layout.fields[index]
 		top := float64(box.Min.Y)
 		modal.drawText(screen, field.Label, layout.labelLeft, top, theme.Dim)
+		if field.Required {
+			modal.drawText(screen, requiredMark, layout.labelLeft+text.Advance(field.Label, *modal.face), top, theme.Accent)
+		}
 		edge := theme.Border
 		if index == modal.focus {
 			edge = theme.Accent
@@ -739,8 +805,7 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		width := text.Advance(button.name, *modal.face)
 		modal.drawText(screen, button.name, float64(button.box.Min.X)+(float64(button.box.Dx())-width)/2, float64(button.box.Min.Y), theme.Text)
 	}
-	modal.drawText(screen, "Enter: "+strings.ToLower(modal.submitName())+" · Tab: next field · Esc: cancel",
-		layout.labelLeft, layout.hintTop, theme.Dim)
+	modal.drawText(screen, modal.hint(), layout.labelLeft, layout.hintTop, theme.Dim)
 	if modal.ListOpen() {
 		modal.drawList(screen)
 	}

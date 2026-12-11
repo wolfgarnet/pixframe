@@ -31,8 +31,8 @@ type pointerState struct {
 }
 
 // Register gives the table its keys while nothing else takes them; while
-// its filter is typed, it takes them, and Escape clears the filter
-// before the window's own Escape.
+// its filter is typed, it takes them. Escape clears the filter, then the
+// marks, before the window's own Escape.
 func (table *Table) Register(window *coreframe.Window) {
 	table.window = window
 	window.AddKeyTaker(table.Filtering)
@@ -86,13 +86,24 @@ func (table *Table) Filtering() bool { return table.filtering }
 // StartFilter starts typing the filter, as / does.
 func (table *Table) StartFilter() { table.filtering = true }
 
-// escape stops typing the filter and clears it, and says whether it did.
+// escape stops typing the filter and clears it; with no filter, it clears
+// the marks and shows every row again. It says whether it did either. A
+// table with no place on screen, swapped out of the layout, takes no
+// Escape.
 func (table *Table) escape() bool {
-	if !table.filtering && table.filter == "" {
+	if table.widget.Rect.Empty() {
 		return false
 	}
-	table.filtering = false
-	table.SetFilter("")
+	if table.filtering || table.filter != "" {
+		table.filtering = false
+		table.SetFilter("")
+		return true
+	}
+	if len(table.marked) == 0 && !table.onlyMarked {
+		return false
+	}
+	table.ClearMarks()
+	table.ShowOnlyMarked(false)
 	return true
 }
 

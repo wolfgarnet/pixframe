@@ -46,3 +46,22 @@ func TestShown(t *testing.T) {
 	shown, _ = bar.Shown()
 	assert.Equal(t, "Local database · read only", shown, "the bar ticked the notice away")
 }
+
+// An alert draws the bar in the problem colour, its texts in the background colour.
+func TestAlert(t *testing.T) {
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	background, left, right := bar.colours()
+	assert.Equal(t, theme.HeaderBackground, background)
+	assert.Equal(t, theme.Text, left)
+	assert.Equal(t, theme.Dim, right)
+
+	bar.Alert = true
+	background, left, right = bar.colours()
+	assert.Equal(t, theme.Problem, background)
+	assert.Equal(t, theme.Background, left)
+	assert.Equal(t, theme.Background, right)
+}

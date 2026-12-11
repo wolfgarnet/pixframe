@@ -30,17 +30,20 @@ const (
 // it, Hint inside it while it is empty. A Choice field picks from Choices,
 // the first picked unless Value says otherwise, in a dropdown unless
 // Picker says Stepper. Check, when set, adds the app's own check: it says
-// what is wrong, or "".
+// what is wrong, or "". Description says what the field is for, in a
+// sentence or two; it shows under the fields while the field has focus. A
+// Required field's label is marked with a star before anything is typed.
 type Field struct {
-	Name     string
-	Label    string
-	Kind     Kind
-	Value    string
-	Hint     string
-	Choices  []string
-	Picker   Picker
-	Required bool
-	Check    func(value string) string
+	Name        string
+	Label       string
+	Kind        Kind
+	Value       string
+	Hint        string
+	Description string
+	Choices     []string
+	Picker      Picker
+	Required    bool
+	Check       func(value string) string
 }
 
 // Picker is how a choice is picked.
@@ -57,9 +60,12 @@ const (
 // Form is a title, its fields, and the name of what it does, such as
 // "Find". Check, when set, checks the values together once each field is
 // right, as that a period ends after it starts: it names the field to
-// blame and says what is wrong, or gives "".
+// blame and says what is wrong, or gives "". Text, when set, is read
+// before the fields, under the title: a question's warnings, say. A blank
+// line in it starts a new paragraph.
 type Form struct {
 	Title  string
+	Text   string
 	Fields []Field
 	Submit string
 	Check  func(values Values) (field string, problem string)
