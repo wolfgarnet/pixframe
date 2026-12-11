@@ -1,6 +1,7 @@
 package table
 
 import (
+	"fmt"
 	stdimage "image"
 	"testing"
 	"time"
@@ -38,6 +39,32 @@ func (clipboard *recorder) Write(value string) error {
 }
 
 func (clipboard *recorder) Read() (string, error) { return "", nil }
+
+// The wheel scrolls through thousands of rows past the cursor, which stays where it was; a change to
+// the lines brings the cursor back into view.
+func TestWheelScrollsPastTheCursor(t *testing.T) {
+	table, _, _ := testTable(t)
+	rows := make([]Row, 5000)
+	for index := range rows {
+		rows[index] = Row{Cells: []Cell{TextCell(fmt.Sprint("someone ", index)), TextCell("Red"), FloatCell(float64(index))}}
+	}
+	table.SetRows(rows)
+	table.tick()
+	for range 300 {
+		table.scroll(10, 0)
+		table.tick()
+	}
+	assert.Equal(t, 3000, table.top)
+	assert.Equal(t, 0, table.cursor)
+
+	table.scroll(100000, 0)
+	table.tick()
+	assert.Equal(t, len(table.lines)-table.pageRows(), table.top, "no further than the last page")
+
+	table.SortBy(2, false)
+	table.tick()
+	assert.True(t, table.cursor >= table.top && table.cursor < table.top+table.pageRows(), "the cursor's row is shown again")
+}
 
 func testTable(t *testing.T) (*Table, *[]detail.Link, *[]string) {
 	t.Helper()

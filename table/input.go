@@ -113,7 +113,7 @@ func (table *Table) Validate() {}
 // unless a text box or an overlay has them.
 func (table *Table) Update(updateObject *widget.UpdateObject) {
 	table.widget.Update(updateObject)
-	table.keepCursorShown()
+	table.tick()
 	if table.window != nil && table.window.TakesKeys() && !table.filtering {
 		return
 	}
@@ -361,6 +361,18 @@ func (table *Table) moveCursor(by int) {
 	table.keepCursorShown()
 }
 
+// tick keeps the lines on show in range as the table and its lines change size, and scrolls to the
+// cursor when it moved by itself. The wheel scrolls past the cursor, so the cursor isn't followed
+// otherwise.
+func (table *Table) tick() {
+	if table.revealCursor {
+		table.revealCursor = false
+		table.keepCursorShown()
+		return
+	}
+	table.keepTopInRange()
+}
+
 // keepCursorShown scrolls the cursor's line into view.
 func (table *Table) keepCursorShown() {
 	rows := table.pageRows()
@@ -369,7 +381,12 @@ func (table *Table) keepCursorShown() {
 	} else if table.cursor >= table.top+rows {
 		table.top = table.cursor - rows + 1
 	}
-	table.top = max(0, min(table.top, len(table.lines)-rows))
+	table.keepTopInRange()
+}
+
+// keepTopInRange keeps the first line on show where a page of lines still fits below it.
+func (table *Table) keepTopInRange() {
+	table.top = max(0, min(table.top, len(table.lines)-table.pageRows()))
 }
 
 // keepCellShown scrolls sideways so the picked column shows.

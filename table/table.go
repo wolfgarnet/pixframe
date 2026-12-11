@@ -153,6 +153,9 @@ type Table struct {
 	cell   int
 	top    int
 	left   float64
+	// revealCursor says the cursor moved without the keys or the mouse, as when the lines are built
+	// again, so the next tick scrolls it into view.
+	revealCursor bool
 
 	// widths are the columns' widths in characters, from their texts;
 	// decimals the most decimals a column's values have, for its sums.
@@ -423,6 +426,7 @@ func (table *Table) rebuild() {
 	}
 
 	table.cursor = min(table.cursor, max(0, len(table.lines)-1))
+	table.revealCursor = true
 	if keep >= 0 {
 		for index, current := range table.lines {
 			if current.kind == rowLine && current.row == keep {

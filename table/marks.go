@@ -103,6 +103,7 @@ func (table *Table) MarkTo(at int) {
 	}
 	table.markLines(table.anchorLine(), at, true)
 	table.cursor = at
+	table.revealCursor = true
 	table.marksChanged()
 }
 
