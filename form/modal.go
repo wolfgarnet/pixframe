@@ -1,9 +1,11 @@
 package form
 
 import (
+	"fmt"
 	stdimage "image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -121,25 +123,36 @@ func (modal *Modal) Close() {
 	modal.dropped = -1
 }
 
-// OpenList opens the focused choice's list of options, its value lit; a
-// stepper has none.
+// OpenList opens the focused choice's or checklist's list of options, its
+// value lit; a stepper has none.
 func (modal *Modal) OpenList() {
 	if !modal.IsOpen() || len(modal.texts) == 0 {
 		return
 	}
-	if field := modal.form.Fields[modal.focus]; field.Kind != Choice || field.Picker == Stepper {
+	field := modal.form.Fields[modal.focus]
+	if field.Kind == Checklist {
+		modal.dropped = modal.focus
+		modal.hovered = 0
+		return
+	}
+	if field.Kind != Choice || field.Picker == Stepper {
 		return
 	}
 	modal.dropped = modal.focus
-	modal.hovered = max(0, indexOf(modal.form.Fields[modal.focus].Choices, modal.texts[modal.focus]))
+	modal.hovered = max(0, indexOf(field.Choices, modal.texts[modal.focus]))
 }
 
 // ListOpen says whether a choice's list is open.
 func (modal *Modal) ListOpen() bool { return modal.IsOpen() && modal.dropped >= 0 }
 
 // pickHovered makes the lit option the choice's value and closes the
-// list.
+// list; in a checklist it ticks or unticks the option, and the list stays
+// open.
 func (modal *Modal) pickHovered() {
+	if modal.form.Fields[modal.dropped].Kind == Checklist {
+		modal.toggleHovered()
+		return
+	}
 	choices := modal.form.Fields[modal.dropped].Choices
 	if modal.hovered >= 0 && modal.hovered < len(choices) {
 		modal.focus = modal.dropped
@@ -148,18 +161,46 @@ func (modal *Modal) pickHovered() {
 	modal.dropped = -1
 }
 
+// toggleHovered ticks the lit option of an open checklist, or unticks it.
+func (modal *Modal) toggleHovered() {
+	field := modal.form.Fields[modal.dropped]
+	if modal.hovered < 0 || modal.hovered >= len(field.Choices) {
+		return
+	}
+	choice := field.Choices[modal.hovered]
+	picked := splitPicked(modal.texts[modal.dropped])
+	var kept []string
+	for _, each := range field.Choices {
+		if (each == choice) != slices.Contains(picked, each) {
+			kept = append(kept, each)
+		}
+	}
+	modal.texts[modal.dropped] = JoinPicked(kept...)
+	modal.problems[modal.dropped] = ""
+}
+
 // listKey acts on a key while a list is open: the arrows, Home and End
 // light an option, Enter picks it, Escape closes the list and Tab picks
-// it and goes on.
+// it and goes on. A checklist's list is ticked with space or a click, so
+// Enter and Tab only close it.
 func (modal *Modal) listKey(key ebiten.Key, modifiers coreframe.Modifiers) {
 	count := len(modal.form.Fields[modal.dropped].Choices)
+	checklist := modal.form.Fields[modal.dropped].Kind == Checklist
 	switch key {
 	case ebiten.KeyEscape:
 		modal.dropped = -1
 	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
+		if checklist {
+			modal.dropped = -1
+			return
+		}
 		modal.pickHovered()
 	case ebiten.KeyTab:
-		modal.pickHovered()
+		if checklist {
+			modal.dropped = -1
+		} else {
+			modal.pickHovered()
+		}
 		modal.Key(key, modifiers)
 	case ebiten.KeyArrowUp:
 		modal.hovered = max(0, modal.hovered-1)
@@ -243,6 +284,12 @@ func (modal *Modal) typeText(typed string) {
 		return
 	}
 	field := modal.form.Fields[modal.focus]
+	if field.Kind == Checklist {
+		if strings.ContainsRune(typed, ' ') {
+			modal.OpenList()
+		}
+		return
+	}
 	if field.Kind == Choice {
 		for _, character := range typed {
 			switch {
@@ -372,6 +419,9 @@ func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 				modal.setChoice(field.Choices[(current+1)%count])
 			}
 		}
+		return
+	}
+	if field.Kind == Checklist {
 		return
 	}
 	switch key {
@@ -508,7 +558,10 @@ func (modal *Modal) click(point stdimage.Point) {
 		if index != modal.focus {
 			modal.moveFocus(index - modal.focus)
 		}
-		if field := modal.form.Fields[index]; field.Kind == Choice {
+		if field := modal.form.Fields[index]; field.Kind == Checklist {
+			modal.OpenList()
+			return
+		} else if field.Kind == Choice {
 			switch {
 			case field.Picker != Stepper:
 				modal.OpenList()
@@ -533,7 +586,7 @@ func (modal *Modal) inField(point stdimage.Point) bool {
 		return false
 	}
 	for index, box := range modal.layOut().fields {
-		if point.In(box) && modal.form.Fields[index].Kind != Choice {
+		if point.In(box) && !modal.form.Fields[index].picks() {
 			return true
 		}
 	}
@@ -772,7 +825,10 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		switch {
 		case field.Kind == Choice && field.Picker == Stepper:
 			modal.drawText(canvas, "‹ "+value+" ›", textLeft, top, theme.Text)
-		case field.Kind == Choice:
+		case field.Kind == Choice || field.Kind == Checklist:
+			if field.Kind == Checklist {
+				value = pickedSummary(field.Choices, splitPicked(value))
+			}
 			modal.drawText(canvas, value, textLeft, top, theme.Text)
 			arrow := "▾"
 			modal.drawText(canvas, arrow, float64(box.Max.X)-modal.inset()-text.Advance(arrow, *modal.face), top, theme.Dim)
@@ -782,7 +838,7 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 			start := modal.scrolled(index, box)
 			modal.drawText(canvas, string([]rune(value)[start:]), textLeft, top, theme.Text)
 		}
-		if index == modal.focus && field.Kind != Choice {
+		if index == modal.focus && !field.picks() {
 			x := textLeft + float64(modal.cursors[index]-modal.scrolled(index, box))*modal.character()
 			fill(canvas, stdimage.Rect(int(x), int(top+2*modal.scale()), int(x)+border, int(top+modal.lineHeight()-2*modal.scale())), theme.Text)
 		}
@@ -820,17 +876,31 @@ func (modal *Modal) drawList(screen *ebiten.Image) {
 	fill(screen, box.Inset(-border), theme.Accent)
 	fill(screen, box, theme.Raised)
 	current := modal.texts[modal.dropped]
-	for index, choice := range modal.form.Fields[modal.dropped].Choices {
+	field := modal.form.Fields[modal.dropped]
+	picked := splitPicked(current)
+	for index, choice := range field.Choices {
 		top := float64(box.Min.Y) + float64(index)*modal.lineHeight()
 		if index == modal.hovered {
 			fill(screen, stdimage.Rect(box.Min.X, int(top), box.Max.X, int(top+modal.lineHeight())), theme.ListSelected)
 		}
 		mark := "  "
-		if choice == current {
+		if choice == current || (field.Kind == Checklist && slices.Contains(picked, choice)) {
 			mark = "✓ "
 		}
 		modal.drawText(screen, mark+choice, float64(box.Min.X)+modal.inset(), top, theme.Text)
 	}
+}
+
+// pickedSummary is a closed checklist's text: all of them, none, or how
+// many and which.
+func pickedSummary(choices []string, picked []string) string {
+	switch len(picked) {
+	case len(choices):
+		return fmt.Sprintf("all %d", len(choices))
+	case 0:
+		return "none"
+	}
+	return fmt.Sprintf("%d of %d: %s", len(picked), len(choices), strings.Join(picked, ", "))
 }
 
 func (modal *Modal) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {

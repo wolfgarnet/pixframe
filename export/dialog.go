@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
@@ -47,8 +48,10 @@ func NewDialog(kit widgets.Kit, modal *form.Modal, source *table.Table, options 
 	return &Dialog{Options: options, kit: kit, modal: modal, source: source}
 }
 
-// Open opens the export form: the format, which rows, and where to.
-// Marked rows are offered first when there are some.
+// Open opens the export form: the format, which rows, which columns, and
+// where to. Marked rows are offered first when there are some. Every
+// column is picked, unless some were left out last time and the table
+// still has the ones picked then.
 func (dialog *Dialog) Open() {
 	var formats []string
 	for _, format := range Formats {
@@ -63,12 +66,24 @@ func (dialog *Dialog) Open() {
 		title = "Export"
 	}
 	last := dialog.last
+	var names, picked []string
+	for _, column := range dialog.source.Columns() {
+		names = append(names, column.Name)
+		if slices.Contains(last.Picked("columns"), column.Name) {
+			picked = append(picked, column.Name)
+		}
+	}
+	if len(picked) == 0 {
+		picked = names
+	}
 	dialog.modal.Open(form.Form{
 		Title:  title,
 		Submit: "Export",
 		Fields: []form.Field{
 			{Name: "format", Label: "Format", Kind: form.Choice, Choices: formats, Value: last["format"]},
 			{Name: "rows", Label: "Rows", Kind: form.Choice, Picker: form.Stepper, Choices: rows},
+			{Name: "columns", Label: "Columns", Kind: form.Checklist, Choices: names, Value: form.JoinPicked(picked...), Required: true,
+				Description: "Space or a click opens the list; there, space or a click picks a column or leaves it out."},
 			{Name: "to", Label: "To", Kind: form.Choice, Picker: form.Stepper, Choices: []string{clipboard, file}, Value: last["to"]},
 			{Name: "file", Label: "File", Kind: form.Text, Value: last["file"],
 				Hint: strings.TrimSuffix(dialog.Path(Text, ""), Text.Extension()) + ".…"},
@@ -114,7 +129,13 @@ func (dialog *Dialog) export(values form.Values) {
 	dialog.last = values
 	format := Format(values["format"])
 	places := Rows(dialog.source, values["rows"] == marked)
-	data, err := Write(format, dialog.source.Columns(), dialog.source.Rows(), places)
+	var columns []int
+	for index, column := range dialog.source.Columns() {
+		if slices.Contains(values.Picked("columns"), column.Name) {
+			columns = append(columns, index)
+		}
+	}
+	data, err := WriteColumns(format, dialog.source.Columns(), dialog.source.Rows(), places, columns)
 	if err != nil {
 		dialog.done("", err)
 		return

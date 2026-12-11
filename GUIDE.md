@@ -217,8 +217,10 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   (Command counts) and Alt. Shortcuts arrive as `Key` with Control
   held: Ctrl+C is `Key(ebiten.KeyC, coreframe.Modifiers{Control: true})`.
   With Control held, a part acts only on its shortcuts: Ctrl+Backspace
-  or Ctrl+← in a form do nothing. The help page has none of these; it
-  is driven by `Open` and `Close`.
+  or Ctrl+← in a form do nothing. A key with Alt held is the app's: the
+  table does nothing with Alt+←, so the app can use it for back, read
+  with `keys.AltPressed`. The help page has none of these; it is driven
+  by `Open` and `Close`.
 - **`Register(window)`** adds the part's overlay, keys, Escape handler
   and cursor, as it needs.
 
@@ -270,13 +272,18 @@ while it has focus; a `Required` field's label has a star. `Form.Text`
 is read before the fields, under the title, for a question's warnings.
 `Form.Check` checks fields against each other. Choices are a
 `Dropdown` by default, or a `Stepper` for two or three known by heart.
+A `Checklist` picks any number of its choices: space or a click opens
+its list, where space or a click ticks an option or unticks it, and
+Enter, Escape or Tab closes it. Its value is the picks joined by
+`JoinPicked`; `Values.Picked` splits them.
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.
 
 **Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
 for the format (CSV, JSON, Markdown, text), the rows (marked or all
-shown) and where to (the kit's clipboard or a file), and reports through
-`Options.Done`. `Write` does it without the dialog.
+shown), the columns (all at first, then the last pick) and where to (the
+kit's clipboard or a file), and reports through `Options.Done`. `Write`
+and `WriteColumns` do it without the dialog.
 
 **Masking:** a cell's `Out` and a detail field's `Out` are what leave
 the window instead of the text on screen: copying a cell, a row or a

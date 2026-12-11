@@ -54,8 +54,24 @@ func Rows(source *table.Table, marked bool) []int {
 
 // Write writes rows of a table, by their places, in a format.
 func Write(format Format, columns []table.Column, rows []table.Row, places []int) ([]byte, error) {
+	every := make([]int, len(columns))
+	for index := range every {
+		every[index] = index
+	}
+	return WriteColumns(format, columns, rows, places, every)
+}
+
+// WriteColumns writes rows of a table, by their places, in a format, with
+// only the columns picked, by their places, in the order given.
+func WriteColumns(format Format, columns []table.Column, rows []table.Row, places []int, picked []int) ([]byte, error) {
+	written := make([]table.Column, 0, len(picked))
+	for _, column := range picked {
+		written = append(written, columns[column])
+	}
+	columns = written
 	// Every format writes a cell's Text: what it is exported as, here.
-	cells := func(place int, column int) table.Cell {
+	cells := func(place int, index int) table.Cell {
+		column := picked[index]
 		if column < len(rows[place].Cells) {
 			cell := rows[place].Cells[column]
 			cell.Text = cell.OutText()

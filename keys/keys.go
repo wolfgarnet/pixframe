@@ -8,6 +8,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
+// AltPressed is Alt with key, just pressed, as Alt+← for back.
+func AltPressed(key ebiten.Key) bool {
+	return ebiten.IsKeyPressed(ebiten.KeyAlt) && inpututil.IsKeyJustPressed(key)
+}
+
 // ControlPressed is Control (or Command) with key, just pressed. Matched
 // by physical key, since Control turns off typed characters.
 func ControlPressed(key ebiten.Key) bool {

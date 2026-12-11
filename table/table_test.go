@@ -227,6 +227,8 @@ func TestKeys(t *testing.T) {
 		table.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 	}
 	assert.Equal(t, 4, table.cell, "stops at the last column")
+	table.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{Alt: true})
+	assert.Equal(t, 4, table.cell, "Alt+← is the app's")
 	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.Equal(t, detail.Link{Kind: "employee", ID: "e3-long"}, (*links)[1], "a cell's link, by its LinkID")
 

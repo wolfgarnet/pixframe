@@ -296,6 +296,44 @@ func TestStepper(t *testing.T) {
 	assert.Equal(t, "auto", modal.Text(0), "round again")
 }
 
+// A checklist opens its list with space or a click; there, space and a click tick an option or untick it,
+// and the list stays open until Enter, Escape or Tab. Its value is the options ticked, in their order.
+func TestChecklist(t *testing.T) {
+	modal := testModal(t)
+	var got Values
+	modal.Open(Form{Fields: []Field{{Name: "columns", Kind: Checklist, Choices: []string{"a", "b", "c"}, Value: JoinPicked("a", "c"), Required: true}}},
+		func(values Values) { got = values })
+	assert.Equal(t, "2 of 3: a, c", pickedSummary([]string{"a", "b", "c"}, splitPicked(modal.Text(0))))
+	modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
+	assert.Equal(t, JoinPicked("a", "c"), modal.Text(0), "a checklist is not typed in")
+
+	typeIn(modal, " ")
+	require.True(t, modal.ListOpen())
+	typeIn(modal, " ")
+	assert.Equal(t, "c", modal.Text(0), "space unticks the lit option")
+	assert.True(t, modal.ListOpen(), "and the list stays open")
+	clickAt(modal, stdimage.Pt(modal.listBox().Min.X+3, modal.listBox().Min.Y+int(modal.lineHeight())+3))
+	assert.Equal(t, JoinPicked("b", "c"), modal.Text(0), "a click ticks, in the options' order")
+	assert.True(t, modal.ListOpen())
+	modal.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	assert.False(t, modal.ListOpen(), "Enter closes the list")
+	assert.True(t, modal.IsOpen(), "without running the form")
+
+	require.True(t, modal.Submit())
+	assert.Equal(t, []string{"b", "c"}, got.Picked("columns"))
+
+	field := Field{Kind: Checklist, Choices: []string{"a", "b"}, Required: true}
+	_, problem := Check(field, "")
+	assert.Equal(t, "Needed", problem, "required is at least one")
+	_, problem = Check(field, JoinPicked("a", "z"))
+	assert.Equal(t, "Some of a, b", problem)
+	value, problem := Check(field, JoinPicked("b", "a"))
+	assert.Empty(t, problem)
+	assert.Equal(t, JoinPicked("a", "b"), value, "in the choices' order")
+	assert.Equal(t, "all 2", pickedSummary(field.Choices, splitPicked(value)))
+	assert.Equal(t, "none", pickedSummary(field.Choices, nil))
+}
+
 // typeIn types text into a form, a character at a time, as typed.
 func typeIn(modal *Modal, text string) {
 	for _, character := range text {

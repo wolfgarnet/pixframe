@@ -161,6 +161,31 @@ func TestExportSales(t *testing.T) {
 	assert.Equal(t, "Copied 1 row as CSV", example.window.Notices.Notice())
 }
 
+// The export writes the columns picked, every one at first, and offers the same pick next time.
+func TestExportSomeColumns(t *testing.T) {
+	clipboard := &recorder{}
+	example, err := newExample(look.Dark, 1, clipboard)
+	require.NoError(t, err)
+	example.sales.SetFilter("S-00001")
+	example.exporter.Open()
+	assert.Equal(t, form.JoinPicked("Day", "Fruit", "Market", "Kilos", "Price", "Sales", "Sale"), example.finder.Text(2), "every column at first")
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	typeIn(example.finder, " ")
+	require.True(t, example.finder.ListOpen())
+	for _, step := range []ebiten.Key{ebiten.KeyArrowDown, ebiten.KeyArrowDown, ebiten.KeyArrowDown, ebiten.KeyArrowDown, ebiten.KeyArrowDown} {
+		typeIn(example.finder, " ") // leaves out Day, Fruit, Market, Kilos and Price
+		example.finder.Key(step, coreframe.Modifiers{})
+	}
+	example.finder.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	require.False(t, example.finder.ListOpen(), "Enter closes the list")
+	require.True(t, example.finder.Submit())
+	assert.Equal(t, []string{"Sales,Sale\n1,S-00001\n"}, clipboard.copies)
+
+	example.exporter.Open()
+	assert.Equal(t, form.JoinPicked("Sales", "Sale"), example.finder.Text(2), "the pick is kept")
+}
+
 func TestNoDetailsOpenAtTheStart(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
@@ -195,8 +220,9 @@ func TestAFailedExportPasses(t *testing.T) {
 	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
 	example.exporter.Options.Directory = blocker // a folder that is a file
 	example.exporter.Open()
-	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	for range 3 {
+		example.finder.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	}
 	example.finder.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // to a file
 	require.True(t, example.finder.Submit())
 	assert.Contains(t, example.window.Notices.Notice(), "Not exported: ")

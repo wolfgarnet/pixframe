@@ -143,6 +143,7 @@ func TestDialog(t *testing.T) {
 	assert.Equal(t, marked, modal.Text(1), "marked rows first when there are some")
 	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
 	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})        // past the columns
 	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // to a file
 	require.True(t, modal.Submit())
 	path := filepath.Join(dialog.Options.Directory, "people.csv")
@@ -152,7 +153,7 @@ func TestDialog(t *testing.T) {
 	assert.Equal(t, "Name,Hours,Days,Note\nBo,,12,\"two\nlines\"\n", string(data))
 
 	dialog.Open()
-	assert.Equal(t, file, modal.Text(2), "starts from the last answer")
+	assert.Equal(t, file, modal.Text(3), "starts from the last answer")
 }
 
 func TestDialogReportsAFileNotWritten(t *testing.T) {
@@ -160,6 +161,7 @@ func TestDialogReportsAFileNotWritten(t *testing.T) {
 	dialog.Open()
 	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
 	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, coreframe.Modifiers{}) // past the columns
 	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
 	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
 	blocker := filepath.Join(dialog.Options.Directory, "a file")

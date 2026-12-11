@@ -24,6 +24,10 @@ const (
 	Integer
 	Decimal
 	Choice
+	// Checklist picks any number of its Choices: its value is the ones
+	// picked, in the Choices' order, joined by JoinPicked; Values.Picked
+	// splits them. Required means at least one.
+	Checklist
 )
 
 // Field is a field of a form. Name keys its value; Label is shown beside
@@ -44,6 +48,25 @@ type Field struct {
 	Picker      Picker
 	Required    bool
 	Check       func(value string) string
+}
+
+// picks says whether a field is picked from its Choices rather than typed.
+func (field Field) picks() bool { return field.Kind == Choice || field.Kind == Checklist }
+
+// pickedSeparator joins a checklist's picks in its value. A choice has no
+// line break.
+const pickedSeparator = "\n"
+
+// JoinPicked is a checklist's value for the choices picked, as a Field's
+// Value takes it.
+func JoinPicked(picked ...string) string { return strings.Join(picked, pickedSeparator) }
+
+// splitPicked is a checklist's value as the choices picked.
+func splitPicked(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, pickedSeparator)
 }
 
 // Picker is how a choice is picked.
@@ -96,6 +119,9 @@ func (values Values) Decimal(name string) (string, bool) {
 	return values[name], values[name] != ""
 }
 
+// Picked is a checklist's choices picked, in the order of its Choices.
+func (values Values) Picked(name string) []string { return splitPicked(values[name]) }
+
 // Float is a decimal's value as a float, and false when it was left empty.
 func (values Values) Float(name string) (float64, bool) {
 	number, err := strconv.ParseFloat(values[name], 64)
@@ -137,6 +163,18 @@ func Check(field Field, typed string) (string, string) {
 		if !slices.Contains(field.Choices, value) {
 			return value, fmt.Sprintf("One of %s", strings.Join(field.Choices, ", "))
 		}
+	case Checklist:
+		picked := splitPicked(value)
+		var ordered []string
+		for _, choice := range field.Choices {
+			if slices.Contains(picked, choice) {
+				ordered = append(ordered, choice)
+			}
+		}
+		if len(ordered) != len(picked) {
+			return value, fmt.Sprintf("Some of %s", strings.Join(field.Choices, ", "))
+		}
+		value = JoinPicked(ordered...)
 	}
 	if field.Check != nil {
 		if problem := field.Check(value); problem != "" {

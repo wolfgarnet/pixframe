@@ -191,9 +191,10 @@ func repeated(key ebiten.Key) bool {
 // back to the whole row), Page Up and Down, Home and End move by more,
 // and Enter opens what the cursor is on: the picked cell's link, else the
 // row, or a group. With Shift, moving up or down marks on the way; Ctrl+C
-// copies and Ctrl+A marks every row shown.
+// copies and Ctrl+A marks every row shown. A key with Alt is the app's,
+// as Alt+← for back, so the table does nothing with it.
 func (table *Table) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
-	if len(table.lines) == 0 {
+	if len(table.lines) == 0 || modifiers.Alt {
 		return
 	}
 	if modifiers.Control {
