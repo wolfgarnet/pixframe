@@ -2,6 +2,7 @@ package menu
 
 import (
 	stdimage "image"
+	"image/color"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -241,4 +242,22 @@ func TestCursor(t *testing.T) {
 	bar.place()
 	list := bar.levels[0].box
 	assert.Equal(t, coreframe.CursorPointer, bar.CursorAt(list.Min.Add(stdimage.Pt(4, 4))), "an item")
+}
+
+// The bar is in the theme's panel colours, unless it has its own: then its
+// names and the lines under their letters are in its text colour.
+func TestBarColours(t *testing.T) {
+	bar, _ := testBar(t)
+	theme := bar.kit.Theme
+	background, ink, underline := bar.colours()
+	assert.Equal(t, theme.HeaderBackground, background)
+	assert.Equal(t, theme.Text, ink)
+	assert.Equal(t, theme.Dim, underline)
+
+	green, white := color.NRGBA{0x1f, 0x82, 0x34, 0xff}, color.NRGBA{0xff, 0xff, 0xff, 0xff}
+	bar.Background, bar.Text = green, white
+	background, ink, underline = bar.colours()
+	assert.Equal(t, color.Color(green), background)
+	assert.Equal(t, color.Color(white), ink)
+	assert.Equal(t, color.Color(white), underline)
 }

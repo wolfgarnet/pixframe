@@ -54,6 +54,12 @@ var Separator = Item{}
 
 // Bar is the menu bar. Make it with New and register it on the window.
 type Bar struct {
+	// Background and Text colour the bar and the menus' names on it; nil
+	// is the theme's header background and text, as on every other panel.
+	// An app sets them for a bar in a colour of its own, as its brand's.
+	Background color.Color
+	Text       color.Color
+
 	widget *widget.Widget
 	kit    widgets.Kit
 	face   *text.Face
@@ -678,7 +684,8 @@ func (bar *Bar) Update(updateObject *widget.UpdateObject) {
 func (bar *Bar) Render(screen *ebiten.Image) {
 	bar.widget.Render(screen)
 	theme := bar.kit.Theme
-	fill(screen, bar.widget.Rect, theme.HeaderBackground)
+	background, ink, underline := bar.colours()
+	fill(screen, bar.widget.Rect, background)
 	for index, title := range bar.titles() {
 		switch {
 		case index == bar.open:
@@ -689,13 +696,29 @@ func (bar *Bar) Render(screen *ebiten.Image) {
 		name := label(bar.menus[index].Name)
 		left := float64(title.Min.X) + bar.padding()
 		top := float64(title.Min.Y) + (float64(title.Dy())-bar.lineHeight())/2
-		bar.drawText(screen, name, left, top, theme.Text)
-		bar.underline(screen, bar.menus[index].Name, left, top)
+		bar.drawText(screen, name, left, top, ink)
+		bar.underline(screen, bar.menus[index].Name, left, top, underline)
 	}
 }
 
+// colours are the bar's background, its names' text, and the line under
+// their letters: the theme's, unless the bar has colours of its own. The
+// line is the dim text colour on the theme's panel, and the names' own on
+// a bar of the app's colour, where dim text may not show.
+func (bar *Bar) colours() (background color.Color, ink color.Color, underline color.Color) {
+	theme := bar.kit.Theme
+	background, ink, underline = theme.HeaderBackground, theme.Text, theme.Dim
+	if bar.Background != nil {
+		background = bar.Background
+	}
+	if bar.Text != nil {
+		ink, underline = bar.Text, bar.Text
+	}
+	return background, ink, underline
+}
+
 // underline draws a line under the letter a menu or item is picked by.
-func (bar *Bar) underline(screen *ebiten.Image, name string, left float64, top float64) {
+func (bar *Bar) underline(screen *ebiten.Image, name string, left float64, top float64, colour color.Color) {
 	shown := label(name)
 	at := strings.IndexRune(name, '&')
 	if at < 0 {
@@ -709,7 +732,7 @@ func (bar *Bar) underline(screen *ebiten.Image, name string, left float64, top f
 	width := text.Advance(letter, *bar.face)
 	thickness := max(1, math.Round(bar.scale()))
 	y := top + bar.lineHeight()
-	vector.FillRect(screen, float32(left+before), float32(y), float32(width), float32(thickness), bar.kit.Theme.Dim, false)
+	vector.FillRect(screen, float32(left+before), float32(y), float32(width), float32(thickness), colour, false)
 }
 
 // draw draws the lists on show, outermost first.
@@ -734,7 +757,7 @@ func (bar *Bar) draw(screen *ebiten.Image) {
 			}
 			textTop := top + (bar.rowHeight()-bar.lineHeight())/2
 			bar.drawText(screen, label(item.Name), float64(box.Min.X)+bar.padding(), textTop, theme.Text)
-			bar.underline(screen, item.Name, float64(box.Min.X)+bar.padding(), textTop)
+			bar.underline(screen, item.Name, float64(box.Min.X)+bar.padding(), textTop, theme.Dim)
 			side := item.Key
 			if item.Items != nil {
 				side = "►"

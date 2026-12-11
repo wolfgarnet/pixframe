@@ -231,7 +231,9 @@ goreview uses, still takes `Copy` and `Paste` funcs and
 **Actions and menus** (`coreframe.Action`, `menu`): an action is a name,
 a key to show and a func. Menus hold actions, submenus and separators;
 `&` in a name marks its Alt letter. Showing a key in a menu doesn't bind
-it: bind it with an opener, or in the part that owns it.
+it: bind it with an opener, or in the part that owns it. The bar is in the
+theme's panel colours; set `Bar.Background` and `Bar.Text` for a bar in
+a colour of the app's own.
 
 **Status bar** (`status`): `Left` is the app's state, `Right` a quiet
 hint; a notice or problem replaces `Left` while it shows. `Alert` draws
