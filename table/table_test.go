@@ -66,6 +66,40 @@ func TestWheelScrollsPastTheCursor(t *testing.T) {
 	assert.True(t, table.cursor >= table.top && table.cursor < table.top+table.pageRows(), "the cursor's row is shown again")
 }
 
+// Wrapped, the columns that don't fit the width go on to a band below:
+// rows take that many lines, a click finds the column in the band it is
+// in, and nothing scrolls sideways.
+//   - the test table's five columns in a table too narrow for them
+func TestWrappedColumns(t *testing.T) {
+	table, _, _ := testTable(t)
+	_, end := table.columnSpan(len(testColumns) - 1)
+	width := table.gutter() + end*0.6
+	table.SetLocation(stdimage.Rect(0, 0, int(width), 400))
+	require.Equal(t, 1, table.bands())
+	lines := table.pageRows()
+
+	table.SetWrap(true)
+	require.True(t, table.Wrapped())
+	bands := table.bands()
+	require.Greater(t, bands, 1)
+	assert.Less(t, table.pageRows(), lines, "a row takes more lines")
+	last, start, _ := table.columnPlace(len(testColumns) - 1)
+	assert.Equal(t, bands-1, last)
+
+	height := table.lineHeight()
+	slot := table.slotHeight()
+	point := stdimage.Pt(int(table.gutter()+start+table.padding()), int(slot+float64(last)*height+height/2))
+	assert.Equal(t, len(testColumns)-1, table.columnAt(point), "the last column, in the last band")
+	assert.Equal(t, 0, table.lineAt(point.Y), "on the first row")
+	assert.Equal(t, 1, table.lineAt(int(2*slot+height/2)), "the next row starts a slot down")
+
+	table.scroll(0, 500)
+	assert.Zero(t, table.left, "nothing scrolls sideways")
+
+	table.SetWrap(false)
+	assert.Equal(t, 1, table.bands())
+}
+
 func testTable(t *testing.T) (*Table, *[]detail.Link, *[]string) {
 	t.Helper()
 	plain, err := fonts.Face(0, 12)

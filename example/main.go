@@ -476,6 +476,8 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(coreframe.Action{Name: "Show only marked", Key: "m", Run: func() {
 				example.sales.ShowOnlyMarked(!example.sales.OnlyMarked())
 			}}),
+			menu.Separator,
+			menu.Action(coreframe.Action{Name: "Wrap rows", Run: func() { example.sales.SetWrap(!example.sales.Wrapped()) }}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),

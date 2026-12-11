@@ -44,15 +44,50 @@ func (table *Table) columnWidth(column int) float64 {
 	return float64(width)*table.character() + 2*table.padding()
 }
 
-// columnSpan is where a column starts and ends, from the first column's
-// start, before scrolling.
+// columnSpan is where a column starts and ends in its band, from the
+// band's start, before scrolling.
 func (table *Table) columnSpan(column int) (float64, float64) {
-	start := 0.0
-	for index := range column {
-		start += table.columnWidth(index)
-	}
-	return start, start + table.columnWidth(column)
+	_, start, end := table.columnPlace(column)
+	return start, end
 }
+
+// columnPlace is a column's band, and where it starts and ends in it. Not
+// wrapped, every column is in band 0, one after the other. Wrapped, a
+// column that would pass the width starts the next band, and one wider
+// than the width is cut to it.
+func (table *Table) columnPlace(column int) (int, float64, float64) {
+	available := float64(table.widget.Rect.Dx()) - table.gutter()
+	wrapping := table.wrap && available > 0
+	band, start := 0, 0.0
+	for index := range column + 1 {
+		width := table.columnWidth(index)
+		if wrapping {
+			width = min(width, available)
+			if start > 0 && start+width > available {
+				band, start = band+1, 0
+			}
+		}
+		if index == column {
+			return band, start, start + width
+		}
+		start += width
+	}
+	return band, start, start
+}
+
+// bands is how many lines a row takes: one, or with the columns wrapped
+// as many as they need.
+func (table *Table) bands() int {
+	if len(table.columns) == 0 {
+		return 1
+	}
+	band, _, _ := table.columnPlace(len(table.columns) - 1)
+	return band + 1
+}
+
+// slotHeight is the height of a line of the table: a row, a group's
+// header, an open row's field, or the names, each with every band.
+func (table *Table) slotHeight() float64 { return float64(table.bands()) * table.lineHeight() }
 
 // contentWidth is the width of every column.
 func (table *Table) contentWidth() float64 {
@@ -62,31 +97,34 @@ func (table *Table) contentWidth() float64 {
 
 // pageRows is how many lines show between the names and the footer.
 func (table *Table) pageRows() int {
-	return max(1, int(float64(table.widget.Rect.Dy())/table.lineHeight())-2)
+	return max(1, int((float64(table.widget.Rect.Dy())-table.lineHeight())/table.slotHeight())-1)
 }
 
 func (table *Table) inHeader(point stdimage.Point) bool {
-	return float64(point.Y-table.widget.Rect.Min.Y) < table.lineHeight()
+	return float64(point.Y-table.widget.Rect.Min.Y) < table.slotHeight()
 }
 
 // lineAt is the line at y, or -1.
 func (table *Table) lineAt(y int) int {
-	row := int(math.Floor((float64(y-table.widget.Rect.Min.Y) - table.lineHeight()) / table.lineHeight()))
+	row := int(math.Floor((float64(y-table.widget.Rect.Min.Y) - table.slotHeight()) / table.slotHeight()))
 	if row < 0 || row >= table.pageRows() || table.top+row >= len(table.lines) {
 		return -1
 	}
 	return table.top + row
 }
 
-// columnAt is the column at x, or -1 in the gutter or past the last.
-func (table *Table) columnAt(x int) int {
-	position := float64(x-table.widget.Rect.Min.X) - table.gutter()
+// columnAt is the column at a point, in the band its height is in, or -1
+// in the gutter or past the band's last column.
+func (table *Table) columnAt(point stdimage.Point) int {
+	position := float64(point.X-table.widget.Rect.Min.X) - table.gutter()
 	if position < 0 {
 		return -1
 	}
 	position += table.left
+	inSlot := math.Mod(float64(point.Y-table.widget.Rect.Min.Y), table.slotHeight())
+	band := int(math.Floor(inSlot / table.lineHeight()))
 	for index := range table.columns {
-		if _, end := table.columnSpan(index); position < end {
+		if placed, start, end := table.columnPlace(index); placed == band && position >= start && position < end {
 			return index
 		}
 	}
@@ -106,8 +144,10 @@ func (table *Table) Render(screen *ebiten.Image) {
 	}
 	canvas := screen.SubImage(rect).(*ebiten.Image)
 	fill(canvas, rect, theme.Background)
-	height := table.lineHeight()
+	height := table.slotHeight()
 	left := float64(rect.Min.X) + table.gutter()
+	wrapped := table.bands() > 1
+	divider := max(1, int(math.Round(table.kit.Scale)))
 	columns := canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image)
 
 	// The names, with the sort's arrow.
@@ -146,8 +186,9 @@ func (table *Table) Render(screen *ebiten.Image) {
 				fill(canvas, band, theme.ListFocused)
 			}
 			if table.cell >= 0 && current.kind == rowLine {
-				start, end := table.columnSpan(table.cell)
-				fill(columns, stdimage.Rect(int(left+start-table.left), band.Min.Y, int(left+end-table.left), band.Max.Y), theme.ListSelected)
+				placed, start, end := table.columnPlace(table.cell)
+				cellTop := band.Min.Y + int(float64(placed)*table.lineHeight())
+				fill(columns, stdimage.Rect(int(left+start-table.left), cellTop, int(left+end-table.left), cellTop+int(table.lineHeight())), theme.ListSelected)
 			}
 			if marked {
 				frame(canvas, band, max(1, int(math.Round(2*table.kit.Scale))), theme.Accent)
@@ -173,9 +214,13 @@ func (table *Table) Render(screen *ebiten.Image) {
 		case detailLine:
 			table.drawField(columns, current, top)
 		}
+		if wrapped {
+			// A line between rows, as a row's bands are more than one line.
+			fill(canvas, stdimage.Rect(rect.Min.X, band.Max.Y-divider, rect.Max.X, band.Max.Y), theme.Border)
+		}
 	}
 
-	footer := float64(rect.Max.Y) - height
+	footer := float64(rect.Max.Y) - table.lineHeight()
 	fill(canvas, stdimage.Rect(rect.Min.X, int(footer), rect.Max.X, rect.Max.Y), theme.HeaderBackground)
 	table.drawText(canvas, table.footer(), float64(rect.Min.X)+table.padding(), footer, theme.Dim, text.AlignStart)
 }
@@ -234,7 +279,8 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64) 
 // drawCell draws a value in a column, cut to fit: numbers to the right,
 // the rest to the left.
 func (table *Table) drawCell(columns *ebiten.Image, column int, value string, top float64, colour color.Color, link bool) {
-	start, end := table.columnSpan(column)
+	band, start, end := table.columnPlace(column)
+	top += float64(band) * table.lineHeight()
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left
 	characters := max(1, int((end-start-2*table.padding())/table.character()))
 	value = cut(value, characters)

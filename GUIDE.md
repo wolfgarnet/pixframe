@@ -285,6 +285,13 @@ after its value. A click on the icon copies the cell or field, as Ctrl+C
 does, `Out` included, instead of opening its link. Use it for what people
 paste elsewhere, such as IDs.
 
+**Wrapped rows:** `SetWrap(true)` lays a table's columns out in bands
+when they don't fit its width: a column that would pass the right edge
+starts the next band, under the first. Every row, group header, open
+row's field and the names then take one line per band, with a line
+between rows, and nothing scrolls sideways. Leave it to the user, from a
+menu item: wrapped rows show every column but fewer rows.
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, tooltips, resizable panes),

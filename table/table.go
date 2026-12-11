@@ -161,8 +161,11 @@ type Table struct {
 	// decimals the most decimals a column's values have, for its sums.
 	widths   []int
 	decimals []int
-	pointer  pointerState
-	options  text.DrawOptions
+	// wrap lays the columns out in bands, one under the other, when they
+	// don't fit the width, so a row takes as many lines as there are bands.
+	wrap    bool
+	pointer pointerState
+	options text.DrawOptions
 }
 
 // lineKind is what a line of the table is.
@@ -234,6 +237,18 @@ func (table *Table) SetRows(rows []Row) {
 	table.cursor, table.top = 0, 0
 	table.rebuild()
 }
+
+// SetWrap turns wrapping the columns on or off. Wrapped, the columns that
+// don't fit the width go on to a band below, every row and the names take
+// that many lines, and nothing scrolls sideways.
+func (table *Table) SetWrap(wrap bool) {
+	table.wrap = wrap
+	table.left = 0
+	table.revealCursor = true
+}
+
+// Wrapped says whether the columns wrap.
+func (table *Table) Wrapped() bool { return table.wrap }
 
 // maxWidth is the most characters a column is given; longer texts are cut,
 // and show whole when the row is copied or expanded.

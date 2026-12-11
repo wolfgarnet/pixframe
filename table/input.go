@@ -47,7 +47,7 @@ func (table *Table) CursorAt(point stdimage.Point) coreframe.Cursor {
 		return coreframe.CursorDefault
 	}
 	if table.inHeader(point) {
-		if table.columnAt(point.X) >= 0 {
+		if table.columnAt(point) >= 0 {
 			return coreframe.CursorPointer
 		}
 		return coreframe.CursorDefault
@@ -60,7 +60,7 @@ func (table *Table) CursorAt(point stdimage.Point) coreframe.Cursor {
 		return coreframe.CursorPointer
 	}
 	current := table.lines[at]
-	column := table.columnAt(point.X)
+	column := table.columnAt(point)
 	switch {
 	case current.kind == groupLine:
 		return coreframe.CursorPointer
@@ -391,7 +391,7 @@ func (table *Table) keepTopInRange() {
 
 // keepCellShown scrolls sideways so the picked column shows.
 func (table *Table) keepCellShown() {
-	if table.cell < 0 {
+	if table.cell < 0 || table.wrap {
 		table.left = 0
 		return
 	}
@@ -424,6 +424,9 @@ func (table *Table) watchMouse() {
 // scroll moves the lines on show by rows, and the columns by pixels.
 func (table *Table) scroll(rows int, pixels float64) {
 	table.top = max(0, min(table.top+rows, len(table.lines)-table.pageRows()))
+	if table.wrap {
+		return
+	}
 	table.left = max(0, min(table.left+pixels, table.contentWidth()-(float64(table.widget.Rect.Dx())-table.gutter())))
 }
 
@@ -458,7 +461,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 		table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header = -1, -1, false
 		if table.inHeader(point) {
 			table.pointer.header = true
-			table.pointer.pressedColumn = table.columnAt(point.X)
+			table.pointer.pressedColumn = table.columnAt(point)
 			return
 		}
 		at := table.lineAt(point.Y)
@@ -467,7 +470,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 		}
 		table.cursor = at
 		table.pointer.pressedLine = at
-		table.pointer.pressedColumn = table.columnAt(point.X)
+		table.pointer.pressedColumn = table.columnAt(point)
 		// The gutter picks the whole row, so it copies whole.
 		table.cell = table.pointer.pressedColumn
 		if current := table.lines[at]; current.kind == rowLine {
@@ -480,7 +483,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 	pressedLine, pressedColumn, header := table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header
 	table.pointer.pressedLine, table.pointer.header = -1, false
 	if header {
-		if column := table.columnAt(point.X); column >= 0 && column == pressedColumn {
+		if column := table.columnAt(point); column >= 0 && column == pressedColumn {
 			table.cycleSort(column)
 		}
 		return
@@ -489,7 +492,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 	if at < 0 || at != pressedLine {
 		return
 	}
-	column := table.columnAt(point.X)
+	column := table.columnAt(point)
 	if column != pressedColumn {
 		return
 	}
@@ -523,16 +526,16 @@ func (table *Table) copyIcon() (int, int, stdimage.Rectangle) {
 	if !point.In(table.widget.Rect) || table.inHeader(point) {
 		return -1, -1, stdimage.Rectangle{}
 	}
-	at, column := table.lineAt(point.Y), table.columnAt(point.X)
+	at, column := table.lineAt(point.Y), table.columnAt(point)
 	if at < 0 || column < 0 || !table.columns[column].Copy || table.lines[at].kind != rowLine {
 		return -1, -1, stdimage.Rectangle{}
 	}
 	if table.cellOf(table.lines[at].row, column).OutText() == "" {
 		return -1, -1, stdimage.Rectangle{}
 	}
-	_, end := table.columnSpan(column)
+	band, _, end := table.columnPlace(column)
 	right := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + end - table.padding()
-	top := float64(table.widget.Rect.Min.Y) + float64(at-table.top+1)*table.lineHeight()
+	top := float64(table.widget.Rect.Min.Y) + float64(at-table.top+1)*table.slotHeight() + float64(band)*table.lineHeight()
 	return at, column, widgets.CopyIconBox(right-table.textHeight(), table.textTop(top), table.textHeight())
 }
 
@@ -578,7 +581,7 @@ func (table *Table) markPress(point stdimage.Point, modifiers coreframe.Modifier
 		table.MarkGroup(current.group)
 	case modifiers.Control && current.kind == rowLine:
 		table.startDrag(at, current.row)
-	case current.kind == rowLine && table.columnAt(point.X) < 0 && table.inMarkGutter(point.X):
+	case current.kind == rowLine && table.columnAt(point) < 0 && table.inMarkGutter(point.X):
 		table.cell = -1
 		table.startDrag(at, current.row)
 	default:
