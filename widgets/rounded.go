@@ -1,0 +1,63 @@
+package widgets
+
+import (
+	stdimage "image"
+	"image/color"
+
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+// RoundedImage is an opaque fill with corners rounded by radius pixels,
+// as a nine-slice that stretches to any size, and a stripe width pixels
+// wide down its left edge when stripe isn't nil. A nil fill is clear: only
+// the stripe shows. The colours are read when it is made, so it doesn't
+// follow a theme changed in place. width is at most radius.
+func RoundedImage(fill color.Color, stripe color.Color, radius int, width int) *image.NineSlice {
+	radius = max(1, radius)
+	size := 2*radius + 1
+	made := ebiten.NewImage(size, size)
+	right := stdimage.Rect(min(width, radius), 0, size, size)
+	switch {
+	case stripe != nil && fill != nil:
+		drawRounded(made, stripe, radius)
+		filled := ebiten.NewImage(size, size)
+		drawRounded(filled, fill, radius)
+		made.SubImage(right).(*ebiten.Image).Clear()
+		options := &ebiten.DrawImageOptions{}
+		options.GeoM.Translate(float64(right.Min.X), 0)
+		made.DrawImage(filled.SubImage(right).(*ebiten.Image), options)
+	case stripe != nil:
+		drawRounded(made, stripe, radius)
+		made.SubImage(right).(*ebiten.Image).Clear()
+	case fill != nil:
+		drawRounded(made, fill, radius)
+	}
+	return image.NewNineSlice(made, [3]int{radius, 1, radius}, [3]int{radius, 1, radius})
+}
+
+// drawRounded fills an image 2*radius+1 square with a square of rounded
+// corners.
+func drawRounded(onto *ebiten.Image, colour color.Color, radius int) {
+	size := float32(2*radius + 1)
+	r := float32(radius)
+	vector.DrawFilledRect(onto, r, 0, size-2*r, size, colour, false)
+	vector.DrawFilledRect(onto, 0, r, size, size-2*r, colour, false)
+	for _, centre := range [][2]float32{{r, r}, {size - r, r}, {r, size - r}, {size - r, size - r}} {
+		vector.DrawFilledCircle(onto, centre[0], centre[1], r, colour, true)
+	}
+}
+
+// RoundedButtonImage is a button's look at rest, under the mouse and
+// pressed, each with rounded corners and the same stripe down its left
+// edge when stripe isn't nil. A nil idle is clear at rest, so a button
+// reads as an entry of a list until the mouse is on it.
+func RoundedButtonImage(idle color.Color, hover color.Color, pressed color.Color, stripe color.Color, radius int, width int) *widget.ButtonImage {
+	return &widget.ButtonImage{
+		Idle:    RoundedImage(idle, stripe, radius, width),
+		Hover:   RoundedImage(hover, stripe, radius, width),
+		Pressed: RoundedImage(pressed, stripe, radius, width),
+	}
+}

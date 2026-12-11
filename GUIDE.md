@@ -314,7 +314,7 @@ menu item: wrapped rows show every column but fewer rows.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
-`widgets` (house-style lists, buttons, tooltips, resizable panes),
+`widgets` (house-style lists, buttons, rounded buttons, tooltips, resizable panes),
 `markdown` (Markdown as coloured text), `palette` (fuzzy matching),
 `textedit` (multi-line text), `atomicfile` (files written whole or not
 at all), `notice`, `fonts`.
