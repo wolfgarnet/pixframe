@@ -1,10 +1,15 @@
 package widgets
 
 import (
+	"image"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestGapRect(t *testing.T) {
+	assert.Equal(t, image.Rect(200, 30, 206, 700), gapRect(image.Rect(0, 30, 200, 700), 6))
+}
 
 func TestGripSize(t *testing.T) {
 	tests := []struct {

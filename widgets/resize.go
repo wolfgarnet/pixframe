@@ -1,6 +1,9 @@
 package widgets
 
 import (
+	stdimage "image"
+	"image/color"
+
 	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -125,6 +128,10 @@ type SideWidth struct {
 	dragStart  int
 	widthStart int
 	hovering   bool
+	// Gap fills the gap from top to bottom, so the column reads apart from
+	// what is beside it; nil leaves it the window's background, with only
+	// the grip.
+	Gap color.Color
 	// scale sizes the grip; theme colours it, the app's own, so it follows
 	// a change.
 	scale float64
@@ -186,6 +193,10 @@ func (wrapper *SideWidth) Update(updateObject *widget.UpdateObject) {
 func (wrapper *SideWidth) Render(screen *ebiten.Image) {
 	wrapper.Container.Render(screen)
 	rect := wrapper.GetWidget().Rect
+	if wrapper.Gap != nil {
+		gap := gapRect(rect, wrapper.gap)
+		vector.DrawFilledRect(screen, float32(gap.Min.X), float32(gap.Min.Y), float32(gap.Dx()), float32(gap.Dy()), wrapper.Gap, false)
+	}
 	shade := wrapper.theme.Border
 	if wrapper.hovering {
 		shade = wrapper.theme.Dim
@@ -194,6 +205,11 @@ func (wrapper *SideWidth) Render(screen *ebiten.Image) {
 	x := float32(rect.Max.X) + (float32(wrapper.gap)-thickness)/2
 	y := float32(rect.Min.Y) + (float32(rect.Dy())-height)/2
 	vector.DrawFilledRect(screen, x, y, thickness, height, shade, false)
+}
+
+// gapRect is the gap to the right of a column, as high as it.
+func gapRect(column stdimage.Rectangle, gap int) stdimage.Rectangle {
+	return stdimage.Rect(column.Max.X, column.Min.Y, column.Max.X+gap, column.Max.Y)
 }
 
 // gripSize is how long and thick a drag grip is drawn, for an edge where a

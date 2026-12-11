@@ -28,6 +28,14 @@ type Bar struct {
 	// Alert draws the bar in the theme's problem colour, for a mode that
 	// must not be missed, such as one that changes data.
 	Alert bool
+	// Background and Text colour the bar and its texts; nil is the theme's
+	// header background, text and dim text, as on every other panel. An
+	// app sets them for a bar in a colour of its own, as its brand's. On
+	// such a bar a notice is in the bar's text colour, and a problem turns
+	// the whole bar the problem colour, as an alert does: the theme's
+	// notice and problem colours needn't read on the app's.
+	Background color.Color
+	Text       color.Color
 
 	widget  *widget.Widget
 	kit     widgets.Kit
@@ -106,6 +114,19 @@ func (bar *Bar) colours() (color.Color, color.Color, color.Color) {
 		return theme.Problem, theme.Background, theme.Background
 	}
 	_, role := bar.Shown()
+	if bar.Background != nil || bar.Text != nil {
+		background, ink := theme.HeaderBackground, theme.Text
+		if bar.Background != nil {
+			background = bar.Background
+		}
+		if bar.Text != nil {
+			ink = bar.Text
+		}
+		if role == "problem" {
+			return theme.Problem, theme.Background, theme.Background
+		}
+		return background, ink, ink
+	}
 	left := theme.Text
 	switch role {
 	case "problem":

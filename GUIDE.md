@@ -238,7 +238,9 @@ a colour of the app's own.
 **Status bar** (`status`): `Left` is the app's state, `Right` a quiet
 hint; a notice or problem replaces `Left` while it shows. `Alert` draws
 the bar in the problem colour, for a mode that must not be missed, such
-as one that changes data.
+as one that changes data. `Background` and `Text` draw it in a colour of the
+app's own; a notice then shows in that text colour, and a problem turns
+the whole bar the problem colour.
 
 **Help page** (`help`): sections of keys and what they do. `Register`
 binds ? and F1. Keep it in step with the keys; it is how people learn

@@ -1,6 +1,7 @@
 package status
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/ebitenui/ebitenui/widget"
@@ -64,4 +65,27 @@ func TestAlert(t *testing.T) {
 	assert.Equal(t, theme.Problem, background)
 	assert.Equal(t, theme.Background, left)
 	assert.Equal(t, theme.Background, right)
+}
+
+// A bar in colours of its own has its texts and a notice in its text
+// colour, and a problem draws the whole bar in the problem colour.
+func TestOwnColours(t *testing.T) {
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	green, white := color.Color(color.NRGBA{0x1f, 0x82, 0x34, 0xff}), color.Color(color.NRGBA{0xff, 0xff, 0xff, 0xff})
+	bar.Background, bar.Text = green, white
+	board := &notice.Board{}
+	bar.Notices = board
+
+	background, left, right := bar.colours()
+	assert.Equal(t, []color.Color{green, white, white}, []color.Color{background, left, right})
+	board.Notify("Exported")
+	background, left, _ = bar.colours()
+	assert.Equal(t, []color.Color{green, white}, []color.Color{background, left}, "a notice in the bar's text colour")
+	board.SetProblem("No connection")
+	background, left, right = bar.colours()
+	assert.Equal(t, []color.Color{theme.Problem, theme.Background, theme.Background}, []color.Color{background, left, right})
 }
