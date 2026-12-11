@@ -11,6 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -164,6 +165,12 @@ func (table *Table) Render(screen *ebiten.Image) {
 		table.drawCell(columns, index, name, float64(rect.Min.Y), colour, false)
 	}
 
+	// Shades of the theme's own colours, faint over the window's: every
+	// other row, and the row under the mouse.
+	zebra := tint(theme.Raised, theme.Background, 0.45)
+	hoverShade := tint(theme.ListFocused, theme.Background, 0.6)
+	hoverLine, hoverColumn := table.hovered()
+	stripe := float64(max(2, int(math.Round(3*table.kit.Scale))))
 	for row := range table.pageRows() {
 		at := table.top + row
 		if at >= len(table.lines) {
@@ -174,9 +181,16 @@ func (table *Table) Render(screen *ebiten.Image) {
 		current := table.lines[at]
 		switch {
 		case current.kind == groupLine:
+			// A bar with a line above, so a group reads as a section.
 			fill(canvas, band, theme.HeaderBackground)
+			fill(canvas, stdimage.Rect(rect.Min.X, band.Min.Y, rect.Max.X, band.Min.Y+divider), theme.Border)
+			fill(canvas, stdimage.Rect(rect.Min.X, band.Min.Y, rect.Min.X+int(stripe), band.Max.Y), theme.Accent)
 		case table.marked[current.row]:
 			fill(canvas, band, theme.ListMark)
+		case at == hoverLine:
+			fill(canvas, band, hoverShade)
+		case current.stripe:
+			fill(canvas, band, zebra)
 		}
 		marked := current.kind != groupLine && table.marked[current.row]
 		if at == table.cursor {
@@ -193,10 +207,15 @@ func (table *Table) Render(screen *ebiten.Image) {
 			if marked {
 				frame(canvas, band, max(1, int(math.Round(2*table.kit.Scale))), theme.Accent)
 			}
+			fill(canvas, stdimage.Rect(rect.Min.X, band.Min.Y, rect.Min.X+int(stripe), band.Max.Y), theme.Accent)
 		}
 		switch current.kind {
 		case rowLine:
-			table.drawRow(canvas, columns, current, top)
+			hoveredColumn := -1
+			if at == hoverLine {
+				hoveredColumn = hoverColumn
+			}
+			table.drawRow(canvas, columns, current, top, hoveredColumn)
 			if iconLine, iconColumn, box := table.copyIcon(); iconLine == at && !box.Empty() {
 				paper := theme.Background
 				switch {
@@ -212,7 +231,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 		case groupLine:
 			table.drawGroup(canvas, columns, current, top)
 		case detailLine:
-			table.drawField(columns, current, top)
+			table.drawField(columns, current, top, at == hoverLine)
 		}
 		if wrapped {
 			// A line between rows, as a row's bands are more than one line.
@@ -226,8 +245,9 @@ func (table *Table) Render(screen *ebiten.Image) {
 }
 
 // drawRow draws a row: its mark and whether it opens in the gutter, then
-// its cells, links in the link colour.
-func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current line, top float64) {
+// its cells, links in the link colour and underlined under the mouse:
+// hovered is the column the mouse is on, -1 for none.
+func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current line, top float64, hovered int) {
 	theme := table.kit.Theme
 	left := float64(table.widget.Rect.Min.X) + table.padding()
 	if table.marked[current.row] {
@@ -243,7 +263,7 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 		if link {
 			colour = theme.Link
 		}
-		table.drawCell(columns, index, table.cellOf(current.row, index).Text, top, colour, link)
+		table.drawCell(columns, index, table.cellOf(current.row, index).Text, top, colour, link && index == hovered)
 	}
 }
 
@@ -260,8 +280,9 @@ func (table *Table) drawGroup(canvas *ebiten.Image, columns *ebiten.Image, curre
 	}
 }
 
-// drawField draws a field of an open row, under the first column.
-func (table *Table) drawField(columns *ebiten.Image, current line, top float64) {
+// drawField draws a field of an open row, under the first column; its
+// link underlined when the mouse is on its line.
+func (table *Table) drawField(columns *ebiten.Image, current line, top float64, hovered bool) {
 	theme := table.kit.Theme
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + table.padding()
 	table.drawText(columns, current.field.Label, origin, top, theme.Dim, text.AlignStart)
@@ -271,14 +292,15 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64) 
 	}
 	valueLeft := origin + 24*table.character()
 	table.drawText(columns, current.field.Value, valueLeft, top, colour, text.AlignStart)
-	if current.field.Link != nil {
+	if current.field.Link != nil && hovered {
 		table.underline(columns, valueLeft, top, text.Advance(current.field.Value, *table.face))
 	}
 }
 
 // drawCell draws a value in a column, cut to fit: numbers to the right,
-// the rest to the left.
-func (table *Table) drawCell(columns *ebiten.Image, column int, value string, top float64, colour color.Color, link bool) {
+// the rest to the left; underlined says to underline it, as a link under
+// the mouse.
+func (table *Table) drawCell(columns *ebiten.Image, column int, value string, top float64, colour color.Color, underlined bool) {
 	band, start, end := table.columnPlace(column)
 	top += float64(band) * table.lineHeight()
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left
@@ -290,7 +312,7 @@ func (table *Table) drawCell(columns *ebiten.Image, column int, value string, to
 		x = origin + end - table.padding() - width
 	}
 	table.drawText(columns, value, x, top, colour, text.AlignStart)
-	if link {
+	if underlined {
 		table.underline(columns, x, top, width)
 	}
 }
@@ -371,6 +393,13 @@ func frame(screen *ebiten.Image, rect stdimage.Rectangle, width int, colour colo
 	fill(screen, stdimage.Rect(rect.Min.X, rect.Max.Y-width, rect.Max.X, rect.Max.Y), colour)
 	fill(screen, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Min.X+width, rect.Max.Y), colour)
 	fill(screen, stdimage.Rect(rect.Max.X-width, rect.Min.Y, rect.Max.X, rect.Max.Y), colour)
+}
+
+// tint is colour laid amount (0 to 1) of the way over background.
+func tint(colour color.Color, background color.Color, amount float64) color.Color {
+	top := color.NRGBAModel.Convert(colour).(color.NRGBA)
+	top.A = uint8(math.Round(float64(top.A) * amount))
+	return look.Over(top, background)
 }
 
 func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {

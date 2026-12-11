@@ -3,6 +3,7 @@ package table
 import (
 	"fmt"
 	stdimage "image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -654,4 +655,53 @@ func TestCopyIcon(t *testing.T) {
 
 	screen := ebiten.NewImage(800, 400)
 	table.Render(screen) // draws the icon without failing
+}
+
+// Every other row of a group is shaded, starting afresh in each group, and
+// an open row's fields take its shade.
+func TestStripes(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.SortBy(0, false)
+	stripes := func() []bool {
+		var shaded []bool
+		for _, current := range table.lines {
+			shaded = append(shaded, current.stripe)
+		}
+		return shaded
+	}
+	assert.Equal(t, []bool{false, true, false, true}, stripes())
+
+	table.GroupBy(1)
+	assert.Equal(t, []bool{false, false, true, false, false, true}, stripes(), "each group starts unshaded")
+
+	table.GroupBy(-1)
+	table.Expand(table.lines[1].row, true)
+	assert.Equal(t, []bool{false, true, true, true, false, true}, stripes(), "the fields of the second row are shaded as it is")
+}
+
+// The mouse's line and column are what is under it, none on the names or
+// off the table.
+func TestHovered(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.Pointer(rowPoint(table, 2, 1), false, false, coreframe.Modifiers{})
+	at, column := table.hovered()
+	assert.Equal(t, []int{2, 1}, []int{at, column})
+
+	table.Pointer(rowPoint(table, 1, -1), false, false, coreframe.Modifiers{})
+	at, column = table.hovered()
+	assert.Equal(t, []int{1, -1}, []int{at, column}, "the gutter")
+
+	table.Pointer(stdimage.Pt(10, 2), false, false, coreframe.Modifiers{})
+	at, _ = table.hovered()
+	assert.Equal(t, -1, at, "the names")
+
+	table.Pointer(stdimage.Pt(900, 50), false, false, coreframe.Modifiers{})
+	at, _ = table.hovered()
+	assert.Equal(t, -1, at, "off the table")
+}
+
+func TestTint(t *testing.T) {
+	black, white := color.NRGBA{0, 0, 0, 0xff}, color.NRGBA{0xff, 0xff, 0xff, 0xff}
+	assert.Equal(t, color.Color(color.NRGBA{0x80, 0x80, 0x80, 0xff}), tint(white, black, 0.5))
+	assert.Equal(t, color.Color(black), tint(white, black, 0))
 }

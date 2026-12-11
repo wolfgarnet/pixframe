@@ -262,7 +262,10 @@ per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. Escape clears
 the filter, then the marks; a table with no place on screen takes no
-Escape.
+Escape. Every other row of a group is faintly shaded, the row under the
+mouse lit, the cursor's row has an accent stripe down its left edge, a
+group header is a bar with a stripe and a line above, and a link is
+underlined only under the mouse; all in the theme's own colours.
 
 Marks are kept by a row's place in the rows given, and `SetRows` drops
 them, with open rows and "only marked". An app that runs a query again

@@ -145,7 +145,9 @@ type Table struct {
 	// lines are what is on show, built again when anything above changes;
 	// shown are the rows that pass the filter, in order.
 	lines []line
-	shown []int
+	// nextStripe is whether the next row added to lines is shaded.
+	nextStripe bool
+	shown      []int
 	// cursor is the line picked, cell the column picked in it (-1 for the
 	// whole row); top the first line on show, left the columns scrolled
 	// past, in pixels.
@@ -188,6 +190,9 @@ type line struct {
 	sums  map[int]float64
 	// field is an expanded row's field.
 	field detail.Field
+	// stripe says a row, and its open fields, are shaded: every other row
+	// of a group is.
+	stripe bool
 }
 
 // New makes a table of columns, with no rows.
@@ -414,6 +419,7 @@ func (table *Table) rebuild() {
 	slices.SortFunc(table.shown, order)
 
 	table.lines = table.lines[:0]
+	table.nextStripe = false
 	for at := 0; at < len(table.shown); {
 		if table.groupColumn < 0 {
 			table.addRow(table.shown[at])
@@ -432,6 +438,7 @@ func (table *Table) rebuild() {
 			end++
 		}
 		table.lines = append(table.lines, line{kind: groupLine, row: -1, group: group, count: end - at, sums: sums})
+		table.nextStripe = false
 		if !table.folded[group] {
 			for _, index := range table.shown[at:end] {
 				table.addRow(index)
@@ -454,9 +461,11 @@ func (table *Table) rebuild() {
 
 // addRow adds a row's line, and its detail's when it is open.
 func (table *Table) addRow(index int) {
-	table.lines = append(table.lines, line{kind: rowLine, row: index})
+	stripe := table.nextStripe
+	table.nextStripe = !stripe
+	table.lines = append(table.lines, line{kind: rowLine, row: index, stripe: stripe})
 	for _, field := range table.expanded[index] {
-		table.lines = append(table.lines, line{kind: detailLine, row: index, field: field})
+		table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, stripe: stripe})
 	}
 }
 

@@ -533,6 +533,20 @@ func (table *Table) copyAt(point stdimage.Point) (int, int, bool) {
 // copyIcon is the line, column and box of the copy icon on show: in the
 // cell under the mouse, at its right end, when its column has Copy and it
 // has text. The box is empty when there is none.
+// hovered is the line under the mouse and its column there, -1 for the
+// gutter; -1 lines when the mouse is off the lines.
+func (table *Table) hovered() (int, int) {
+	point := table.pointer.point
+	if !point.In(table.widget.Rect) || table.inHeader(point) {
+		return -1, -1
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 {
+		return -1, -1
+	}
+	return at, table.columnAt(point)
+}
+
 func (table *Table) copyIcon() (int, int, stdimage.Rectangle) {
 	point := table.pointer.point
 	if !point.In(table.widget.Rect) || table.inHeader(point) {
