@@ -282,7 +282,9 @@ closed, so it can start a query or open details.
 **Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
 for the format (CSV, JSON, Markdown, text), the rows (marked or all
 shown), the columns (all at first, then the last pick) and where to (the
-kit's clipboard or a file), and reports through `Options.Done`. `Write`
+kit's clipboard or a file), and reports through `Options.Done`. `SetLast`
+gives it a last answer to start from, as one kept from an earlier run,
+and `Options.Answered` reports each answer. `Write`
 and `WriteColumns` do it without the dialog.
 
 **Masking:** a cell's `Out` and a detail field's `Out` are what leave

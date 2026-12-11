@@ -156,6 +156,22 @@ func TestDialog(t *testing.T) {
 	assert.Equal(t, file, modal.Text(3), "starts from the last answer")
 }
 
+func TestDialogStartsFromAGivenAnswer(t *testing.T) {
+	dialog, modal, _, _, _ := testDialog(t)
+	var answers []form.Values
+	dialog.Options.Answered = func(values form.Values) { answers = append(answers, values) }
+	dialog.SetLast(form.Values{"format": "JSON", "columns": form.JoinPicked("Name", "Days"), "to": file, "file": "kept"})
+	dialog.Open()
+	assert.Equal(t, "JSON", modal.Text(0))
+	assert.Equal(t, form.JoinPicked("Name", "Days"), modal.Text(2))
+	assert.Equal(t, file, modal.Text(3))
+	assert.Equal(t, "kept", modal.Text(4))
+	require.True(t, modal.Submit())
+	require.Len(t, answers, 1)
+	assert.Equal(t, "kept", answers[0]["file"])
+	assert.Equal(t, answers[0], dialog.Last())
+}
+
 func TestDialogReportsAFileNotWritten(t *testing.T) {
 	dialog, modal, _, _, reports := testDialog(t)
 	dialog.Open()

@@ -23,12 +23,15 @@ const (
 
 // Options say what to export and where: Name is the file's name without
 // its extension, Directory where a file goes unless a full path is given.
-// Done says how it went, for the status bar.
+// Done says how it went, for the status bar. Answered is given each
+// answer the form is submitted with, so an app can keep it for its next
+// run and give it back with SetLast.
 type Options struct {
 	Title     string
 	Name      string
 	Directory string
 	Done      func(message string, err error)
+	Answered  func(values form.Values)
 }
 
 // Dialog asks how to export a table, and remembers the answer for next
@@ -46,6 +49,18 @@ type Dialog struct {
 // copies to the kit's clipboard.
 func NewDialog(kit widgets.Kit, modal *form.Modal, source *table.Table, options Options) *Dialog {
 	return &Dialog{Options: options, kit: kit, modal: modal, source: source}
+}
+
+// SetLast makes values the last answer, which the form starts from. The
+// rows are not taken from it: marked rows come first when there are some.
+func (dialog *Dialog) SetLast(values form.Values) {
+	dialog.last = values
+}
+
+// Last is the last answer the form was submitted with, or given by
+// SetLast; nil when there is none.
+func (dialog *Dialog) Last() form.Values {
+	return dialog.last
 }
 
 // Open opens the export form: the format, which rows, which columns, and
@@ -127,6 +142,9 @@ func (dialog *Dialog) Path(format Format, given string) string {
 // export writes what the form asked for.
 func (dialog *Dialog) export(values form.Values) {
 	dialog.last = values
+	if dialog.Options.Answered != nil {
+		dialog.Options.Answered(values)
+	}
 	format := Format(values["format"])
 	places := Rows(dialog.source, values["rows"] == marked)
 	var columns []int
