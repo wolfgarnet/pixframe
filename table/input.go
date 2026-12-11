@@ -293,9 +293,9 @@ func (table *Table) Copy() {
 	case current.kind == groupLine:
 		value = current.group
 	case current.kind == detailLine:
-		value = current.field.Value
+		value = current.field.OutValue()
 	case table.cell >= 0:
-		value = table.cellOf(current.row, table.cell).Text
+		value = table.cellOf(current.row, table.cell).OutText()
 	default:
 		value = table.RowText(current.row)
 	}

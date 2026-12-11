@@ -54,9 +54,12 @@ func Rows(source *table.Table, marked bool) []int {
 
 // Write writes rows of a table, by their places, in a format.
 func Write(format Format, columns []table.Column, rows []table.Row, places []int) ([]byte, error) {
+	// Every format writes a cell's Text: what it is exported as, here.
 	cells := func(place int, column int) table.Cell {
 		if column < len(rows[place].Cells) {
-			return rows[place].Cells[column]
+			cell := rows[place].Cells[column]
+			cell.Text = cell.OutText()
+			return cell
 		}
 		return table.Cell{}
 	}

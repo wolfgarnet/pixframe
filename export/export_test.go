@@ -176,3 +176,15 @@ func typeIn(modal *form.Modal, text string) {
 		modal.Typed(character)
 	}
 }
+
+func TestWriteUsesTheOutText(t *testing.T) {
+	masked := []table.Row{{Cells: []table.Cell{{Text: "Ada Lovelace", Out: "A** L*******"}, table.DecimalCell("1.00", 1)}}}
+	for _, format := range []Format{CSV, JSON, Markdown, Text} {
+		t.Run(string(format), func(t *testing.T) {
+			data, err := Write(format, columns, masked, []int{0})
+			require.NoError(t, err)
+			assert.Contains(t, string(data), "A** L*******")
+			assert.NotContains(t, string(data), "Lovelace")
+		})
+	}
+}

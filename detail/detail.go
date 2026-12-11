@@ -32,10 +32,21 @@ type Link struct {
 }
 
 // Field is a label and its value. With Link set, the value is a link.
+// Out, when set, is what is copied instead of Value, so a value can be
+// read in full on screen and leave masked.
 type Field struct {
 	Label string
 	Value string
 	Link  *Link
+	Out   string
+}
+
+// OutValue is the value the field is copied as.
+func (field Field) OutValue() string {
+	if field.Out != "" {
+		return field.Out
+	}
+	return field.Value
 }
 
 // Section is a group of fields under a heading; the first may have none.
@@ -256,7 +267,7 @@ func (stack *Stack) Copy() {
 	if stack.window != nil {
 		notices = &stack.window.Notices
 	}
-	stack.kit.Copy(field.Value, notices)
+	stack.kit.Copy(field.OutValue(), notices)
 }
 
 // follow asks the app to open a field's link, if it has one.

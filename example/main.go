@@ -255,6 +255,7 @@ var salesColumns = []table.Column{
 func salesRows(count int) []table.Row {
 	fruit := []string{"apple", "banana", "cherry", "damson"}
 	markets := []string{"North", "Harbour", "Old Town"}
+	sellers := []string{"Ada Holm", "Bo Lund", "Cai Dahl"}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	rows := make([]table.Row, 0, count)
 	for index := range count {
@@ -278,6 +279,8 @@ func salesRows(count int) []table.Row {
 				return []detail.Field{
 					{Label: "Sale", Value: id},
 					{Label: "Takings", Value: fmt.Sprintf("%.2f", kilos*price)},
+					// Read in full here; copied masked.
+					{Label: "Seller", Value: sellers[index%len(sellers)], Out: "*****"},
 					{Label: "Grows on", Value: fruitFacts[name][1], Link: &detail.Link{Kind: "plant", ID: fruitFacts[name][1]}},
 				}
 			},

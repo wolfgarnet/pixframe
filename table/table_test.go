@@ -517,3 +517,22 @@ func TestShortcutsThroughKey(t *testing.T) {
 	assert.Equal(t, []string{"Ada\tRed\t10.00\t2026-01-01\te1-l"}, *copies, "Ctrl+C copies the row")
 	assert.Equal(t, "Copied Ada\tRed\t10.00\t2026-01-01\te1-l", window.Notices.Notice(), "and says so")
 }
+
+func TestCopiesTheOutText(t *testing.T) {
+	table, _, copies := testTable(t)
+	table.SetRows([]Row{{
+		Cells: []Cell{{Text: "Ada Lovelace", Out: "A** L*******"}, TextCell("Red"), DecimalCell("1.00", 1), DateCell(day(1)), TextCell("e1")},
+		Detail: func() []detail.Field {
+			return []detail.Field{{Label: "CPR", Value: "0101011234", Out: "010101****"}}
+		},
+	}})
+	assert.Equal(t, "Ada Lovelace", table.cellOf(0, 0).Text, "the screen shows the value")
+	table.Copy()
+	table.cell = 0
+	table.Copy()
+	table.cell = -1
+	table.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	table.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	table.Copy()
+	assert.Equal(t, []string{"A** L*******\tRed\t1.00\t2026-01-01\te1", "A** L*******", "010101****"}, *copies)
+}

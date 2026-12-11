@@ -56,12 +56,22 @@ type Column struct {
 
 // Cell is a value as shown, and what it sorts and adds by: Number for the
 // numbers, Time for dates and times. A link's ID is Text, unless LinkID
-// says otherwise.
+// says otherwise. Out, when set, is what is copied and exported instead of
+// Text, so a value can be read in full on screen and leave masked.
 type Cell struct {
 	Text   string
 	Number float64
 	Time   time.Time
 	LinkID string
+	Out    string
+}
+
+// OutText is the text the cell is copied and exported as.
+func (cell Cell) OutText() string {
+	if cell.Out != "" {
+		return cell.Out
+	}
+	return cell.Text
 }
 
 // TextCell is a text or an ID.
@@ -449,7 +459,7 @@ func (table *Table) sumText(column int, sum float64) string {
 func (table *Table) RowText(row int) string {
 	var cells []string
 	for index := range table.columns {
-		cells = append(cells, table.cellOf(row, index).Text)
+		cells = append(cells, table.cellOf(row, index).OutText())
 	}
 	return strings.Join(cells, "\t")
 }

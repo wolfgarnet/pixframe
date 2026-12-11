@@ -145,3 +145,14 @@ func TestCursor(t *testing.T) {
 	assert.Equal(t, coreframe.CursorDefault, stack.CursorAt(line(2.5)), "Name is plain")
 	assert.Equal(t, coreframe.CursorPointer, stack.CursorAt(line(3.5)), "Company links")
 }
+
+func TestCopiesTheOutValue(t *testing.T) {
+	stack, _ := testStack(t)
+	clipboard := &recorder{}
+	stack.kit.Clipboard = clipboard
+	stack.Show(Detail{Title: "Employee", Sections: []Section{{Fields: []Field{
+		{Label: "Name", Value: "Ada Lovelace", Out: "A** L*******", Link: &Link{Kind: "employee", ID: "e1"}},
+	}}}})
+	stack.Copy()
+	assert.Equal(t, []string{"A** L*******"}, clipboard.copies)
+}

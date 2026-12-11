@@ -271,11 +271,13 @@ for the format (CSV, JSON, Markdown, text), the rows (marked or all
 shown) and where to (the kit's clipboard or a file), and reports through
 `Options.Done`. `Write` does it without the dialog.
 
-**Masking:** export, copying and details write the text the app gave,
-exactly. There is no hook to change it on the way out, so a value that
-must not be shown in full is masked when the app builds its cells,
-detail fields and anything it copies. Then the screen, the clipboard and
-every export agree.
+**Masking:** a cell's `Out` and a detail field's `Out` are what leave
+the window instead of the text on screen: copying a cell, a row or a
+detail line, and every export format, write `Out` when it is set
+(`Cell.OutText()`, `Field.OutValue()`). So a personal value can be read
+in full on screen and still leave masked. Filtering and sorting use what
+is on screen. Anything the app copies itself (`kit.Copy`) it masks
+itself.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
