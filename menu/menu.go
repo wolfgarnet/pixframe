@@ -572,7 +572,7 @@ func (bar *Bar) listSize(items []Item) (float64, float64) {
 		nameWidth = max(nameWidth, text.Advance(label(item.Name), *bar.face))
 		side := item.Key
 		if item.Items != nil {
-			side = "▸"
+			side = "►"
 		}
 		keyWidth = max(keyWidth, text.Advance(side, *bar.face))
 	}
@@ -737,7 +737,7 @@ func (bar *Bar) draw(screen *ebiten.Image) {
 			bar.underline(screen, item.Name, float64(box.Min.X)+bar.padding(), textTop)
 			side := item.Key
 			if item.Items != nil {
-				side = "▸"
+				side = "►"
 			}
 			if side != "" {
 				width := text.Advance(side, *bar.face)

@@ -235,7 +235,7 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 	}
 	if table.rows[current.row].Detail != nil {
 		_, open := table.expanded[current.row]
-		table.drawText(canvas, map[bool]string{false: "▸", true: "▾"}[open], left+2*table.character(), top, theme.Dim, text.AlignStart)
+		table.drawText(canvas, map[bool]string{false: "►", true: "▼"}[open], left+2*table.character(), top, theme.Dim, text.AlignStart)
 	}
 	for index := range table.columns {
 		colour := theme.Text
@@ -253,7 +253,7 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 func (table *Table) drawGroup(canvas *ebiten.Image, columns *ebiten.Image, current line, top float64) {
 	theme := table.kit.Theme
 	left := float64(table.widget.Rect.Min.X) + table.padding()
-	sign := map[bool]string{false: "▾ ", true: "▸ "}[table.folded[current.group]]
+	sign := map[bool]string{false: "▼ ", true: "► "}[table.folded[current.group]]
 	table.drawText(canvas, sign+groupLabel(table.columns[table.groupColumn].Name, current), left, top, theme.Strong, text.AlignStart)
 	for index, sum := range current.sums {
 		table.drawCell(columns, index, table.sumText(index, sum), top, theme.Strong, false)
@@ -322,7 +322,7 @@ func (table *Table) footer() string {
 	}
 	switch {
 	case table.filtering:
-		parts = append(parts, "Filter: "+table.filter+"▏")
+		parts = append(parts, "Filter: "+table.filter+"│")
 	case table.filter != "":
 		parts = append(parts, "Filter: "+table.filter+" (Escape clears)")
 	}

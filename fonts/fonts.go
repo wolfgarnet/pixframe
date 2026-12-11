@@ -5,6 +5,7 @@ package fonts
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -12,6 +13,7 @@ import (
 	"golang.org/x/image/font/gofont/gomonobold"
 	"golang.org/x/image/font/gofont/gomonobolditalic"
 	"golang.org/x/image/font/gofont/gomonoitalic"
+	"golang.org/x/image/font/sfnt"
 
 	"github.com/wolfgarnet/goreview/coreframe/look"
 )
@@ -54,4 +56,47 @@ func Face(style look.Style, size float64) (*text.GoTextFace, error) {
 		return nil, err
 	}
 	return &text.GoTextFace{Source: source, Size: size}, nil
+}
+
+// parsed are the fonts parsed for their glyphs, once, the first time
+// Missing is asked.
+var parsed = sync.OnceValues(func() ([]*sfnt.Font, error) {
+	var fonts []*sfnt.Font
+	for style, font := range data {
+		parsedFont, err := sfnt.Parse(font)
+		if err != nil {
+			return nil, fmt.Errorf("parsing Go Mono, %s: %w", look.FormatStyle(style), err)
+		}
+		fonts = append(fonts, parsedFont)
+	}
+	return fonts, nil
+})
+
+// Missing are the characters of text that a style of Go Mono has no glyph
+// for, each once, in the order they come: the window draws a box for
+// each. Line breaks and tabs are never missing. An app's tests can run
+// its labels through it.
+func Missing(text string) ([]rune, error) {
+	fonts, err := parsed()
+	if err != nil {
+		return nil, err
+	}
+	var buffer sfnt.Buffer
+	var missing []rune
+	for _, character := range text {
+		if character == '\n' || character == '\t' || slices.Contains(missing, character) {
+			continue
+		}
+		for _, font := range fonts {
+			index, err := font.GlyphIndex(&buffer, character)
+			if err != nil {
+				return nil, fmt.Errorf("finding %q in Go Mono: %w", character, err)
+			}
+			if index == 0 {
+				missing = append(missing, character)
+				break
+			}
+		}
+	}
+	return missing, nil
 }

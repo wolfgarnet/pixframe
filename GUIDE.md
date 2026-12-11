@@ -354,6 +354,10 @@ at all), `notice`, `fonts`.
 - Fonts load in tests (`fonts.Face`). No window opens, but ebiten
   starts with the test binary and needs a display: run the tests with
   `xvfb-run` where there is none.
+- Go Mono is the only font, and a character it has no glyph for draws
+  as a box: it has no ✓ ✗ ▸ ▾, so use √ × ► ▼. `fonts.Missing(text)`
+  says which characters of a text are missing; run an app's labels
+  through it in a test, as coreframe's own fonts test does.
 - Never touch the real clipboard: give the kit a `Clipboard` of the
   test's own, a type with `Write` and `Read` that keeps what was copied.
 - Background work: wait for it by calling `window.Update()` until

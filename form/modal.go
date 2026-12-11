@@ -830,7 +830,7 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 				value = pickedSummary(field.Choices, splitPicked(value))
 			}
 			modal.drawText(canvas, value, textLeft, top, theme.Text)
-			arrow := "▾"
+			arrow := "▼"
 			modal.drawText(canvas, arrow, float64(box.Max.X)-modal.inset()-text.Advance(arrow, *modal.face), top, theme.Dim)
 		case value == "" && field.Hint != "":
 			modal.drawText(canvas, field.Hint, textLeft, top, faint(theme.Dim, theme.Background))
@@ -885,7 +885,7 @@ func (modal *Modal) drawList(screen *ebiten.Image) {
 		}
 		mark := "  "
 		if choice == current || (field.Kind == Checklist && slices.Contains(picked, choice)) {
-			mark = "✓ "
+			mark = "√ "
 		}
 		modal.drawText(screen, mark+choice, float64(box.Min.X)+modal.inset(), top, theme.Text)
 	}
