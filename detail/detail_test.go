@@ -156,3 +156,41 @@ func TestCopiesTheOutValue(t *testing.T) {
 	stack.Copy()
 	assert.Equal(t, []string{"A** L*******"}, clipboard.copies)
 }
+
+// A field with Copy has a copy icon after its value: the hand shows over
+// it, and a click on it copies the field, its Out value when it has one,
+// rather than opening its link.
+func TestCopyIcon(t *testing.T) {
+	stack, opened := testStack(t)
+	clipboard := &recorder{}
+	stack.kit.Clipboard = clipboard
+	var window coreframe.Window
+	stack.Register(&window)
+	stack.Show(Detail{Title: "Employee", Sections: []Section{{Fields: []Field{
+		{Label: "Name", Value: "Ada Lovelace", Out: "A** L*******", Copy: true},
+		{Label: "Company", Value: "c1", Link: &Link{Kind: "company", ID: "c1"}, Copy: true},
+		{Label: "Note", Value: "plain"},
+	}}}})
+	top := stack.modals[0]
+	stack.layOut(top)
+	assert.True(t, stack.copyBox(top, 2).Empty(), "no icon without Copy")
+
+	name := stack.copyBox(top, 0)
+	require.False(t, name.Empty())
+	middle := name.Min.Add(stdimage.Pt(name.Dx()/2, name.Dy()/2))
+	assert.Equal(t, coreframe.CursorPointer, stack.CursorAt(middle))
+	stack.Pointer(middle, true, false, coreframe.Modifiers{})
+	stack.Pointer(middle, false, true, coreframe.Modifiers{})
+	assert.Equal(t, []string{"A** L*******"}, clipboard.copies)
+
+	company := stack.copyBox(top, 1)
+	middle = company.Min.Add(stdimage.Pt(company.Dx()/2, company.Dy()/2))
+	stack.Pointer(middle, true, false, coreframe.Modifiers{})
+	stack.Pointer(middle, false, true, coreframe.Modifiers{})
+	assert.Equal(t, []string{"A** L*******", "c1"}, clipboard.copies)
+	assert.Empty(t, *opened, "the icon copies; it does not open the link")
+	assert.Equal(t, "Copied c1", window.Notices.Notice())
+
+	screen := ebiten.NewImage(1000, 800)
+	stack.draw(screen) // draws the icons without failing
+}

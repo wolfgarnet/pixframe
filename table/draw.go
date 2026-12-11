@@ -10,6 +10,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // geometry -----------------------------------------------------------
@@ -154,6 +156,18 @@ func (table *Table) Render(screen *ebiten.Image) {
 		switch current.kind {
 		case rowLine:
 			table.drawRow(canvas, columns, current, top)
+			if iconLine, iconColumn, box := table.copyIcon(); iconLine == at && !box.Empty() {
+				paper := theme.Background
+				switch {
+				case at == table.cursor && table.cell == iconColumn:
+					paper = theme.ListSelected
+				case marked:
+					paper = theme.ListMark
+				case at == table.cursor:
+					paper = theme.ListFocused
+				}
+				widgets.DrawCopyIcon(columns, box, theme.Accent, paper, table.kit.Scale)
+			}
 		case groupLine:
 			table.drawGroup(canvas, columns, current, top)
 		case detailLine:

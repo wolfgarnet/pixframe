@@ -248,7 +248,7 @@ var salesColumns = []table.Column{
 	{Name: "Kilos", Kind: table.Decimal, Sum: true},
 	{Name: "Price", Kind: table.Decimal},
 	{Name: "Sales", Kind: table.Integer, Sum: true},
-	{Name: "Sale", Kind: table.ID},
+	{Name: "Sale", Kind: table.ID, Copy: true},
 }
 
 // salesRows makes count rows of sales, the same every time.
@@ -381,7 +381,7 @@ func (example *example) openLink(link detail.Link) {
 			}
 		}
 		example.details.Show(detail.Detail{Title: "Plant: " + link.ID, Sections: []detail.Section{
-			{Fields: []detail.Field{{Label: "Name", Value: link.ID}}},
+			{Fields: []detail.Field{{Label: "Name", Value: link.ID, Copy: true}}},
 			{Name: "What grows on it", Fields: fruit},
 		}})
 	}

@@ -52,6 +52,9 @@ type Column struct {
 	Kind Kind
 	Link string
 	Sum  bool
+	// Copy shows a copy icon in the cell under the mouse, and a click on
+	// it copies the cell, as Ctrl+C does.
+	Copy bool
 }
 
 // Cell is a value as shown, and what it sorts and adds by: Number for the

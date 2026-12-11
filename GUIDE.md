@@ -279,6 +279,12 @@ in full on screen and still leave masked. Filtering and sorting use what
 is on screen. Anything the app copies itself (`kit.Copy`) it masks
 itself.
 
+**Copy icons:** a column with `Copy` shows a copy icon at the right end
+of the cell under the mouse, and a detail field with `Copy` shows one
+after its value. A click on the icon copies the cell or field, as Ctrl+C
+does, `Out` included, instead of opening its link. Use it for what people
+paste elsewhere, such as IDs.
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, tooltips, resizable panes),

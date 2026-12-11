@@ -33,12 +33,14 @@ type Link struct {
 
 // Field is a label and its value. With Link set, the value is a link.
 // Out, when set, is what is copied instead of Value, so a value can be
-// read in full on screen and leave masked.
+// read in full on screen and leave masked. With Copy set, a copy icon
+// follows the value, and a click on it copies the field, as Ctrl+C does.
 type Field struct {
 	Label string
 	Value string
 	Link  *Link
 	Out   string
+	Copy  bool
 }
 
 // OutValue is the value the field is copied as.
@@ -77,8 +79,10 @@ type Stack struct {
 	options text.DrawOptions
 	// pointer is where the mouse was last: only a move picks by hovering.
 	pointer stdimage.Point
-	// pressed is the field the mouse went down on, -1 for none.
-	pressed int
+	// pressed is the field the mouse went down on, -1 for none, and
+	// pressedCopy whether it went down on the field's copy icon.
+	pressed     int
+	pressedCopy bool
 }
 
 // modal is a detail on show.
@@ -126,6 +130,9 @@ func (stack *Stack) CursorAt(point stdimage.Point) coreframe.Cursor {
 	}
 	top := stack.modals[len(stack.modals)-1]
 	stack.layOut(top)
+	if stack.copyAt(top, point) >= 0 {
+		return coreframe.CursorPointer
+	}
 	field := stack.fieldAt(top, point)
 	if all := fields(top.detail); field >= 0 && all[field].Link != nil {
 		return coreframe.CursorPointer
@@ -281,7 +288,8 @@ func (stack *Stack) follow(index int) {
 }
 
 // Pointer acts on the mouse: hovering a field picks it, a press and
-// release on a link opens it, and a press outside the top modal closes it.
+// release on a link opens it, on a copy icon copies its field, and a press
+// outside the top modal closes it.
 // The modifiers change nothing yet; every part takes them alike.
 func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
 	if !stack.IsOpen() {
@@ -299,16 +307,52 @@ func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool, m
 	if field >= 0 && moved {
 		top.picked = field
 	}
+	copied := stack.copyAt(top, point)
 	if pressed {
-		stack.pressed = field
+		stack.pressed, stack.pressedCopy = field, copied >= 0
 	}
 	if released {
-		if field >= 0 && field == stack.pressed {
+		switch {
+		case stack.pressedCopy && copied >= 0 && copied == stack.pressed:
+			top.picked = copied
+			stack.Copy()
+		case !stack.pressedCopy && field >= 0 && field == stack.pressed:
 			top.picked = field
 			stack.follow(field)
 		}
-		stack.pressed = -1
+		stack.pressed, stack.pressedCopy = -1, false
 	}
+}
+
+// copyBox is where a field's copy icon is in a modal, after the first
+// line of its value, or empty when the field has none or it is scrolled
+// out of sight.
+func (stack *Stack) copyBox(shown *modal, field int) stdimage.Rectangle {
+	all := fields(shown.detail)
+	if field < 0 || field >= len(all) || field >= len(shown.fields) || !all[field].Copy {
+		return stdimage.Rectangle{}
+	}
+	at := shown.fields[field]
+	row := at - shown.top
+	if row < 0 || row >= stack.rows(shown) {
+		return stdimage.Rectangle{}
+	}
+	face := *stack.face
+	metrics := face.Metrics()
+	textHeight := math.Ceil(metrics.HAscent + metrics.HDescent)
+	top := float64(shown.box.Min.Y) + stack.padding() + float64(row)*stack.lineHeight()
+	left := float64(shown.box.Min.X) + stack.padding() + stack.labelWidth(shown) + text.Advance(shown.lines[at].value, face) + text.Advance(" ", face)
+	left = min(left, float64(shown.box.Max.X)-stack.padding()-textHeight)
+	return widgets.CopyIconBox(left, top, textHeight)
+}
+
+// copyAt is the field whose copy icon is at a point in a modal, or -1.
+func (stack *Stack) copyAt(shown *modal, point stdimage.Point) int {
+	field := stack.fieldAt(shown, point)
+	if field >= 0 && point.In(stack.copyBox(shown, field)) {
+		return field
+	}
+	return -1
 }
 
 // scroll moves the top modal's lines by rows, within its length.
@@ -494,6 +538,17 @@ func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
 			vector.FillRect(canvas, float32(valueLeft), float32(y), float32(width), float32(max(1, math.Round(stack.scale()))), theme.Link, false)
 		}
 		stack.drawText(canvas, current.value, valueLeft, top, colour)
+		if box := stack.copyBox(shown, current.field); at == shown.fields[current.field] && !box.Empty() {
+			ink := theme.Dim
+			if isTop && stack.pointer.In(box) {
+				ink = theme.Accent
+			}
+			paper := theme.HeaderBackground
+			if isTop && current.field == shown.picked {
+				paper = theme.ListFocused
+			}
+			widgets.DrawCopyIcon(canvas, box, ink, paper, stack.scale())
+		}
 	}
 }
 

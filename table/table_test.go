@@ -536,3 +536,37 @@ func TestCopiesTheOutText(t *testing.T) {
 	table.Copy()
 	assert.Equal(t, []string{"A** L*******\tRed\t1.00\t2026-01-01\te1", "A** L*******", "010101****"}, *copies)
 }
+
+// A Copy column shows a copy icon in the cell under the mouse; a click on
+// it copies the cell, as Ctrl+C does, rather than opening its link. Other
+// columns show none.
+func TestCopyIcon(t *testing.T) {
+	table, links, copies := testTable(t)
+	columns := append([]Column{}, testColumns...)
+	columns[4].Copy = true
+	table.columns = columns
+	height := int(table.lineHeight())
+	second := height + height + height/2
+	_, end := table.columnSpan(4)
+	onIcon := stdimage.Pt(int(table.gutter()+end-table.padding())-2, second)
+
+	table.Pointer(stdimage.Pt(int(table.gutter())+5, second), false, false, coreframe.Modifiers{})
+	_, _, box := table.copyIcon()
+	assert.True(t, box.Empty(), "no icon in a column without Copy")
+
+	table.Pointer(onIcon, false, false, coreframe.Modifiers{})
+	at, column, box := table.copyIcon()
+	require.False(t, box.Empty())
+	assert.Equal(t, 1, at)
+	assert.Equal(t, 4, column)
+	assert.Equal(t, coreframe.CursorPointer, table.CursorAt(onIcon))
+
+	table.Pointer(onIcon, true, false, coreframe.Modifiers{})
+	table.Pointer(onIcon, false, true, coreframe.Modifiers{})
+	assert.Equal(t, []string{"e1-l"}, *copies, "the cell's text, as Ctrl+C copies it")
+	assert.Empty(t, *links, "the icon copies; it does not open the link")
+	assert.Equal(t, 4, table.cell)
+
+	screen := ebiten.NewImage(800, 400)
+	table.Render(screen) // draws the icon without failing
+}

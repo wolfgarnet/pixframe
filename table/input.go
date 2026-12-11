@@ -11,6 +11,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // pointerState is what the mouse did last: where it was, and the line
@@ -54,6 +55,9 @@ func (table *Table) CursorAt(point stdimage.Point) coreframe.Cursor {
 	at := table.lineAt(point.Y)
 	if at < 0 {
 		return coreframe.CursorDefault
+	}
+	if _, _, ok := table.copyAt(point); ok {
+		return coreframe.CursorPointer
 	}
 	current := table.lines[at]
 	column := table.columnAt(point.X)
@@ -430,6 +434,9 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 	if pressed && table.markPress(point, modifiers) {
 		return
 	}
+	if pressed && table.copyPress(point) {
+		return
+	}
 	if pressed {
 		table.pointer.pressedLine, table.pointer.pressedColumn, table.pointer.header = -1, -1, false
 		if table.inHeader(point) {
@@ -479,6 +486,50 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 		}
 	}
 	table.open(at, column)
+}
+
+// copyAt is the line and column of the copy icon at a point, if there is
+// one there: in a Copy column's cell under the mouse, when it has text.
+func (table *Table) copyAt(point stdimage.Point) (int, int, bool) {
+	at, column, box := table.copyIcon()
+	if box.Empty() || !point.In(box) {
+		return -1, -1, false
+	}
+	return at, column, true
+}
+
+// copyIcon is the line, column and box of the copy icon on show: in the
+// cell under the mouse, at its right end, when its column has Copy and it
+// has text. The box is empty when there is none.
+func (table *Table) copyIcon() (int, int, stdimage.Rectangle) {
+	point := table.pointer.point
+	if !point.In(table.widget.Rect) || table.inHeader(point) {
+		return -1, -1, stdimage.Rectangle{}
+	}
+	at, column := table.lineAt(point.Y), table.columnAt(point.X)
+	if at < 0 || column < 0 || !table.columns[column].Copy || table.lines[at].kind != rowLine {
+		return -1, -1, stdimage.Rectangle{}
+	}
+	if table.cellOf(table.lines[at].row, column).OutText() == "" {
+		return -1, -1, stdimage.Rectangle{}
+	}
+	_, end := table.columnSpan(column)
+	right := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + end - table.padding()
+	top := float64(table.widget.Rect.Min.Y) + float64(at-table.top+1)*table.lineHeight()
+	return at, column, widgets.CopyIconBox(right-table.textHeight(), table.textTop(top), table.textHeight())
+}
+
+// copyPress copies the cell whose copy icon a press is on, picking it,
+// and says whether it did.
+func (table *Table) copyPress(point stdimage.Point) bool {
+	at, column, ok := table.copyAt(point)
+	if !ok {
+		return false
+	}
+	table.cursor, table.cell = at, column
+	table.pointer.pressedLine = -1
+	table.Copy()
+	return true
 }
 
 // startDrag marks or unmarks a row, and goes on doing so over the rows
