@@ -336,7 +336,15 @@ series of points. A donut or pie slices one series by its places, or
 gives several series a slice each; six slices at most, the rest as
 Other, and nothing below zero. The legend gives each slice's share, and
 a donut's hole the total, or the slice under the mouse. A new chart's
-marks grow in over a third of a second; set `View.Still` for none. A box plot's points at one place are
+marks grow in over a third of a second; set `View.Still` for none.
+
+The mouse, or ← → and ↑ ↓, picks a place, point or slice, and the
+tooltip gives its numbers; a point's `Link` opens through
+`View.OnLink` on a click or Enter. From a table, a place in a column
+with `Link` links as its cells do. `t` shows the chart's numbers as a
+table in its place, which sorts, filters, marks and copies as any;
+`View.Table()` gives it to an export dialog. Escape goes from the
+numbers back to the chart, its filter and marks first. A box plot's points at one place are
 the values its box sums up (median, quartiles, whiskers at 1.5 box
 lengths, outliers); a series' `Values` with no place, or its `Summary`
 of numbers known already, is a box named for the series. Keep a scatter
@@ -402,6 +410,9 @@ written whole or not at all), `notice`, `fonts`.
   is a poll.
 - **Never block the UI goroutine** on I/O or a query. Use `RunBlocked`
   or a goroutine and a poll.
+- **A chart takes the keys as a table does,** whenever nothing else
+  does: the arrows, Enter and `t`. Showing a chart beside a table, set
+  `View.IgnoreKeys`, or both act on the arrows.
 - **One table per window.** A table has no focus: it takes the keys
   whenever no overlay or text box does. Two tables would both act, and
   an app's own single-key shortcuts clash with the table's. The table

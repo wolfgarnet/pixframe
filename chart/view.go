@@ -13,6 +13,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/goreview/coreframe/table"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -27,6 +29,19 @@ type View struct {
 	Colours func() []color.Color
 	// Still shows a new chart at once, rather than growing its marks in.
 	Still bool
+	// OnLink opens a point's link: one clicked, or picked and Enter.
+	OnLink func(link detail.Link)
+	// IgnoreKeys leaves the keys to others: for a chart shown beside a
+	// table, which takes the same keys.
+	IgnoreKeys bool
+	// keyed says the pick was made by keys, so the mouse keeps it until
+	// it moves.
+	keyed bool
+	// tableShown shows the numbers as grid, a table made from the chart
+	// for gridVersion, in the chart's place.
+	tableShown  bool
+	grid        *table.Table
+	gridVersion int
 	// now is the time, for the marks growing in; nil is the clock's.
 	// shownAt is when the chart was given.
 	now     func() time.Time
@@ -99,7 +114,7 @@ func (view *View) SetChart(chart Chart) {
 	view.shownAt = view.clock()
 	view.data = frameOf(chart)
 	view.hidden = map[int]bool{}
-	view.hovered = noHover
+	view.hovered, view.keyed = noHover, false
 	view.version++
 }
 
@@ -120,18 +135,34 @@ func (view *View) SetHidden(series int, hidden bool) {
 // Hidden says whether a series is hidden.
 func (view *View) Hidden(series int) bool { return view.hidden[series] }
 
-// Register has the window show the hand over the legend.
+// Register has the window show the hand over the legend and links, and
+// gives the chart Escape: from its table back to it, and from a pick
+// made by keys to none.
 func (view *View) Register(window *coreframe.Window) {
 	view.window = window
+	window.AddKeyTaker(view.Typing)
 	window.AddCursor(view.CursorAt)
+	window.AddEscape(view.Escape)
 }
 
-// CursorAt is the hand over a legend entry, which a click hides or shows.
+// Typing says whether a filter is being typed in the chart's table, so
+// the window's shortcuts leave the keys to it.
+func (view *View) Typing() bool {
+	return view.tableShown && view.grid != nil && view.grid.Filtering()
+}
+
+// CursorAt is the hand over a legend entry, which a click hides or shows,
+// and over a point with a link.
 func (view *View) CursorAt(point stdimage.Point) coreframe.Cursor {
 	if !point.In(view.widget.Rect) {
 		return coreframe.CursorDefault
 	}
-	if view.layout().legendAt(float64(point.X), float64(point.Y)) >= 0 {
+	if view.tableShown {
+		return view.Table().CursorAt(point)
+	}
+	laid := view.layout()
+	x, y := float64(point.X), float64(point.Y)
+	if laid.legendAt(x, y) >= 0 || view.linkOf(laid.hoverAt(view.data, x, y, view.reach())) != nil {
 		return coreframe.CursorPointer
 	}
 	return coreframe.CursorDefault
@@ -151,20 +182,43 @@ func (view *View) PreferredSize() (int, int) { return 0, 0 }
 func (view *View) Validate() {}
 
 // Update is part of ebitenui's widget interface. While an overlay has the
-// keys, the mouse is its too, and nothing is hovered.
+// keys, the mouse is its too, and nothing is hovered. With the numbers
+// shown, the table has the mouse and the keys, but t.
 func (view *View) Update(updateObject *widget.UpdateObject) {
 	view.widget.Update(updateObject)
-	if view.window != nil && view.window.TakesKeys() {
+	if view.window != nil && view.window.TakesKeys() && !view.Typing() {
 		view.hovered, view.legendHovered = noHover, -1
 		return
 	}
-	view.Pointer(stdimage.Pt(ebiten.CursorPosition()), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+	if view.tableShown {
+		grid := view.Table()
+		grid.SetLocation(view.widget.Rect)
+		grid.Update(updateObject)
+		if !grid.Filtering() && !view.IgnoreKeys {
+			for _, character := range ebiten.AppendInputChars(nil) {
+				if character == 't' || character == 'T' {
+					view.ShowTable(false)
+				}
+			}
+		}
+		return
+	}
+	point := stdimage.Pt(ebiten.CursorPosition())
+	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
+	// A pick made by keys stays until the mouse moves or clicks.
+	if !view.keyed || point != view.mouse || released {
+		view.Pointer(point, released)
+	}
+	if !view.IgnoreKeys && !view.widget.Rect.Empty() {
+		view.watchKeys()
+	}
 }
 
-// Pointer acts on the mouse at a point: what is under it is hovered, and
-// a click released on a legend entry hides or shows its series.
+// Pointer acts on the mouse at a point: what is under it is hovered, a
+// click released on a legend entry hides or shows its series, and one on
+// a point with a link opens it.
 func (view *View) Pointer(point stdimage.Point, released bool) {
-	view.mouse = point
+	view.mouse, view.keyed = point, false
 	if !point.In(view.widget.Rect) {
 		view.hovered, view.legendHovered = noHover, -1
 		return
@@ -177,6 +231,9 @@ func (view *View) Pointer(point stdimage.Point, released bool) {
 		laid = view.layout()
 	}
 	view.hovered = laid.hoverAt(view.data, x, y, view.reach())
+	if released && view.legendHovered < 0 {
+		view.open(view.hovered)
+	}
 }
 
 // Hovered is the place along X and the series the mouse is on, -1 for

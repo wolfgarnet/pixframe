@@ -153,6 +153,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
 	result.sold = chart.New(kit, &face)
+	result.sold.OnLink = func(link detail.Link) { result.openLink(link) }
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
@@ -238,6 +239,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	// What a data source would say suits its rows, until someone answers
 	// otherwise.
 	result.charter.SetInitial(&chart.Setup{Kind: chart.StackedBars, X: "Day", Period: chart.Month, Values: []string{"Sales"}, Split: "Market"})
+	result.charter.View().OnLink = func(link detail.Link) { result.openLink(link) }
 	result.charter.Register(result.window)
 	result.window.AddOpener(func(typing bool) {
 		switch {
@@ -453,8 +455,11 @@ var keySections = []help.Section{
 		{Key: "Chart menu", Does: "chart the sales shown, by market and month, in place of the table"},
 		{Key: "ctrl+g", Does: "show the sales shown, or marked, as a chart over the window"},
 		{Key: "c, esc", Does: "over the window: change what is charted, or go back"},
-		{Key: "mouse", Does: "a month's sales in a tooltip"},
-		{Key: "click a market", Does: "in the legend: hide or show it"},
+		{Key: "mouse, ← → ↑ ↓", Does: "pick a place, point or slice: its numbers in a tooltip"},
+		{Key: "click, enter", Does: "open the fruit picked"},
+		{Key: "click a name", Does: "in the legend: hide or show it"},
+		{Key: "t", Does: "the chart's numbers as a table, to sort, copy or export; t again, the chart"},
+		{Key: "esc", Does: "from the numbers back to the chart; a pick made by keys goes"},
 	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},

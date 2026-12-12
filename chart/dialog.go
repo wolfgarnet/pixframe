@@ -57,7 +57,7 @@ func NewDialog(kit widgets.Kit, face *text.Face, source *table.Table, options Di
 	dialog := &Dialog{Options: options, kit: kit, source: source, view: New(kit, face), form: form.New(kit, face)}
 	theme := kit.Theme
 	scale := kit.Scale
-	hint := widget.NewText(widget.TextOpts.Text("Escape goes back · c changes what is charted · a click on a name hides it", face, theme.Dim))
+	hint := widget.NewText(widget.TextOpts.Text("Esc back · c change · t numbers · ← → ↑ ↓ pick · a click on a name hides it", face, theme.Dim))
 	colours := &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text}
 	change := widget.NewButton(
 		widget.ButtonOpts.Image(kit.ToggleImage(false)),
@@ -158,11 +158,18 @@ func (dialog *Dialog) Update() {
 	dialog.opening = false
 	cursor := stdimage.Pt(ebiten.CursorPosition())
 	outside := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !cursor.In(dialog.panel.GetWidget().Rect)
-	if !opening && (inpututil.IsKeyJustPressed(ebiten.KeyEscape) || outside) {
+	if !opening && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if !dialog.view.Escape() {
+			dialog.Close()
+		}
+		return
+	}
+	if !opening && outside {
 		dialog.Close()
 		return
 	}
-	if !opening && keys.Typed('c') {
+	filtering := dialog.view.TableShown() && dialog.view.Table().Filtering()
+	if !opening && !filtering && keys.Typed('c') {
 		dialog.OpenForm()
 		return
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	stdimage "image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -256,6 +257,11 @@ func TestChartInPlaceOfTheTable(t *testing.T) {
 	assert.Len(t, example.sold.Chart().Series, 3)
 	example.showSetup(chart.Setup{Kind: chart.Donut, X: "Fruit", Values: []string{"Sales"}})
 	assert.Len(t, example.sold.Chart().Series, 4, "a slice a fruit")
+	example.sold.SetLocation(stdimage.Rect(0, 0, 640, 400)) // no layout runs in a test
+	example.sold.Key(ebiten.KeyArrowRight)
+	example.sold.Key(ebiten.KeyEnter)
+	assert.Equal(t, "Fruit: apple", example.details.Title(), "a slice opens its fruit")
+	example.details.Key(ebiten.KeyEscape, coreframe.Modifiers{})
 	assert.Len(t, example.beside.Children(), 2, "the chart swaps for the table, not beside it")
 	example.showTable()
 	assert.False(t, example.charting)

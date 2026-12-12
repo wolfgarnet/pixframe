@@ -36,7 +36,7 @@ type pointerState struct {
 func (table *Table) Register(window *coreframe.Window) {
 	table.window = window
 	window.AddKeyTaker(table.Filtering)
-	window.AddEscape(table.escape)
+	window.AddEscape(table.Escape)
 	window.AddCursor(table.CursorAt)
 }
 
@@ -86,12 +86,12 @@ func (table *Table) Filtering() bool { return table.filtering }
 // StartFilter starts typing the filter, as / does.
 func (table *Table) StartFilter() { table.filtering = true }
 
-// escape stops typing the filter and clears it; with no filter, it clears
+// Escape stops typing the filter and clears it; with no filter, it clears
 // the column filters, then the marks, showing every row again. It says
 // whether it did any. A
 // table with no place on screen, swapped out of the layout, takes no
 // Escape.
-func (table *Table) escape() bool {
+func (table *Table) Escape() bool {
 	if table.widget.Rect.Empty() {
 		return false
 	}

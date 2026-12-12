@@ -10,6 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // Sizes before scaling.
@@ -33,8 +34,17 @@ func (view *View) Render(screen *ebiten.Image) {
 	if rect.Empty() {
 		return
 	}
+	if view.tableShown {
+		grid := view.Table()
+		grid.SetLocation(rect)
+		grid.Render(screen)
+		return
+	}
 	theme := view.kit.Theme
 	canvas := screen.SubImage(rect).(*ebiten.Image)
+	// The canvas is new each frame and nothing uses it after, so what is
+	// filled on it last must be made to land.
+	defer widgets.Settle(canvas)
 	vector.FillRect(canvas, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), theme.Background, false)
 	laid := view.layout()
 	palette := view.palette()
@@ -576,9 +586,13 @@ func (view *View) drawTooltip(canvas *ebiten.Image, laid *layout, palette []colo
 	width := max(measure(title), swatch+6*scale+nameWidth+3*pad+valueWidth) + 2*pad
 	height := float64(len(rows)+1)*line + 2*pad - line*0.25
 	rect := view.widget.Rect
-	x, y := float64(view.mouse.X)+16*scale, float64(view.mouse.Y)+16*scale
+	fromX, fromY := float64(view.mouse.X), float64(view.mouse.Y)
+	if view.keyed {
+		fromX, fromY = laid.anchor(view.data, view.hovered)
+	}
+	x, y := fromX+16*scale, fromY+16*scale
 	if x+width > float64(rect.Max.X) {
-		x = float64(view.mouse.X) - 16*scale - width
+		x = fromX - 16*scale - width
 	}
 	if y+height > float64(rect.Max.Y) {
 		y = float64(rect.Max.Y) - height

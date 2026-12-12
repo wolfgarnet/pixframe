@@ -49,6 +49,8 @@ func drawRounded(onto *ebiten.Image, colour color.Color, radius int) {
 	for _, centre := range [][2]float32{{corner, corner}, {far, corner}, {corner, far}, {far, far}} {
 		vector.DrawFilledCircle(onto, centre[0], centre[1], corner, colour, true)
 	}
+	// The corners must land before the image is cut up or drawn in parts.
+	Settle(onto)
 }
 
 // RoundedButtonImage is a button's look at rest, under the mouse and

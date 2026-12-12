@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/table"
 )
 
@@ -276,6 +277,14 @@ func FromTable(columns []table.Column, rows []table.Row, places []int, setup Set
 			continue // no place along the bottom
 		}
 		point := Point{Label: x.Text, X: x.Number, Time: x.Time}
+		if xColumn.Link != "" && result.X == Categories {
+			// A place that is a thing opens it, as its cell does.
+			id := x.Text
+			if x.LinkID != "" {
+				id = x.LinkID
+			}
+			point.Link = &detail.Link{Kind: xColumn.Link, ID: id}
+		}
 		placeKey := x.Text
 		switch result.X {
 		case Times:

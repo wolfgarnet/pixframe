@@ -62,14 +62,14 @@ func TestColumnFiltersTogether(t *testing.T) {
 
 	table.Mark(0, true)
 	table.SetFilter("a")
-	assert.True(t, table.escape())
+	assert.True(t, table.Escape())
 	assert.Equal(t, []string{"Ada", "Dan"}, shownNames(table), "the text filter first")
-	assert.True(t, table.escape())
+	assert.True(t, table.Escape())
 	assert.Len(t, shownNames(table), 4, "then the column filters")
 	assert.Equal(t, []int{0}, table.Marked())
-	assert.True(t, table.escape())
+	assert.True(t, table.Escape())
 	assert.Empty(t, table.Marked(), "then the marks")
-	assert.False(t, table.escape())
+	assert.False(t, table.Escape())
 }
 
 // f opens the app's form of column filters, when it gives one.
