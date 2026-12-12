@@ -80,6 +80,25 @@ type legendEntry struct {
 	series         int
 	area, swatch   box
 	nameX, nameTop float64
+	// name is the series' name, and a slice's share of the whole.
+	name string
+}
+
+// legendNames are the legend's texts: the series' names, and a slice's
+// share of the slices shown.
+func legendNames(chart Chart, data frame, hidden map[int]bool) []string {
+	names := make([]string, len(chart.Series))
+	total := 0.0
+	if chart.Kind.Slices() {
+		total = sliceTotal(data, hidden)
+	}
+	for index, series := range chart.Series {
+		names[index] = series.Name
+		if total > 0 && !hidden[index] {
+			names[index] += "  " + formatShare(sliceValue(data, index)/total)
+		}
+	}
+	return names
 }
 
 // layout is everything placed on a chart, from its data and its area:
@@ -109,6 +128,12 @@ type layout struct {
 	bars           []bar
 	lines          [][]linePoint
 	boxes          []boxMark
+	// A donut's or pie's slices, round a centre within a radius, out of
+	// a hole; total is what the slices shown add up to.
+	slices           []sliceMark
+	centreX, centreY float64
+	radius, hole     float64
+	total            float64
 	// kind is the chart's kind: how marks are drawn and found.
 	kind Kind
 	// base is where an area's fill fades to: zero, or the plot's edge
@@ -133,11 +158,6 @@ const (
 // boxes laid along.
 func (chart Chart) horizontal() bool {
 	return chart.Horizontal && (chart.Kind == Bars || chart.Kind == StackedBars || chart.Kind == Box)
-}
-
-// drawable says whether this version draws the kind.
-func (kind Kind) drawable() bool {
-	return kind != Donut && kind != Pie
 }
 
 // banded says whether a kind's marks fill a share of each category's
@@ -167,10 +187,10 @@ func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics
 		top += measure.line * 1.3
 	}
 	if len(chart.Series) >= 2 {
-		result.legend, top = layLegend(chart, inner, top, measure)
+		result.legend, top = layLegend(legendNames(chart, data, hidden), inner, top, measure)
 	}
-	if !chart.Kind.drawable() {
-		result.message = chart.Kind.String() + " charts are not drawn yet"
+	if chart.Kind.Slices() {
+		result.laySlices(chart, data, hidden, box{inner.left, top, inner.right, inner.bottom}, measure)
 		return result
 	}
 	if chart.YLabel != "" {
@@ -206,13 +226,13 @@ func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics
 
 // layLegend flows the series' names along under the title, as many lines
 // as they take. It gives the entries and where the chart goes on below.
-func layLegend(chart Chart, inner box, top float64, measure metrics) ([]legendEntry, float64) {
+func layLegend(names []string, inner box, top float64, measure metrics) ([]legendEntry, float64) {
 	scale := measure.scale
 	swatch := math.Round(measure.line * 0.55)
 	x, y := inner.left, top
 	var entries []legendEntry
-	for index, series := range chart.Series {
-		width := swatch + 6*scale + measure.width(series.Name)
+	for index, name := range names {
+		width := swatch + 6*scale + measure.width(name)
 		if x > inner.left && x+width > inner.right {
 			x, y = inner.left, y+measure.line
 		}
@@ -221,7 +241,7 @@ func layLegend(chart Chart, inner box, top float64, measure metrics) ([]legendEn
 			series: index,
 			area:   box{x, y, x + width, y + measure.line},
 			swatch: box{x, middle - swatch/2, x + swatch, middle + swatch/2},
-			nameX:  x + swatch + 6*scale, nameTop: y,
+			nameX:  x + swatch + 6*scale, nameTop: y, name: name,
 		})
 		x += width + legendGap*scale
 	}

@@ -527,6 +527,12 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(coreframe.Action{Name: "Kilos against sales", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Scatter, X: "Kilos", Values: []string{"Sales"}})
 			}}),
+			menu.Action(coreframe.Action{Name: "Sales per fruit, a donut", Run: func() {
+				example.showSetup(chart.Setup{Kind: chart.Donut, X: "Fruit", Values: []string{"Sales"}})
+			}}),
+			menu.Action(coreframe.Action{Name: "Sales per market, a pie", Run: func() {
+				example.showSetup(chart.Setup{Kind: chart.Pie, X: "Market", Values: []string{"Sales"}})
+			}}),
 			menu.Action(coreframe.Action{Name: "Prices per fruit", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Box, X: "Fruit", Values: []string{"Price"}, Split: "Market"})
 			}}),

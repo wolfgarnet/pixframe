@@ -4,6 +4,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"math"
+	"time"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -24,6 +25,12 @@ type View struct {
 	// theme's background. An app with colours of its own sets it to read
 	// them, so they follow a theme changed in place.
 	Colours func() []color.Color
+	// Still shows a new chart at once, rather than growing its marks in.
+	Still bool
+	// now is the time, for the marks growing in; nil is the clock's.
+	// shownAt is when the chart was given.
+	now     func() time.Time
+	shownAt time.Time
 
 	window  *coreframe.Window
 	widget  *widget.Widget
@@ -80,10 +87,16 @@ func New(kit widgets.Kit, face *text.Face) *View {
 }
 
 // SetChart shows a chart, its series past the colours folded into one
-// (see Fold). Series hidden before show again.
+// (see Fold); a donut's or pie's are its slices, six at most. Series
+// hidden before show again. Its marks grow in, unless Still.
 func (view *View) SetChart(chart Chart) {
-	chart = Fold(chart)
+	if chart.Kind.Slices() {
+		chart = slicesOf(chart)
+	} else {
+		chart = Fold(chart)
+	}
 	view.chart = chart
+	view.shownAt = view.clock()
 	view.data = frameOf(chart)
 	view.hidden = map[int]bool{}
 	view.hovered = noHover
@@ -215,6 +228,30 @@ func (view *View) seriesColour(series int, palette []color.Color) color.Color {
 		return view.kit.Theme.Dim
 	}
 	return Colour(view.chart.Series[series], series, palette)
+}
+
+func (view *View) clock() time.Time {
+	if view.now != nil {
+		return view.now()
+	}
+	return time.Now()
+}
+
+// growTime is how long a new chart's marks take to grow in.
+const growTime = 350 * time.Millisecond
+
+// growth is how far a new chart's marks have grown, 0 to 1: quick at
+// first, settling gently.
+func (view *View) growth() float64 {
+	if view.Still {
+		return 1
+	}
+	done := float64(view.clock().Sub(view.shownAt)) / float64(growTime)
+	if done >= 1 {
+		return 1
+	}
+	rest := 1 - max(0, done)
+	return 1 - rest*rest*rest
 }
 
 // format writes a value as the chart asks.

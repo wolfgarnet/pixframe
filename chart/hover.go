@@ -20,6 +20,12 @@ func (result *layout) hoverAt(data frame, x float64, y float64, reach float64) h
 	if result.message != "" || !result.plot.grown(reach).contains(x, y) {
 		return noHover
 	}
+	if result.kind.Slices() {
+		if series := result.sliceAt(x, y); series >= 0 {
+			return hover{index: 0, series: series}
+		}
+		return noHover
+	}
 	if result.x != nil || result.kind == Scatter {
 		return result.nearestPoint(x, y, 3*reach)
 	}

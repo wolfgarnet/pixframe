@@ -122,7 +122,9 @@ func TestSetupCheck(t *testing.T) {
 	}{
 		{"fits", Setup{Kind: Bars, X: "Date", Values: []string{"Amount"}, Split: "Company"}, ""},
 		{"counting needs no values", Setup{Kind: Lines, X: "Account", Combine: Count}, ""},
-		{"not drawn yet", Setup{Kind: Pie, X: "Account", Values: []string{"Amount"}}, "not drawn yet"},
+		{"a pie of one measure", Setup{Kind: Pie, X: "Account", Values: []string{"Amount"}}, ""},
+		{"a pie of two measures", Setup{Kind: Pie, X: "Account", Values: []string{"Amount", "Hours"}}, "one measure's parts"},
+		{"a donut split", Setup{Kind: Donut, X: "Account", Values: []string{"Amount"}, Split: "Company"}, "one measure's parts"},
 		{"nothing along the bottom", Setup{Kind: Bars, Values: []string{"Amount"}}, "no column along the bottom"},
 		{"x gone", Setup{Kind: Bars, X: "Gone", Values: []string{"Amount"}}, `no column "Gone"`},
 		{"nothing measured", Setup{Kind: Bars, X: "Date"}, "no column to measure"},

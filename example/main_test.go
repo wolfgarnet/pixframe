@@ -254,6 +254,8 @@ func TestChartInPlaceOfTheTable(t *testing.T) {
 	example.showSetup(chart.Setup{Kind: chart.Box, X: "Fruit", Values: []string{"Price"}, Split: "Market"})
 	assert.Equal(t, chart.Box, example.sold.Chart().Kind)
 	assert.Len(t, example.sold.Chart().Series, 3)
+	example.showSetup(chart.Setup{Kind: chart.Donut, X: "Fruit", Values: []string{"Sales"}})
+	assert.Len(t, example.sold.Chart().Series, 4, "a slice a fruit")
 	assert.Len(t, example.beside.Children(), 2, "the chart swaps for the table, not beside it")
 	example.showTable()
 	assert.False(t, example.charting)

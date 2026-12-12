@@ -127,9 +127,6 @@ func (setup Setup) Check(columns []table.Column) error {
 		}
 		return table.Column{}, false
 	}
-	if !setup.Kind.drawable() {
-		return fmt.Errorf("%s charts are not drawn yet", setup.Kind)
-	}
 	x, ok := find(setup.X)
 	switch {
 	case setup.X == "":
@@ -157,6 +154,9 @@ func (setup Setup) Check(columns []table.Column) error {
 				return fmt.Errorf("%s can't both run along the bottom and be measured", name)
 			}
 		}
+	}
+	if setup.Kind.Slices() && (len(setup.Values) > 1 || setup.Split != "") {
+		return fmt.Errorf("a %s shows one measure's parts: measure one column, split by none", setup.Kind)
 	}
 	if setup.Split != "" {
 		column, ok := find(setup.Split)

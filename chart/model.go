@@ -121,7 +121,12 @@ const otherName = "Other"
 // so a folded series is their sum; a box plot's box takes in all their
 // values. A summary given can't be folded and is left out.
 func Fold(chart Chart) Chart {
-	if len(chart.Series) <= Slots {
+	return foldTo(chart, Slots)
+}
+
+// foldTo keeps a chart to limit series, as Fold does.
+func foldTo(chart Chart, limit int) Chart {
+	if len(chart.Series) <= limit {
 		return chart
 	}
 	sizes := make([]float64, len(chart.Series))
@@ -133,7 +138,7 @@ func Fold(chart Chart) Chart {
 			sizes[index] += math.Abs(value)
 		}
 	}
-	keep := largest(sizes, Slots-1)
+	keep := largest(sizes, limit-1)
 	folded := chart
 	folded.Series = nil
 	rest := Series{Name: otherName, Rest: true}

@@ -190,7 +190,7 @@ func TestLayMessages(t *testing.T) {
 		area  box
 		want  string
 	}{
-		{"a kind not drawn yet", Chart{Kind: Donut, Series: []Series{{Points: []Point{{Label: "a", Y: 1}}}}}, area, "donut charts are not drawn yet"},
+		{"a donut of nothing above zero", slicesOf(Chart{Kind: Donut, Series: []Series{{Points: []Point{{Label: "a", Y: -1}}}}}), area, "Nothing to show"},
 		{"no values", Chart{Kind: Bars}, area, "Nothing to show"},
 		{"too small", accounts(Bars), box{0, 0, 80, 60}, "Too small to show"},
 	}

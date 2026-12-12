@@ -263,8 +263,8 @@ cells links (`LinkID` when the shown text is shortened); `Sum` totals it
 per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. Escape clears
-the filter, then the marks; a table with no place on screen takes no
-Escape. Every other row of a group is faintly shaded, the row under the
+the filter, then the column filters, then the marks; a table with no
+place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the
 mouse lit, the cursor's row has an accent stripe down its left edge, a
 group header is a bar with a stripe and a line above, and a link is
 underlined only under the mouse; all in the theme's own colours.
@@ -296,6 +296,19 @@ gives it a last answer to start from, as one kept from an earlier run,
 and `Options.Answered` reports each answer. `Write`
 and `WriteColumns` do it without the dialog.
 
+**Column filters** (`table.ColumnFilter`, `filter`): `SetColumnFilter`
+filters by one column, as well as by the text filter: values left out,
+text the cell contains, or a range of numbers or days, both ends
+included. They stay when `SetRows` gives new rows, and the footer names
+the columns filtered by. `filter.NewDialog(formModal, table)` asks for
+them in a form built from the columns: a checklist of a text column's
+values when it has at most `MostChoices`, a range such as `100..500` or
+`2026-01-01..` for a number, date or time column, and text to look for
+in the rest. A time counts to its day in its `Time`'s own location, so
+give a time cell's `Time` in the zone it is shown in. A value left out stays left out when it is gone from the
+rows and comes back. Set `Table.OnFilterForm` to the dialog's `Open` and
+f opens it.
+
 **Masking:** a cell's `Out` and a detail field's `Out` are what leave
 the window instead of the text on screen: copying a cell, a row or a
 detail line, and every export format, write `Out` when it is set
@@ -318,8 +331,12 @@ between rows, and nothing scrolls sideways. Leave it to the user, from a
 menu item: wrapped rows show every column but fewer rows.
 
 **Charts** (`chart`): a `Chart` is a kind (bars, stacked bars, lines,
-area, scatter and box plot; donut and pie are on their way), a title,
-axis labels and series of points. A box plot's points at one place are
+area, scatter, box plot, donut and pie), a title, axis labels and
+series of points. A donut or pie slices one series by its places, or
+gives several series a slice each; six slices at most, the rest as
+Other, and nothing below zero. The legend gives each slice's share, and
+a donut's hole the total, or the slice under the mouse. A new chart's
+marks grow in over a third of a second; set `View.Still` for none. A box plot's points at one place are
 the values its box sums up (median, quartiles, whiskers at 1.5 box
 lengths, outliers); a series' `Values` with no place, or its `Summary`
 of numbers known already, is a box named for the series. Keep a scatter

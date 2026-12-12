@@ -49,14 +49,20 @@ func (view *View) Render(screen *ebiten.Image) {
 		view.drawText(canvas, label{text: laid.message, x: middle, y: top, align: alignCentre}, theme.Dim)
 		return
 	}
+	if laid.kind.Slices() {
+		view.drawSlices(canvas, laid.grownTo(view.growth()), palette)
+		view.drawTooltip(canvas, laid, palette)
+		return
+	}
 	view.drawGrid(canvas, laid)
 	view.drawHoverBand(canvas, laid)
-	view.drawBars(canvas, laid, palette)
-	view.drawBoxes(canvas, laid, palette)
+	marks := laid.grownTo(view.growth())
+	view.drawBars(canvas, marks, palette)
+	view.drawBoxes(canvas, marks, palette)
 	if laid.kind == Area {
-		view.drawAreas(canvas, laid, palette)
+		view.drawAreas(canvas, marks, palette)
 	}
-	view.drawLines(canvas, laid, palette)
+	view.drawLines(canvas, marks, palette)
 	for _, placed := range laid.valueLabels {
 		view.drawText(canvas, placed, theme.Dim)
 	}
@@ -90,7 +96,7 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color
 		if entry.series == view.legendHovered {
 			name = theme.Strong
 		}
-		view.drawText(canvas, label{text: view.chart.Series[entry.series].Name, x: entry.nameX, y: entry.nameTop}, name)
+		view.drawText(canvas, label{text: entry.name, x: entry.nameX, y: entry.nameTop}, name)
 	}
 }
 
@@ -415,6 +421,83 @@ func (view *View) boxTooltip(palette []color.Color) (string, []tooltipRow) {
 	return title, rows
 }
 
+// sliceLift is how far the slice under the mouse slides out.
+const sliceLift = 6
+
+// drawSlices draws a donut's or pie's slices, a gap of the background
+// between them, the one under the mouse slid out; and in a donut's hole,
+// the total, or the slice under the mouse.
+func (view *View) drawSlices(canvas *ebiten.Image, laid *layout, palette []color.Color) {
+	scale := view.kit.Scale
+	theme := view.kit.Theme
+	gap := float32(barGap * scale)
+	hovered := -1
+	for index, mark := range laid.slices {
+		if mark.series == view.hovered.series {
+			hovered = index
+			continue
+		}
+		view.drawSlice(canvas, laid, mark, 0, view.markColour(mark.series, palette))
+	}
+	if len(laid.slices) > 1 {
+		for _, mark := range laid.slices {
+			fromX, fromY := laid.pointAt(mark.start, laid.hole-1)
+			toX, toY := laid.pointAt(mark.start, laid.radius+1)
+			vector.StrokeLine(canvas, float32(fromX), float32(fromY), float32(toX), float32(toY), gap, theme.Background, true)
+		}
+	}
+	if hovered >= 0 {
+		mark := laid.slices[hovered]
+		view.drawSlice(canvas, laid, mark, sliceLift*scale, view.markColour(mark.series, palette))
+	}
+	if laid.hole <= 0 {
+		return
+	}
+	top := laid.centreY - view.lineHeight()
+	value, name := view.format(laid.total), "Total"
+	if hovered >= 0 {
+		mark := laid.slices[hovered]
+		value, name = view.format(mark.value), view.chart.Series[mark.series].Name+" · "+formatShare(mark.share)
+	}
+	room := laid.hole * 1.7
+	measure := func(value string) float64 { return text.Advance(value, *view.face) }
+	view.drawText(canvas, label{text: shorten(value, room, measure), x: laid.centreX, y: top, align: alignCentre}, theme.Strong)
+	view.drawText(canvas, label{text: shorten(name, room, measure), x: laid.centreX, y: top + view.lineHeight(), align: alignCentre}, theme.Dim)
+}
+
+// drawSlice draws a slice, moved out along its middle by lift.
+func (view *View) drawSlice(canvas *ebiten.Image, laid *layout, mark sliceMark, lift float64, colour color.Color) {
+	if mark.end-mark.start <= 0 {
+		return
+	}
+	shiftX, shiftY := laid.pointAt(mark.middle(), lift)
+	shiftX, shiftY = shiftX-laid.centreX, shiftY-laid.centreY
+	centreX, centreY := float32(laid.centreX+shiftX), float32(laid.centreY+shiftY)
+	if mark.end-mark.start >= 2*math.Pi-1e-9 {
+		// The whole: a ring or a disc.
+		vector.FillCircle(canvas, centreX, centreY, float32(laid.radius), colour, true)
+		if laid.hole > 0 {
+			vector.FillCircle(canvas, centreX, centreY, float32(laid.hole), view.kit.Theme.Background, true)
+		}
+		return
+	}
+	// Screen angles run clockwise from three o'clock; slices from twelve.
+	start, end := float32(mark.start-math.Pi/2), float32(mark.end-math.Pi/2)
+	view.path.Reset()
+	outerX, outerY := laid.pointAt(mark.start, laid.radius)
+	view.path.MoveTo(float32(outerX+shiftX), float32(outerY+shiftY))
+	view.path.Arc(centreX, centreY, float32(laid.radius), start, end, vector.Clockwise)
+	if laid.hole > 0 {
+		innerX, innerY := laid.pointAt(mark.end, laid.hole)
+		view.path.LineTo(float32(innerX+shiftX), float32(innerY+shiftY))
+		view.path.Arc(centreX, centreY, float32(laid.hole), end, start, vector.CounterClockwise)
+	} else {
+		view.path.LineTo(centreX, centreY)
+	}
+	view.path.Close()
+	view.fill(canvas, colour)
+}
+
 // tooltipRow is a line of the tooltip: a series' swatch, name and value.
 type tooltipRow struct {
 	colour      color.Color
@@ -442,6 +525,16 @@ func (view *View) tooltip(laid *layout, palette []color.Color) (string, []toolti
 	}
 	if laid.kind == Box {
 		return view.boxTooltip(palette)
+	}
+	if laid.kind.Slices() {
+		for _, mark := range laid.slices {
+			if mark.series == hovered.series {
+				return view.chart.Series[mark.series].Name, []tooltipRow{{
+					colour: view.seriesColour(mark.series, palette), name: formatShare(mark.share), value: view.format(mark.value), strong: true,
+				}}
+			}
+		}
+		return "", nil
 	}
 	var rows []tooltipRow
 	total, shown := 0.0, 0

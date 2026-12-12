@@ -195,9 +195,7 @@ func (dialog *Dialog) openForm(start Setup) {
 	columns := dialog.source.Columns()
 	var kinds, xs, numbers, splits []string
 	for _, kind := range Kinds() {
-		if kind.drawable() {
-			kinds = append(kinds, kind.String())
-		}
+		kinds = append(kinds, kind.String())
 	}
 	splits = []string{noSplit}
 	for _, column := range columns {
@@ -239,7 +237,7 @@ func (dialog *Dialog) openForm(start Setup) {
 		Fields: []form.Field{
 			{Name: "kind", Label: "Chart", Kind: form.Choice, Choices: kinds, Value: keep(start.Kind.String(), kinds)},
 			{Name: "x", Label: "Along the bottom", Kind: form.Choice, Choices: xs, Value: keep(start.X, xs),
-				Description: "A date groups its rows by the period below; text or a number makes a place of each value."},
+				Description: "A date groups its rows by the period below; text or a number makes a place of each value. A donut's or pie's slices."},
 			{Name: "period", Label: "Period", Kind: form.Choice, Picker: form.Stepper, Choices: periods, Value: keep(start.Period.String(), periods),
 				Description: "How a date along the bottom is grouped."},
 			{Name: "values", Label: "Measure", Kind: form.Checklist, Choices: numbers, Value: form.JoinPicked(values...),
@@ -256,6 +254,9 @@ func (dialog *Dialog) openForm(start Setup) {
 			}
 			if setup.Combine != Count && len(setup.Values) == 0 {
 				return "values", "Pick a column to measure, or count rows"
+			}
+			if setup.Kind.Slices() && setup.Split != "" {
+				return "split", "A " + setup.Kind.String() + " is one measure's parts; split by none"
 			}
 			if setup.Split != "" && setup.Split == setup.X {
 				return "split", "It runs along the bottom already"
