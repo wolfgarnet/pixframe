@@ -258,3 +258,23 @@ func TestChartInPlaceOfTheTable(t *testing.T) {
 	assert.True(t, example.sold.GetWidget().Rect.Empty())
 	require.NoError(t, example.window.Update())
 }
+
+func TestShowAsChart(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.sales.Mark(0, true)
+	example.charter.Open()
+	require.True(t, example.charter.IsOpen(), "the data source's setup opens straight to the chart")
+	shown := example.charter.View().Chart()
+	assert.Equal(t, chart.StackedBars, shown.Kind)
+	assert.Equal(t, "Sales per Market by month", shown.Title)
+	require.Len(t, shown.Series, 1, "only the marked sale")
+	assert.True(t, example.window.TakesKeys())
+	require.NoError(t, example.window.Update())
+
+	example.charter.OpenForm()
+	assert.True(t, example.charter.Form().IsOpen())
+	require.True(t, example.charter.Form().Submit())
+	assert.True(t, example.charter.IsOpen(), "the form goes back to the chart")
+	require.NotNil(t, example.charter.Last())
+}

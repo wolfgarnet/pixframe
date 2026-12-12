@@ -74,6 +74,8 @@ type example struct {
 	allSales []table.Row
 	finder   *form.Modal
 	exporter *export.Dialog
+	// charter shows the sales shown, or marked, as a chart over the window.
+	charter *chart.Dialog
 	// lastFind is what was asked last, so Find starts from it.
 	lastFind form.Values
 	presses  int
@@ -225,6 +227,18 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			result.window.Notices.Notify(message)
 		},
 	})
+	result.charter = chart.NewDialog(kit, &face, result.sales, chart.DialogOptions{
+		Done: func(message string, err error) {
+			if err != nil {
+				message = err.Error()
+			}
+			result.window.Notices.Notify(message)
+		},
+	})
+	// What a data source would say suits its rows, until someone answers
+	// otherwise.
+	result.charter.SetInitial(&chart.Setup{Kind: chart.StackedBars, X: "Day", Period: chart.Month, Values: []string{"Sales"}, Split: "Market"})
+	result.charter.Register(result.window)
 	result.window.AddOpener(func(typing bool) {
 		switch {
 		case typing:
@@ -232,6 +246,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			result.openFind()
 		case keys.ControlPressed(ebiten.KeyE):
 			result.exporter.Open()
+		case keys.ControlPressed(ebiten.KeyG):
+			result.charter.Open()
 		}
 	})
 	// The details lie over the help, so a link followed from a page of
@@ -435,6 +451,8 @@ var keySections = []help.Section{
 	}},
 	{Name: "Chart", Keys: []help.Key{
 		{Key: "Chart menu", Does: "chart the sales shown, by market and month, in place of the table"},
+		{Key: "ctrl+g", Does: "show the sales shown, or marked, as a chart over the window"},
+		{Key: "c, esc", Does: "over the window: change what is charted, or go back"},
 		{Key: "mouse", Does: "a month's sales in a tooltip"},
 		{Key: "click a market", Does: "in the legend: hide or show it"},
 	}},
@@ -487,6 +505,8 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(coreframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
 			menu.Action(coreframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
 			menu.Action(coreframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
+			menu.Action(coreframe.Action{Name: "Show as chart", Key: "ctrl+g", Run: func() { example.charter.Open() }}),
+			menu.Action(coreframe.Action{Name: "Change the chart…", Run: func() { example.charter.OpenForm() }}),
 			menu.Separator,
 			menu.Action(coreframe.Action{Name: "Mark all shown", Key: "ctrl+a", Run: func() { example.sales.MarkShown() }}),
 			menu.Action(coreframe.Action{Name: "Mark the same value", Key: "=", Run: func() { example.sales.MarkSame() }}),

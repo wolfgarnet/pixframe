@@ -332,6 +332,20 @@ shows a series, its colour kept. Series colours suit the theme's
 background; an app with colours of its own sets `View.Colours`, and its
 theme can say them with `SeriesColours()` (see `chart.Palette`).
 
+**Show as chart:** `chart.NewDialog(kit, face, table, DialogOptions)`
+charts a table's rows over the window, the marked ones when there are
+some, else those shown. A `chart.Setup` says how, by column name: the
+kind, the column along the bottom (a date by `Period`), the number
+columns measured, a column to split series by, and how rows at one
+place `Combine` (sum, count, average, least, most). `Open` charts by the
+last answer (`SetLast`, `Last`), else the data source's (`SetInitial`),
+else asks with a form filled from a guess; an answer that no longer fits
+the table is said through `Done` and the form opens. `OpenForm` changes
+it, over the chart; Escape goes back. `Answered` reports each setup, and
+a `Setup` writes its kind, period and combine by name in JSON and YAML,
+so an app can keep it. `FromTable` does the charting without the dialog.
+`Register` the dialog after the forms it may open from.
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, rounded buttons, tooltips,
