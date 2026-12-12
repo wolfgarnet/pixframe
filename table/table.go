@@ -112,6 +112,8 @@ type Row struct {
 type Table struct {
 	// OnLink opens a link: a cell's, or one in an expanded row.
 	OnLink func(link detail.Link)
+	// OnFilterForm opens a form of filters by column, when set, as f does.
+	OnFilterForm func()
 	// window gives the table its keys only when nothing else takes them,
 	// and its notices say what was copied.
 	window *coreframe.Window
@@ -129,6 +131,8 @@ type Table struct {
 	// typed.
 	filter    string
 	filtering bool
+	// columnFilters filter by one column each, by its place in columns.
+	columnFilters map[int]ColumnFilter
 	// groupColumn is the column grouped by, -1 for none; folded are the
 	// groups closed, by their text.
 	groupColumn int
@@ -199,24 +203,25 @@ type line struct {
 // New makes a table of columns, with no rows.
 func New(kit widgets.Kit, face *text.Face, columns []Column) *Table {
 	table := &Table{
-		widget:      widget.NewWidget(),
-		kit:         kit,
-		face:        face,
-		columns:     columns,
-		sortColumn:  -1,
-		groupColumn: -1,
-		folded:      map[string]bool{},
-		expanded:    map[int][]detail.Field{},
-		marked:      map[int]bool{},
-		cell:        -1,
-		anchor:      -1,
-		pointer:     pointerState{pressedLine: -1, pressedColumn: -1},
+		widget:        widget.NewWidget(),
+		kit:           kit,
+		face:          face,
+		columns:       columns,
+		sortColumn:    -1,
+		groupColumn:   -1,
+		folded:        map[string]bool{},
+		columnFilters: map[int]ColumnFilter{},
+		expanded:      map[int][]detail.Field{},
+		marked:        map[int]bool{},
+		cell:          -1,
+		anchor:        -1,
+		pointer:       pointerState{pressedLine: -1, pressedColumn: -1},
 	}
 	table.rebuild()
 	return table
 }
 
-// SetRows puts new rows in the table: the sort, filter and grouping stay,
+// SetRows puts new rows in the table: the sort, filters and grouping stay,
 // the marks and open rows go.
 func (table *Table) SetRows(rows []Row) {
 	table.rows = rows
@@ -266,7 +271,7 @@ func (table *Table) Columns() []Column { return table.columns }
 // Rows are the table's rows, in the order given.
 func (table *Table) Rows() []Row { return table.rows }
 
-// Shown are the places in Rows of the rows that pass the filter, in the
+// Shown are the places in Rows of the rows that pass the filters, in the
 // order shown, folded groups included.
 func (table *Table) Shown() []int { return table.shown }
 
@@ -392,7 +397,7 @@ func (table *Table) rebuild() {
 	column, filter := table.filterParts()
 	table.shown = table.shown[:0]
 	for index, row := range table.rows {
-		if table.passes(row, column, filter) && (!table.onlyMarked || table.marked[index]) {
+		if table.passes(row, column, filter) && table.passesColumns(index) && (!table.onlyMarked || table.marked[index]) {
 			table.shown = append(table.shown, index)
 		}
 	}

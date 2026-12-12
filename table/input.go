@@ -32,7 +32,7 @@ type pointerState struct {
 
 // Register gives the table its keys while nothing else takes them; while
 // its filter is typed, it takes them. Escape clears the filter, then the
-// marks, before the window's own Escape.
+// column filters, then the marks, before the window's own Escape.
 func (table *Table) Register(window *coreframe.Window) {
 	table.window = window
 	window.AddKeyTaker(table.Filtering)
@@ -87,7 +87,8 @@ func (table *Table) Filtering() bool { return table.filtering }
 func (table *Table) StartFilter() { table.filtering = true }
 
 // escape stops typing the filter and clears it; with no filter, it clears
-// the marks and shows every row again. It says whether it did either. A
+// the column filters, then the marks, showing every row again. It says
+// whether it did any. A
 // table with no place on screen, swapped out of the layout, takes no
 // Escape.
 func (table *Table) escape() bool {
@@ -97,6 +98,10 @@ func (table *Table) escape() bool {
 	if table.filtering || table.filter != "" {
 		table.filtering = false
 		table.SetFilter("")
+		return true
+	}
+	if len(table.columnFilters) > 0 {
+		table.ClearColumnFilters()
 		return true
 	}
 	if len(table.marked) == 0 && !table.onlyMarked {
@@ -240,7 +245,8 @@ func (table *Table) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 // Typed acts on a character: space marks the row and moves on, or on a
 // group's header marks the group; = marks the rows with the picked cell's
 // value, i turns the marks over, m shows only the marked rows or all; /
-// starts the filter, s sorts by the picked column (up, down, then not),
+// starts the filter, f opens the form of column filters when the app gives
+// one, s sorts by the picked column (up, down, then not),
 // g groups by it, or ungroups, and + and - open and close every group.
 func (table *Table) Typed(character rune) {
 	switch unicode.ToLower(character) {
@@ -261,6 +267,10 @@ func (table *Table) Typed(character rune) {
 		table.ShowOnlyMarked(!table.onlyMarked)
 	case '/':
 		table.StartFilter()
+	case 'f':
+		if table.OnFilterForm != nil {
+			table.OnFilterForm()
+		}
 	case 's':
 		table.cycleSort(table.cell)
 	case 'g':

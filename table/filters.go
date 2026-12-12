@@ -1,0 +1,100 @@
+package table
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// ColumnFilter keeps the rows whose cell in one column passes every part
+// of it that is set. Exclude leaves out the cells with one of its texts,
+// so a text that turns up later shows. Contains keeps the cells whose text
+// holds it, ignoring case. Least and Most bound a number column's values,
+// and FirstDay and LastDay a date or time column's days, both inclusive;
+// nil or the zero time is open.
+type ColumnFilter struct {
+	Exclude  []string
+	Contains string
+	Least    *float64
+	Most     *float64
+	FirstDay time.Time
+	LastDay  time.Time
+}
+
+// empty says whether the filter keeps every row.
+func (filter ColumnFilter) empty() bool {
+	return len(filter.Exclude) == 0 && filter.Contains == "" && filter.Least == nil && filter.Most == nil &&
+		filter.FirstDay.IsZero() && filter.LastDay.IsZero()
+}
+
+// passes says whether a cell of a column of kind passes the filter. A
+// bound on a cell with no value, an empty date say, leaves it out.
+func (filter ColumnFilter) passes(kind Kind, cell Cell) bool {
+	if slices.Contains(filter.Exclude, cell.Text) {
+		return false
+	}
+	if filter.Contains != "" && !strings.Contains(strings.ToLower(cell.Text), strings.ToLower(filter.Contains)) {
+		return false
+	}
+	if filter.Least != nil || filter.Most != nil {
+		if !kind.numeric() || cell.Text == "" ||
+			(filter.Least != nil && cell.Number < *filter.Least) || (filter.Most != nil && cell.Number > *filter.Most) {
+			return false
+		}
+	}
+	if !filter.FirstDay.IsZero() || !filter.LastDay.IsZero() {
+		if cell.Time.IsZero() {
+			return false
+		}
+		// The day as shown, in the cell's own location, so a time late in
+		// the evening counts to the day on screen.
+		shown := cell.Time.Format(time.DateOnly)
+		if (!filter.FirstDay.IsZero() && shown < filter.FirstDay.Format(time.DateOnly)) ||
+			(!filter.LastDay.IsZero() && shown > filter.LastDay.Format(time.DateOnly)) {
+			return false
+		}
+	}
+	return true
+}
+
+// SetColumnFilter filters by a column, as well as by the text filter; the
+// zero ColumnFilter stops filtering by it.
+func (table *Table) SetColumnFilter(column int, filter ColumnFilter) {
+	if filter.empty() {
+		delete(table.columnFilters, column)
+	} else {
+		table.columnFilters[column] = filter
+	}
+	table.rebuild()
+}
+
+// ColumnFilter is the filter on a column, the zero ColumnFilter when there
+// is none.
+func (table *Table) ColumnFilter(column int) ColumnFilter { return table.columnFilters[column] }
+
+// ClearColumnFilters stops filtering by any column.
+func (table *Table) ClearColumnFilters() {
+	table.columnFilters = map[int]ColumnFilter{}
+	table.rebuild()
+}
+
+// filteredColumns are the names of the columns filtered by, in order.
+func (table *Table) filteredColumns() []string {
+	var names []string
+	for index, column := range table.columns {
+		if _, ok := table.columnFilters[index]; ok {
+			names = append(names, column.Name)
+		}
+	}
+	return names
+}
+
+// passesColumns says whether a row passes every column filter.
+func (table *Table) passesColumns(row int) bool {
+	for column, filter := range table.columnFilters {
+		if column < len(table.columns) && !filter.passes(table.columns[column].Kind, table.cellOf(row, column)) {
+			return false
+		}
+	}
+	return true
+}

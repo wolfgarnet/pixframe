@@ -330,7 +330,7 @@ func groupLabel(column string, current line) string {
 	return fmt.Sprintf("%s: %s · %d %s", column, value, current.count, rows)
 }
 
-// footer says how many rows there are, shown and marked, and the filter.
+// footer says how many rows there are, shown and marked, and the filters.
 func (table *Table) footer() string {
 	parts := []string{fmt.Sprintf("%d rows", len(table.rows))}
 	if len(table.shown) != len(table.rows) {
@@ -347,6 +347,9 @@ func (table *Table) footer() string {
 		parts = append(parts, "Filter: "+table.filter+"│")
 	case table.filter != "":
 		parts = append(parts, "Filter: "+table.filter+" (Escape clears)")
+	}
+	if names := table.filteredColumns(); len(names) > 0 {
+		parts = append(parts, "Filtered by "+strings.Join(names, ", ")+" (f changes, Escape clears)")
 	}
 	return strings.Join(parts, "  ·  ")
 }
