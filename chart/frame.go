@@ -1,0 +1,140 @@
+package chart
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/wolfgarnet/goreview/coreframe/detail"
+)
+
+// periodLimit is the most periods a time axis spans, so a stray date
+// can't make millions of them.
+const periodLimit = 1000
+
+// frame is a chart's series lined up on X. On categories, times and bars'
+// numbers, every series has a cell a category, in the same order, and X
+// is the category's place; a series with no value there has a cell not
+// present. On a line chart's numbers, each series has its points sorted
+// by X, and X is the number.
+type frame struct {
+	// categories name the places along X; nil on a line chart's numbers.
+	categories []string
+	cells      [][]cell
+}
+
+// cell is a series' value at a place on X.
+type cell struct {
+	x, y    float64
+	present bool
+	link    *detail.Link
+}
+
+// numeric says whether X is a line of numbers rather than categories.
+func (chart Chart) numeric() bool {
+	return chart.X == Numbers && (chart.Kind == Lines || chart.Kind == Area || chart.Kind == Scatter)
+}
+
+// frameOf lines a chart's series up on X. Two points of a series at one
+// place add up, as two sales of a month do.
+func frameOf(chart Chart) frame {
+	if chart.numeric() {
+		result := frame{cells: make([][]cell, len(chart.Series))}
+		for index, series := range chart.Series {
+			cells := make([]cell, 0, len(series.Points))
+			for _, point := range series.Points {
+				cells = append(cells, cell{x: point.X, y: point.Y, present: true, link: point.Link})
+			}
+			slices.SortStableFunc(cells, func(left cell, right cell) int { return cmp.Compare(left.x, right.x) })
+			result.cells[index] = cells
+		}
+		return result
+	}
+	categories, place := chart.categoriesOf()
+	result := frame{categories: categories, cells: make([][]cell, len(chart.Series))}
+	for index, series := range chart.Series {
+		cells := make([]cell, len(categories))
+		for at := range cells {
+			cells[at].x = float64(at)
+		}
+		for _, point := range series.Points {
+			at, ok := place(point)
+			if !ok {
+				continue
+			}
+			cells[at].y += point.Y
+			if !cells[at].present {
+				cells[at].link = point.Link
+			}
+			cells[at].present = true
+		}
+		result.cells[index] = cells
+	}
+	return result
+}
+
+// categoriesOf are the names of the places along X, and where a point
+// falls among them. Categories keep the order they first come in; times
+// are every period from the first to the last; numbers go from least.
+func (chart Chart) categoriesOf() ([]string, func(Point) (int, bool)) {
+	switch chart.X {
+	case Times:
+		var first, last time.Time
+		for _, series := range chart.Series {
+			for _, point := range series.Points {
+				if first.IsZero() || point.Time.Before(first) {
+					first = point.Time
+				}
+				if last.IsZero() || point.Time.After(last) {
+					last = point.Time
+				}
+			}
+		}
+		if first.IsZero() {
+			return nil, func(Point) (int, bool) { return 0, false }
+		}
+		starts := chart.Period.Periods(first, last, periodLimit)
+		labels := make([]string, len(starts))
+		places := make(map[time.Time]int, len(starts))
+		for index, start := range starts {
+			labels[index] = chart.Period.Label(start)
+			places[start] = index
+		}
+		return labels, func(point Point) (int, bool) {
+			at, ok := places[chart.Period.Start(point.Time)]
+			return at, ok
+		}
+	case Numbers:
+		var numbers []float64
+		for _, series := range chart.Series {
+			for _, point := range series.Points {
+				numbers = append(numbers, point.X)
+			}
+		}
+		slices.Sort(numbers)
+		numbers = slices.Compact(numbers)
+		labels := make([]string, len(numbers))
+		for index, number := range numbers {
+			// Plain, as such numbers are mostly names: years, levels.
+			labels[index] = strconv.FormatFloat(number, 'f', -1, 64)
+		}
+		return labels, func(point Point) (int, bool) {
+			return slices.BinarySearch(numbers, point.X)
+		}
+	}
+	var labels []string
+	places := map[string]int{}
+	for _, series := range chart.Series {
+		for _, point := range series.Points {
+			if _, ok := places[point.Label]; !ok {
+				places[point.Label] = len(labels)
+				labels = append(labels, point.Label)
+			}
+		}
+	}
+	return labels, func(point Point) (int, bool) {
+		at, ok := places[point.Label]
+		return at, ok
+	}
+}

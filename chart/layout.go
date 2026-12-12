@@ -1,0 +1,533 @@
+package chart
+
+import (
+	"math"
+)
+
+// box is a rectangle in pixels, not rounded: marks are drawn smooth.
+type box struct {
+	left, top, right, bottom float64
+}
+
+func (area box) width() float64  { return area.right - area.left }
+func (area box) height() float64 { return area.bottom - area.top }
+
+func (area box) contains(x float64, y float64) bool {
+	return x >= area.left && x < area.right && y >= area.top && y < area.bottom
+}
+
+// grown is the box larger by by on every side.
+func (area box) grown(by float64) box {
+	return box{area.left - by, area.top - by, area.right + by, area.bottom + by}
+}
+
+// metrics measure text in the window's face, so the layout can be worked
+// out, and tested, without drawing.
+type metrics struct {
+	// width is a text's width in pixels.
+	width func(value string) float64
+	// line is a line's height.
+	line  float64
+	scale float64
+}
+
+// side is which way a bar's data end faces: its rounded end, away from
+// zero.
+type side int
+
+const (
+	endUp side = iota
+	endDown
+	endRight
+	endLeft
+)
+
+// bar is a bar or a stacked bar's segment, of a series at a category.
+type bar struct {
+	series, index int
+	area          box
+	end           side
+	// rounded says the data end is rounded: a bar's, and a stack's last
+	// segment's either way from zero.
+	rounded bool
+}
+
+// linePoint is a line's point, of a series at a cell.
+type linePoint struct {
+	series, index int
+	x, y          float64
+}
+
+// label is a text placed on the chart: x is its left, middle or right
+// by align, y its line's top.
+type label struct {
+	text  string
+	x, y  float64
+	align alignment
+}
+
+type alignment int
+
+const (
+	alignStart alignment = iota
+	alignCentre
+	alignEnd
+)
+
+// legendEntry is a series' place in the legend: its swatch, and the whole
+// entry, which a click hides or shows the series by.
+type legendEntry struct {
+	series         int
+	area, swatch   box
+	nameX, nameTop float64
+}
+
+// layout is everything placed on a chart, from its data and its area:
+// what Render draws and what the mouse is matched against.
+type layout struct {
+	title  *label
+	legend []legendEntry
+	xLabel *label
+	yLabel *label
+	plot   box
+	// along says the values run along the bottom and the categories down
+	// the side, for bars laid along.
+	along bool
+	value Scale
+	// valueTicks are where the value axis' ticks fall, along it, with
+	// their labels; grid lines go across the plot there.
+	valueTicks  []float64
+	valueLabels []label
+	// zero is where zero falls on the value axis, when it is on it.
+	zero    float64
+	hasZero bool
+	// bands are the categories' stretches along the category axis; on a
+	// line chart's numbers, x lays numbers along it instead.
+	bands          []Band
+	x              *Scale
+	categoryLabels []label
+	bars           []bar
+	lines          [][]linePoint
+	// message is shown instead of a chart that can't be drawn yet, or
+	// has nothing to show.
+	message string
+}
+
+// Units before scaling.
+const (
+	padding     = 12
+	tickGap     = 6
+	barGap      = 2
+	cornerSize  = 4
+	legendGap   = 16
+	maxBandFill = 0.75
+)
+
+// horizontal says whether the categories run down the side: bars laid
+// along.
+func (chart Chart) horizontal() bool {
+	return chart.Horizontal && (chart.Kind == Bars || chart.Kind == StackedBars)
+}
+
+// drawable says whether this version draws the kind.
+func (kind Kind) drawable() bool {
+	return kind == Bars || kind == StackedBars || kind == Lines
+}
+
+// lay works out a chart's layout in an area, leaving out the series
+// hidden.
+func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics) layout {
+	scale := measure.scale
+	inner := area.grown(-padding * scale)
+	result := layout{}
+	if inner.width() <= 0 || inner.height() <= 0 {
+		return result
+	}
+	top := inner.top
+	if chart.Title != "" {
+		result.title = &label{text: chart.Title, x: inner.left, y: top}
+		top += measure.line * 1.3
+	}
+	if len(chart.Series) >= 2 {
+		result.legend, top = layLegend(chart, inner, top, measure)
+	}
+	if !chart.Kind.drawable() {
+		result.message = chart.Kind.String() + " charts are not drawn yet"
+		return result
+	}
+	if chart.YLabel != "" {
+		result.yLabel = &label{text: chart.YLabel, x: inner.left, y: top}
+		top += measure.line
+	}
+	bottom := inner.bottom
+	if chart.XLabel != "" {
+		bottom -= measure.line
+		result.xLabel = &label{text: chart.XLabel, x: inner.right, y: bottom, align: alignEnd}
+	}
+	low, high, found := valueReach(chart, data, hidden)
+	if !found {
+		result.message = "Nothing to show"
+		return result
+	}
+	if chart.Kind == Bars || chart.Kind == StackedBars {
+		low, high = WithZero(low, high)
+	}
+	gap := tickGap * scale
+	if chart.horizontal() {
+		result.along = true
+		result.layAlong(chart, data, box{inner.left, top, inner.right, bottom}, low, high, measure)
+	} else {
+		result.layUp(chart, data, box{inner.left, top, inner.right, bottom}, low, high, measure)
+	}
+	if result.plot.width() <= gap || result.plot.height() <= gap {
+		return layout{title: result.title, legend: result.legend, message: "Too small to show"}
+	}
+	result.placeMarks(chart, data, hidden, scale)
+	return result
+}
+
+// layLegend flows the series' names along under the title, as many lines
+// as they take. It gives the entries and where the chart goes on below.
+func layLegend(chart Chart, inner box, top float64, measure metrics) ([]legendEntry, float64) {
+	scale := measure.scale
+	swatch := math.Round(measure.line * 0.55)
+	x, y := inner.left, top
+	var entries []legendEntry
+	for index, series := range chart.Series {
+		width := swatch + 6*scale + measure.width(series.Name)
+		if x > inner.left && x+width > inner.right {
+			x, y = inner.left, y+measure.line
+		}
+		middle := y + measure.line/2
+		entries = append(entries, legendEntry{
+			series: index,
+			area:   box{x, y, x + width, y + measure.line},
+			swatch: box{x, middle - swatch/2, x + swatch, middle + swatch/2},
+			nameX:  x + swatch + 6*scale, nameTop: y,
+		})
+		x += width + legendGap*scale
+	}
+	return entries, y + measure.line*1.4
+}
+
+// valueReach is the least and most value shown: a stack's sums for
+// stacked bars, else every value. False when no value is shown.
+func valueReach(chart Chart, data frame, hidden map[int]bool) (float64, float64, bool) {
+	low, high := math.Inf(1), math.Inf(-1)
+	if chart.Kind == StackedBars {
+		for index := range data.categories {
+			above, below := 0.0, 0.0
+			seen := false
+			for series, cells := range data.cells {
+				if hidden[series] || !cells[index].present {
+					continue
+				}
+				seen = true
+				if value := cells[index].y; value >= 0 {
+					above += value
+				} else {
+					below += value
+				}
+			}
+			if seen {
+				low, high = min(low, below), max(high, above)
+			}
+		}
+	} else {
+		for series, cells := range data.cells {
+			if hidden[series] {
+				continue
+			}
+			for _, current := range cells {
+				if current.present {
+					low, high = min(low, current.y), max(high, current.y)
+				}
+			}
+		}
+	}
+	return low, high, !math.IsInf(low, 1)
+}
+
+// tickCount is how many ticks fit along length, a tick every spacing.
+func tickCount(length float64, spacing float64) int {
+	return max(2, min(9, int(length/spacing)+1))
+}
+
+// layUp lays the values up the side and the categories, or a line
+// chart's numbers, along the bottom.
+func (result *layout) layUp(chart Chart, data frame, area box, low float64, high float64, measure metrics) {
+	scale := measure.scale
+	gap := tickGap * scale
+	plotBottom := area.bottom - measure.line - gap
+	result.value = Nice(low, high, tickCount(plotBottom-area.top, measure.line*2.4))
+	labels := result.value.Labels()
+	labelWidth := 0.0
+	for _, text := range labels {
+		labelWidth = max(labelWidth, measure.width(text))
+	}
+	// Room on the right for half the last label along the bottom.
+	result.plot = box{area.left + labelWidth + gap, area.top + measure.line/2, area.right - measure.width("0000")/2, plotBottom}
+	plot := result.plot
+	for index, tick := range result.value.Ticks() {
+		y := result.value.At(tick, plot.bottom, plot.top)
+		result.valueTicks = append(result.valueTicks, y)
+		result.valueLabels = append(result.valueLabels, label{text: labels[index], x: plot.left - gap, y: y - measure.line/2, align: alignEnd})
+	}
+	if result.value.Low <= 0 && result.value.High >= 0 {
+		result.zero, result.hasZero = result.value.At(0, plot.bottom, plot.top), true
+	}
+	labelTop := plot.bottom + gap
+	if data.categories == nil {
+		result.x = numberScale(data, plot.width(), measure)
+		ticks, texts := result.x.Ticks(), result.x.Labels()
+		for index, tick := range ticks {
+			result.categoryLabels = append(result.categoryLabels, label{
+				text: texts[index], x: result.x.At(tick, plot.left, plot.right), y: labelTop, align: alignCentre,
+			})
+		}
+		return
+	}
+	result.bands = Bands(len(data.categories), plot.left, plot.right, bandGap(chart))
+	widest := 0.0
+	for _, text := range data.categories {
+		widest = max(widest, measure.width(text))
+	}
+	spacing := plot.width() / float64(max(1, len(data.categories)))
+	every := Every(len(data.categories), int(plot.width()/(widest+2*gap)))
+	room := spacing*float64(every) - gap
+	for index, text := range data.categories {
+		if index%every != 0 {
+			continue
+		}
+		result.categoryLabels = append(result.categoryLabels, label{
+			text: shorten(text, room, measure.width), x: result.bands[index].Middle(), y: labelTop, align: alignCentre,
+		})
+	}
+}
+
+// layAlong lays the categories down the side and the values along the
+// bottom, for bars laid along.
+func (result *layout) layAlong(chart Chart, data frame, area box, low float64, high float64, measure metrics) {
+	scale := measure.scale
+	gap := tickGap * scale
+	widest := 0.0
+	for _, text := range data.categories {
+		widest = max(widest, measure.width(text))
+	}
+	labelWidth := min(widest, area.width()*0.3)
+	plotLeft := area.left + labelWidth + gap
+	plotRight := area.right - measure.width("0000")/2
+	result.value = Nice(low, high, tickCount(plotRight-plotLeft, measure.width("0000000")))
+	result.plot = box{plotLeft, area.top, plotRight, area.bottom - measure.line - gap}
+	plot := result.plot
+	labels := result.value.Labels()
+	for index, tick := range result.value.Ticks() {
+		x := result.value.At(tick, plot.left, plot.right)
+		result.valueTicks = append(result.valueTicks, x)
+		result.valueLabels = append(result.valueLabels, label{text: labels[index], x: x, y: plot.bottom + gap, align: alignCentre})
+	}
+	if result.value.Low <= 0 && result.value.High >= 0 {
+		result.zero, result.hasZero = result.value.At(0, plot.left, plot.right), true
+	}
+	result.bands = Bands(len(data.categories), plot.top, plot.bottom, bandGap(chart))
+	every := Every(len(data.categories), int(plot.height()/measure.line))
+	for index, text := range data.categories {
+		if index%every != 0 {
+			continue
+		}
+		result.categoryLabels = append(result.categoryLabels, label{
+			text: shorten(text, labelWidth, measure.width), x: plot.left - gap, y: result.bands[index].Middle() - measure.line/2, align: alignEnd,
+		})
+	}
+}
+
+// bandGap is the part of a category's stretch left between bars: none
+// for lines, whose points sit in the middle.
+func bandGap(chart Chart) float64 {
+	if chart.Kind == Lines {
+		return 0
+	}
+	return 1 - maxBandFill
+}
+
+// numberScale lays a line chart's numbers along its width.
+func numberScale(data frame, width float64, measure metrics) *Scale {
+	low, high := math.Inf(1), math.Inf(-1)
+	for _, cells := range data.cells {
+		for _, current := range cells {
+			low, high = min(low, current.x), max(high, current.x)
+		}
+	}
+	if math.IsInf(low, 1) {
+		low, high = 0, 1
+	}
+	scale := Nice(low, high, tickCount(width, measure.width("00000000")))
+	return &scale
+}
+
+// shorten cuts a text to fit a width, ending it with an ellipsis.
+func shorten(text string, room float64, width func(string) float64) string {
+	if width(text) <= room {
+		return text
+	}
+	runes := []rune(text)
+	for cut := len(runes) - 1; cut > 0; cut-- {
+		shortened := string(runes[:cut]) + "…"
+		if width(shortened) <= room {
+			return shortened
+		}
+	}
+	return ""
+}
+
+// placeMarks places the bars and lines of the series shown.
+func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, scale float64) {
+	var shown []int
+	for series := range data.cells {
+		if !hidden[series] {
+			shown = append(shown, series)
+		}
+	}
+	switch chart.Kind {
+	case Bars:
+		result.placeBars(data, shown, scale)
+	case StackedBars:
+		result.placeStacks(data, shown, scale)
+	case Lines:
+		result.placeLines(data, shown)
+	}
+}
+
+// valueAt is where a value falls on the value axis.
+func (result *layout) valueAt(value float64) float64 {
+	if result.along {
+		return result.value.At(value, result.plot.left, result.plot.right)
+	}
+	return result.value.At(value, result.plot.bottom, result.plot.top)
+}
+
+// span is a bar from one value to another across a band: a box either
+// way the plot runs.
+func (result *layout) span(band Band, from float64, to float64) box {
+	start, end := result.valueAt(from), result.valueAt(to)
+	if result.along {
+		return box{min(start, end), band.Start, max(start, end), band.Start + band.Width}
+	}
+	return box{band.Start, min(start, end), band.Start + band.Width, max(start, end)}
+}
+
+// endOf is the way a bar of a value faces.
+func (result *layout) endOf(value float64) side {
+	switch {
+	case result.along && value < 0:
+		return endLeft
+	case result.along:
+		return endRight
+	case value < 0:
+		return endDown
+	}
+	return endUp
+}
+
+func (result *layout) placeBars(data frame, shown []int, scale float64) {
+	for index, band := range result.bands {
+		parts := []Band{band}
+		if len(shown) > 1 {
+			parts = band.Split(len(shown), barGap*scale)
+		}
+		for place, series := range shown {
+			current := data.cells[series][index]
+			if !current.present || current.y == 0 {
+				continue
+			}
+			result.bars = append(result.bars, bar{
+				series: series, index: index, area: result.span(parts[place], 0, current.y),
+				end: result.endOf(current.y), rounded: true,
+			})
+		}
+	}
+}
+
+// placeStacks stacks each category's values from zero, those above zero
+// up and those below down, a gap between segments.
+func (result *layout) placeStacks(data frame, shown []int, scale float64) {
+	gap := barGap * scale
+	pixelsPerUnit := math.Abs(result.valueAt(1) - result.valueAt(0))
+	for index, band := range result.bands {
+		above, below := 0.0, 0.0
+		lastAbove, lastBelow := -1, -1
+		for _, series := range shown {
+			current := data.cells[series][index]
+			if !current.present || current.y == 0 {
+				continue
+			}
+			from := &above
+			if current.y < 0 {
+				from = &below
+			}
+			start, end := *from, *from+current.y
+			*from = end
+			area := result.span(band, start, end)
+			if start != 0 && pixelsPerUnit*math.Abs(current.y) > gap {
+				area = trimStart(area, result.endOf(current.y), gap)
+			}
+			result.bars = append(result.bars, bar{series: series, index: index, area: area, end: result.endOf(current.y)})
+			if current.y > 0 {
+				lastAbove = len(result.bars) - 1
+			} else {
+				lastBelow = len(result.bars) - 1
+			}
+		}
+		for _, last := range []int{lastAbove, lastBelow} {
+			if last >= 0 {
+				result.bars[last].rounded = true
+			}
+		}
+	}
+}
+
+// trimStart takes by pixels off a bar's end nearest zero, opposite its
+// data end, for the gap between stacked segments.
+func trimStart(area box, end side, by float64) box {
+	switch end {
+	case endUp:
+		area.bottom -= by
+	case endDown:
+		area.top += by
+	case endRight:
+		area.left += by
+	case endLeft:
+		area.right -= by
+	}
+	return area
+}
+
+// placeLines places each series' points; a cell with no value breaks its
+// line in two.
+func (result *layout) placeLines(data frame, shown []int) {
+	for _, series := range shown {
+		var run []linePoint
+		for index, current := range data.cells[series] {
+			if !current.present {
+				if len(run) > 0 {
+					result.lines = append(result.lines, run)
+				}
+				run = nil
+				continue
+			}
+			run = append(run, linePoint{series: series, index: index, x: result.xAt(current, index), y: result.valueAt(current.y)})
+		}
+		if len(run) > 0 {
+			result.lines = append(result.lines, run)
+		}
+	}
+}
+
+// xAt is where a cell falls along the bottom: its category's middle, or
+// its number.
+func (result *layout) xAt(current cell, index int) float64 {
+	if result.x != nil {
+		return result.x.At(current.x, result.plot.left, result.plot.right)
+	}
+	return result.bands[index].Middle()
+}

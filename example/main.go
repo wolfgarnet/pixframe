@@ -1,14 +1,17 @@
 // Command example is the smallest app on the framework: a window in the
 // house style, with a menu bar and a status bar, a list, a button that
-// counts, an overlay, and work that blocks the window. It shows how an app starts, and building it shows the
+// counts, an overlay, a table of sales and a chart of them, and work that
+// blocks the window. It shows how an app starts, and building it shows the
 // framework stands alone.
 package main
 
 import (
 	"context"
 	"fmt"
+	stdimage "image"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/chart"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/export"
@@ -61,6 +65,11 @@ type example struct {
 	help    *help.Page
 	details *detail.Stack
 	sales   *table.Table
+	// sold charts the sales shown, in place of the table while charting;
+	// beside holds whichever is shown.
+	sold     *chart.View
+	charting bool
+	beside   *widget.Container
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -141,11 +150,13 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
+	result.sold = chart.New(kit, &face)
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
 	)))
 	beside.AddChild(buttons, result.sales)
+	result.beside = beside
 
 	content := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -193,6 +204,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
+	result.sold.Register(result.window)
 	result.finder = form.New(kit, &face)
 	result.finder.Register(result.window)
 	home, err := os.UserHomeDir()
@@ -421,6 +433,11 @@ var keySections = []help.Section{
 		{Key: "ctrl+c", Does: "copy the cell picked, or the row"},
 		{Key: "esc", Does: "clear the filter"},
 	}},
+	{Name: "Chart", Keys: []help.Key{
+		{Key: "Chart menu", Does: "chart the sales shown, by market and month, in place of the table"},
+		{Key: "mouse", Does: "a month's sales in a tooltip"},
+		{Key: "click a market", Does: "in the legend: hide or show it"},
+	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},
 		{Key: "tab, ↑ ↓", Does: "next or previous field"},
@@ -481,9 +498,62 @@ func (example *example) menuList() []menu.Menu {
 			menu.Separator,
 			menu.Action(coreframe.Action{Name: "Wrap rows", Run: func() { example.sales.SetWrap(!example.sales.Wrapped()) }}),
 		}},
+		{Name: "&Chart", Items: []menu.Item{
+			menu.Action(coreframe.Action{Name: "Bars", Run: func() { example.showChart(chart.Bars, false) }}),
+			menu.Action(coreframe.Action{Name: "Stacked bars", Run: func() { example.showChart(chart.StackedBars, false) }}),
+			menu.Action(coreframe.Action{Name: "Bars laid along", Run: func() { example.showChart(chart.Bars, true) }}),
+			menu.Action(coreframe.Action{Name: "Lines", Run: func() { example.showChart(chart.Lines, false) }}),
+			menu.Separator,
+			menu.Action(coreframe.Action{Name: "Table", Run: example.showTable}),
+		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
 		}},
+	}
+}
+
+// showChart shows the sales the table shows as a chart of a kind, in
+// place of the table: each market's sales by month.
+func (example *example) showChart(kind chart.Kind, along bool) {
+	byMarket := map[string][]chart.Point{}
+	var markets []string
+	rows := example.sales.Rows()
+	for _, index := range example.sales.Shown() {
+		cells := rows[index].Cells
+		market := cells[2].Text
+		if _, ok := byMarket[market]; !ok {
+			markets = append(markets, market)
+		}
+		byMarket[market] = append(byMarket[market], chart.Point{Time: cells[0].Time, Y: cells[5].Number})
+	}
+	slices.Sort(markets)
+	shown := chart.Chart{
+		Kind: kind, Title: "Sales per market by month", YLabel: "Sales", X: chart.Times, Period: chart.Month,
+		Horizontal: along, Smooth: true,
+	}
+	for _, market := range markets {
+		shown.Series = append(shown.Series, chart.Series{Name: market, Points: byMarket[market]})
+	}
+	example.sold.SetChart(shown)
+	if !example.charting {
+		// A widget hidden still takes its place, so the chart takes the
+		// table's.
+		example.beside.RemoveChild(example.sales)
+		// Taken out, it keeps its place unless told: with none, it takes
+		// no Escape and no mouse.
+		example.sales.SetLocation(stdimage.Rectangle{})
+		example.beside.AddChild(example.sold)
+		example.charting = true
+	}
+}
+
+// showTable shows the sales table again in place of the chart.
+func (example *example) showTable() {
+	if example.charting {
+		example.beside.RemoveChild(example.sold)
+		example.sold.SetLocation(stdimage.Rectangle{})
+		example.beside.AddChild(example.sales)
+		example.charting = false
 	}
 }
 

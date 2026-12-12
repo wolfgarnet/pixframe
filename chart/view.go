@@ -1,0 +1,198 @@
+package chart
+
+import (
+	stdimage "image"
+	"image/color"
+	"math"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
+)
+
+// View is the widget that draws a chart. Make it with New, give it a chart
+// with SetChart, and register it on the window. It follows the mouse:
+// a tooltip on what is under it, and a click on a legend entry hides or
+// shows that series.
+type View struct {
+	// Colours gives the series' colours; nil takes those that suit the
+	// theme's background. An app with colours of its own sets it to read
+	// them, so they follow a theme changed in place.
+	Colours func() []color.Color
+
+	window  *coreframe.Window
+	widget  *widget.Widget
+	kit     widgets.Kit
+	face    *text.Face
+	chart   Chart
+	data    frame
+	hidden  map[int]bool
+	hovered hover
+	// legendHovered is the series whose legend entry the mouse is on, -1
+	// for none.
+	legendHovered int
+	// mouse is where the mouse was last, inside the chart or not.
+	mouse stdimage.Point
+	// laid is the layout for laidFor, the area it was worked out for, and
+	// laidVersion, the data and hidden series it was worked out from.
+	laid        layout
+	laidFor     stdimage.Rectangle
+	laidVersion int
+	version     int
+
+	path    vector.Path
+	options text.DrawOptions
+}
+
+// New makes a chart's view, with nothing to show yet.
+func New(kit widgets.Kit, face *text.Face) *View {
+	return &View{
+		widget:        widget.NewWidget(),
+		kit:           kit,
+		face:          face,
+		hidden:        map[int]bool{},
+		hovered:       noHover,
+		legendHovered: -1,
+		laidVersion:   -1,
+	}
+}
+
+// SetChart shows a chart. Series hidden before show again.
+func (view *View) SetChart(chart Chart) {
+	view.chart = chart
+	view.data = frameOf(chart)
+	view.hidden = map[int]bool{}
+	view.hovered = noHover
+	view.version++
+}
+
+// Chart is the chart shown.
+func (view *View) Chart() Chart { return view.chart }
+
+// SetHidden hides a series, or shows it again, as a click on its legend
+// entry does. Its colour stays its own either way.
+func (view *View) SetHidden(series int, hidden bool) {
+	if hidden {
+		view.hidden[series] = true
+	} else {
+		delete(view.hidden, series)
+	}
+	view.version++
+}
+
+// Hidden says whether a series is hidden.
+func (view *View) Hidden(series int) bool { return view.hidden[series] }
+
+// Register has the window show the hand over the legend.
+func (view *View) Register(window *coreframe.Window) {
+	view.window = window
+	window.AddCursor(view.CursorAt)
+}
+
+// CursorAt is the hand over a legend entry, which a click hides or shows.
+func (view *View) CursorAt(point stdimage.Point) coreframe.Cursor {
+	if !point.In(view.widget.Rect) {
+		return coreframe.CursorDefault
+	}
+	if view.layout().legendAt(float64(point.X), float64(point.Y)) >= 0 {
+		return coreframe.CursorPointer
+	}
+	return coreframe.CursorDefault
+}
+
+// GetWidget is part of ebitenui's widget interface.
+func (view *View) GetWidget() *widget.Widget { return view.widget }
+
+// SetLocation is part of ebitenui's widget interface.
+func (view *View) SetLocation(rect stdimage.Rectangle) { view.widget.Rect = rect }
+
+// PreferredSize is part of ebitenui's widget interface: as large as the
+// layout makes it.
+func (view *View) PreferredSize() (int, int) { return 0, 0 }
+
+// Validate is part of ebitenui's widget interface.
+func (view *View) Validate() {}
+
+// Update is part of ebitenui's widget interface. While an overlay has the
+// keys, the mouse is its too, and nothing is hovered.
+func (view *View) Update(updateObject *widget.UpdateObject) {
+	view.widget.Update(updateObject)
+	if view.window != nil && view.window.TakesKeys() {
+		view.hovered, view.legendHovered = noHover, -1
+		return
+	}
+	view.Pointer(stdimage.Pt(ebiten.CursorPosition()), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+}
+
+// Pointer acts on the mouse at a point: what is under it is hovered, and
+// a click released on a legend entry hides or shows its series.
+func (view *View) Pointer(point stdimage.Point, released bool) {
+	view.mouse = point
+	if !point.In(view.widget.Rect) {
+		view.hovered, view.legendHovered = noHover, -1
+		return
+	}
+	laid := view.layout()
+	x, y := float64(point.X), float64(point.Y)
+	view.legendHovered = laid.legendAt(x, y)
+	if released && view.legendHovered >= 0 {
+		view.SetHidden(view.legendHovered, !view.hidden[view.legendHovered])
+		laid = view.layout()
+	}
+	view.hovered = laid.hoverAt(view.data, x, y, view.reach())
+}
+
+// Hovered is the place along X and the series the mouse is on, -1 for
+// none.
+func (view *View) Hovered() (int, int) { return view.hovered.index, view.hovered.series }
+
+// reach is how near the mouse must come to a mark to be on it.
+func (view *View) reach() float64 { return 8 * view.kit.Scale }
+
+// layout is the chart laid out in the widget's area, worked out again
+// only when the area, the data or the series hidden change.
+func (view *View) layout() *layout {
+	rect := view.widget.Rect
+	if rect != view.laidFor || view.version != view.laidVersion {
+		area := box{float64(rect.Min.X), float64(rect.Min.Y), float64(rect.Max.X), float64(rect.Max.Y)}
+		view.laid = lay(view.chart, view.data, view.hidden, area, view.metrics())
+		view.laidFor, view.laidVersion = rect, view.version
+	}
+	return &view.laid
+}
+
+func (view *View) metrics() metrics {
+	return metrics{
+		width: func(value string) float64 { return text.Advance(value, *view.face) },
+		line:  view.lineHeight(),
+		scale: view.kit.Scale,
+	}
+}
+
+func (view *View) lineHeight() float64 {
+	metrics := (*view.face).Metrics()
+	return math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.5)
+}
+
+// palette is the series' colours.
+func (view *View) palette() []color.Color {
+	if view.Colours != nil {
+		if colours := view.Colours(); len(colours) > 0 {
+			return colours
+		}
+	}
+	return DefaultPalette(view.kit.Theme.Background)
+}
+
+// format writes a value as the chart asks.
+func (view *View) format(value float64) string {
+	if view.chart.Format != nil {
+		return view.chart.Format(value)
+	}
+	return FormatValue(value)
+}

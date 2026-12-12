@@ -317,6 +317,21 @@ row's field and the names then take one line per band, with a line
 between rows, and nothing scrolls sideways. Leave it to the user, from a
 menu item: wrapped rows show every column but fewer rows.
 
+**Charts** (`chart`): a `Chart` is a kind (bars, stacked bars and lines
+so far; area, scatter, box plot, donut and pie are on their way), a
+title, axis labels and series of points. X is `Categories` (a point's
+`Label`), `Times` (grouped by `Period`: day, month, quarter, year, every
+period from the first to the last shown) or `Numbers`. Points at one
+place add up, so the app can hand over rows as they are. `Format`
+writes values in tooltips, as money; the axes label their ticks
+themselves. `Horizontal` lays bars along; `Smooth` curves lines without
+overshooting. `chart.New(kit, face)` makes the view, `SetChart` shows a
+chart, `Register` gives it the hand over its legend. The mouse gets a
+tooltip with each series' value, and a click on a legend entry hides or
+shows a series, its colour kept. Series colours suit the theme's
+background; an app with colours of its own sets `View.Colours`, and its
+theme can say them with `SeriesColours()` (see `chart.Palette`).
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, rounded buttons, tooltips,
@@ -337,7 +352,9 @@ written whole or not at all), `notice`, `fonts`.
   does. Don't open things from a selection handler unless the input this
   tick says a person did it.
 - **A hidden widget still takes space in a grid.** Add and remove rows
-  instead.
+  instead. A widget removed keeps its last place, and so still takes
+  the mouse and a table's Escape there: give it `SetLocation(image.Rectangle{})`
+  as it goes.
 - **A `List` asks for the height of every entry.** Wrap it in
   `widgets.FixedHeight`.
 - **The UI's update doesn't run while an overlay is open,** so widgets

@@ -83,7 +83,10 @@ type Chart struct {
 	Period Period
 	// Horizontal lays bars and box plots along, not up.
 	Horizontal bool
-	Series     []Series
+	// Smooth curves lines through their points, never past the values
+	// either side, rather than drawing them straight.
+	Smooth bool
+	Series []Series
 	// Format writes a value in tooltips and the table view; nil writes it
 	// as a number to its own precision. Axes label their ticks to the
 	// ticks' step.

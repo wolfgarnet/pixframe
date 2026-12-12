@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/chart"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/form"
 	"github.com/wolfgarnet/goreview/coreframe/look"
@@ -54,7 +55,7 @@ func TestMenuAndStatusBar(t *testing.T) {
 func TestHelpFromTheMenu(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
-	example.menus.OpenMenu(3, true)
+	example.menus.OpenMenu(4, true)
 	example.menus.Key(ebiten.KeyEnter, coreframe.Modifiers{})
 	assert.True(t, example.help.IsOpen())
 	assert.Contains(t, example.help.Shown(), "light the menu bar")
@@ -227,4 +228,33 @@ func TestAFailedExportPasses(t *testing.T) {
 	require.True(t, example.finder.Submit())
 	assert.Contains(t, example.window.Notices.Notice(), "Not exported: ")
 	assert.Empty(t, example.window.Notices.Problem(), "no problem that stays")
+}
+
+func TestChartInPlaceOfTheTable(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.menus.OpenMenu(3, true)
+	example.menus.Key(ebiten.KeyEnter, coreframe.Modifiers{}) // Chart, Bars
+	require.True(t, example.charting)
+	shown := example.sold.Chart()
+	assert.Equal(t, chart.Bars, shown.Kind)
+	require.Len(t, shown.Series, 3, "a series a market")
+	assert.Equal(t, "Harbour", shown.Series[0].Name)
+	total := 0
+	for _, series := range shown.Series {
+		total += len(series.Points)
+	}
+	assert.Equal(t, len(example.allSales), total, "every sale shown is charted")
+	assert.Contains(t, example.beside.Children(), example.sold)
+	assert.NotContains(t, example.beside.Children(), example.sales)
+	assert.True(t, example.sales.GetWidget().Rect.Empty(), "the table taken out has no place to take keys or the mouse in")
+
+	example.showChart(chart.Lines, false)
+	assert.Equal(t, chart.Lines, example.sold.Chart().Kind)
+	assert.Len(t, example.beside.Children(), 2, "the chart swaps for the table, not beside it")
+	example.showTable()
+	assert.False(t, example.charting)
+	assert.Contains(t, example.beside.Children(), example.sales)
+	assert.True(t, example.sold.GetWidget().Rect.Empty())
+	require.NoError(t, example.window.Update())
 }
