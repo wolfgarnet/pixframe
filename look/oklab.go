@@ -101,3 +101,18 @@ func Over(colour color.Color, background color.Color) color.Color {
 	}
 	return color.NRGBA{blend(top.R, under.R), blend(top.G, under.G), blend(top.B, under.B), 0xff}
 }
+
+// Lightness is a colour's OKLab lightness, 0 for black to 1 for white,
+// as the eye sees it: whether a background is light or dark.
+func Lightness(colour color.Color) float64 {
+	return toOklab(nrgba(colour)).lightness
+}
+
+// Difference is how far apart two colours look: their distance in OKLab,
+// times 100. Under 2 is hard to see; 15 apart reads as two colours.
+func Difference(first color.Color, second color.Color) float64 {
+	one, other := toOklab(nrgba(first)), toOklab(nrgba(second))
+	return 100 * math.Sqrt(math.Pow(one.lightness-other.lightness, 2)+
+		math.Pow(one.greenRed-other.greenRed, 2)+
+		math.Pow(one.blueYellow-other.blueYellow, 2))
+}

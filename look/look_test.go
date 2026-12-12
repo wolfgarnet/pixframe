@@ -214,3 +214,29 @@ func mustParse(t *testing.T, text string) color.NRGBA {
 	require.NoError(t, err)
 	return colour
 }
+
+func TestLightnessAndDifference(t *testing.T) {
+	assert.InDelta(t, 0, Lightness(color.Black), 0.001)
+	assert.InDelta(t, 1, Lightness(color.White), 0.001)
+	assert.Greater(t, Lightness(Light.Background), 0.5)
+	assert.Less(t, Lightness(Dark.Background), 0.5)
+
+	tests := []struct {
+		name          string
+		first, second color.Color
+		low, high     float64
+	}{
+		{"the same", hex(0x257de0), hex(0x257de0), 0, 0.001},
+		{"black and white", color.Black, color.White, 99.9, 100.1},
+		{"blue and orange", hex(0x257de0), hex(0xf47230), 15, 100},
+		{"a step apart", hex(0x808080), hex(0x818181), 0, 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			difference := Difference(test.first, test.second)
+			assert.GreaterOrEqual(t, difference, test.low)
+			assert.LessOrEqual(t, difference, test.high)
+			assert.InDelta(t, difference, Difference(test.second, test.first), 0.0001)
+		})
+	}
+}
