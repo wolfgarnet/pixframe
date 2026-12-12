@@ -14,6 +14,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/ebitenui/ebitenui/image"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -83,6 +84,18 @@ type Stack struct {
 	// pressedCopy whether it went down on the field's copy icon.
 	pressed     int
 	pressedCopy bool
+	// looks are the rounded box and title bar, made in the colours they
+	// were made with, again when the theme's change.
+	looks looks
+}
+
+// looks are a modal's rounded images and the colours they were made in.
+type looks struct {
+	colours [3]color.NRGBA
+	scale   float64
+	border  *image.NineSlice
+	panel   *image.NineSlice
+	title   *image.NineSlice
 }
 
 // modal is a detail on show.
@@ -487,23 +500,78 @@ func (stack *Stack) fieldAt(shown *modal, point stdimage.Point) int {
 
 // drawing ------------------------------------------------------------
 
-// draw draws the modals, lowest first, each dimming what is under it.
+// radius is how round a modal's corners are.
+func (stack *Stack) radius() int { return int(8 * stack.scale()) }
+
+// stripe is how wide the stripe down the picked field's left edge is.
+func (stack *Stack) stripe() int { return max(2, int(math.Round(3*stack.scale()))) }
+
+// currentLooks are the rounded images in the theme's colours now, made
+// again when those have changed since they were made.
+func (stack *Stack) currentLooks() looks {
+	theme := stack.kit.Theme
+	colours := [3]color.NRGBA{nrgba(theme.Border), nrgba(theme.HeaderBackground), nrgba(theme.ButtonOn)}
+	if stack.looks.panel == nil || stack.looks.colours != colours || stack.looks.scale != stack.scale() {
+		radius := stack.radius()
+		stack.looks = looks{
+			colours: colours,
+			scale:   stack.scale(),
+			border:  widgets.RoundedImage(colours[0], nil, radius+int(max(1, math.Round(stack.scale()))), 0),
+			panel:   widgets.RoundedImage(colours[1], nil, radius, 0),
+			title:   widgets.RoundedImage(colours[2], nil, radius, 0),
+		}
+	}
+	return stack.looks
+}
+
+func nrgba(colour color.Color) color.NRGBA {
+	return color.NRGBAModel.Convert(colour).(color.NRGBA)
+}
+
+// draw draws the modals, lowest first, each dimming what is under it: a
+// box with rounded corners and a thin border, its title on a bar across
+// the top while the title is on show.
 func (stack *Stack) draw(screen *ebiten.Image) {
 	theme := stack.kit.Theme
 	bounds := screen.Bounds()
+	made := stack.currentLooks()
 	for _, shown := range stack.modals {
 		stack.layOut(shown)
 		fill(screen, bounds, theme.Overlay)
 		border := int(max(1, math.Round(stack.scale())))
-		fill(screen, shown.box.Inset(-border), theme.Border)
-		fill(screen, shown.box, theme.HeaderBackground)
+		drawSlice(screen, made.border, shown.box.Inset(-border))
+		drawSlice(screen, made.panel, shown.box)
+		if bar := stack.titleBar(shown); !bar.Empty() {
+			// Rounded at the top only: the bar's lower corners meet the box.
+			drawSlice(screen, made.title, bar)
+			fill(screen, stdimage.Rect(bar.Min.X, bar.Max.Y-stack.radius(), bar.Max.X, bar.Max.Y), theme.ButtonOn)
+		}
 		stack.drawLines(screen, shown, shown == stack.modals[len(stack.modals)-1])
 	}
 }
 
-// drawLines draws a modal's lines on show: the title and headings, then
-// labels dim and values in the text colour, links in the link colour and
-// underlined. The picked field is lit in the top modal.
+// titleBar is the bar behind a modal's title, the width of its box and
+// down to half way into the gap after the title; empty when the title is
+// scrolled away.
+func (stack *Stack) titleBar(shown *modal) stdimage.Rectangle {
+	if shown.top > 0 {
+		return stdimage.Rectangle{}
+	}
+	bottom := float64(shown.box.Min.Y) + stack.padding() + stack.lineHeight() + stack.padding()/2
+	return stdimage.Rect(shown.box.Min.X, shown.box.Min.Y, shown.box.Max.X, int(bottom))
+}
+
+func drawSlice(screen *ebiten.Image, slice *image.NineSlice, rect stdimage.Rectangle) {
+	slice.Draw(screen, rect.Dx(), rect.Dy(), func(options *ebiten.DrawImageOptions) {
+		options.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
+	})
+}
+
+// drawLines draws a modal's lines on show: the title on its bar, a
+// section's heading in the accent colour with a rule to the right edge,
+// then labels dim and values in the text colour, links in the link colour
+// and underlined. The picked field is lit in the top modal, with a stripe
+// down its left edge.
 func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
 	theme := stack.kit.Theme
 	all := fields(shown.detail)
@@ -518,15 +586,20 @@ func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
 		current := shown.lines[at]
 		top := float64(shown.box.Min.Y) + stack.padding() + float64(row)*stack.lineHeight()
 		if current.field < 0 {
-			colour := theme.Text
-			if at > 0 {
-				colour = theme.Dim // a section's heading
+			if at == 0 {
+				stack.drawText(canvas, current.value, left, top, theme.Strong)
+				continue
 			}
-			stack.drawText(canvas, current.value, left, top, colour)
+			stack.drawText(canvas, current.value, left, top, theme.Accent)
+			if rule := stack.headingRule(shown, current.value, top); !rule.Empty() {
+				fill(canvas, rule, theme.Border)
+			}
 			continue
 		}
 		if isTop && current.field == shown.picked {
-			fill(canvas, stdimage.Rect(shown.box.Min.X, int(top), shown.box.Max.X, int(top+stack.lineHeight())), theme.ListFocused)
+			band := stdimage.Rect(shown.box.Min.X, int(top), shown.box.Max.X, int(top+stack.lineHeight()))
+			fill(canvas, band, theme.ListFocused)
+			fill(canvas, stdimage.Rect(band.Min.X, band.Min.Y, band.Min.X+stack.stripe(), band.Max.Y), theme.Accent)
 		}
 		stack.drawText(canvas, current.label, left, top, theme.Dim)
 		colour := theme.Text
@@ -550,6 +623,23 @@ func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
 			widgets.DrawCopyIcon(canvas, box, ink, paper, stack.scale())
 		}
 	}
+}
+
+// headingRule is the line after a section's heading, from a space past
+// its text to the box's padding, half way down its line; empty for a gap
+// or when there is no room.
+func (stack *Stack) headingRule(shown *modal, heading string, top float64) stdimage.Rectangle {
+	if heading == "" {
+		return stdimage.Rectangle{}
+	}
+	start := float64(shown.box.Min.X) + stack.padding() + text.Advance(heading+" ", *stack.face)
+	end := float64(shown.box.Max.X) - stack.padding()
+	if start >= end {
+		return stdimage.Rectangle{}
+	}
+	thickness := max(1, math.Round(stack.scale()))
+	middle := math.Round(top + stack.lineHeight()/2)
+	return stdimage.Rect(int(start), int(middle), int(end), int(middle+thickness))
 }
 
 func (stack *Stack) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {

@@ -194,3 +194,42 @@ func TestCopyIcon(t *testing.T) {
 	screen := ebiten.NewImage(1000, 800)
 	stack.draw(screen) // draws the icons without failing
 }
+
+// The title's bar spans the box's top while the title shows, and is gone
+// once it scrolls away.
+func TestTitleBar(t *testing.T) {
+	stack, _ := testStack(t)
+	stack.Show(employee)
+	shown := stack.modals[0]
+	stack.layOut(shown)
+	bar := stack.titleBar(shown)
+	assert.Equal(t, shown.box.Min, bar.Min)
+	assert.Equal(t, shown.box.Max.X, bar.Max.X)
+	assert.Greater(t, float64(bar.Dy()), stack.lineHeight(), "the title's line and some")
+	shown.top = 1
+	assert.True(t, stack.titleBar(shown).Empty())
+}
+
+// A section's heading has a rule from past its text to the box's padding;
+// a gap has none.
+func TestHeadingRule(t *testing.T) {
+	stack, _ := testStack(t)
+	stack.Show(employee)
+	shown := stack.modals[0]
+	stack.layOut(shown)
+	rule := stack.headingRule(shown, "Employments", 100)
+	assert.Equal(t, shown.box.Max.X-int(stack.padding()), rule.Max.X)
+	assert.Greater(t, float64(rule.Min.X), float64(shown.box.Min.X)+stack.padding(), "after the heading")
+	assert.Equal(t, 1, rule.Dy())
+	assert.True(t, stack.headingRule(shown, "", 100).Empty())
+}
+
+// The rounded looks are made once, and again when the theme's colours
+// change in place.
+func TestLooksFollowTheTheme(t *testing.T) {
+	stack, _ := testStack(t)
+	first := stack.currentLooks()
+	assert.Same(t, first.panel, stack.currentLooks().panel, "kept")
+	*stack.kit.Theme = look.Light
+	assert.NotSame(t, first.panel, stack.currentLooks().panel, "made again in the new colours")
+}

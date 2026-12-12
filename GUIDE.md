@@ -250,7 +250,9 @@ them.
 value can be a `Link{Kind, ID}`. The framework never fetches: following
 a link calls `OnLink(link)`, and the app shows what it found with
 `Show(detail)`, at once or when a background query is done. Each opens on
-top; Escape goes back one.
+top; Escape goes back one. A detail is a box with rounded corners, its title on a
+bar in the lit button colour, each section's heading in the accent colour
+with a rule, and the picked field with an accent stripe.
 
 **Tables** (`table`): columns of a `Kind` (text, date, time, integer,
 decimal, float, ID) and rows of cells. A cell is its text as shown plus
