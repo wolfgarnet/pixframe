@@ -616,20 +616,20 @@ func (modal *Modal) inset() float64 { return 6 * modal.scale() }
 
 // layout is where the parts of a form are.
 type layout struct {
-	box        stdimage.Rectangle
-	title      []string
-	text       []string
-	textTop    float64
-	labelLeft  float64
+	box       stdimage.Rectangle
+	title     []string
+	text      []string
+	textTop   float64
+	labelLeft float64
 	// description is the focused field's description, wrapped, and where
 	// it starts: under the fields, in room kept for the longest one.
 	description    []string
 	descriptionTop float64
-	fields     []stdimage.Rectangle
-	problemTop []float64
-	submit     stdimage.Rectangle
-	cancel     stdimage.Rectangle
-	hintTop    float64
+	fields         []stdimage.Rectangle
+	problemTop     []float64
+	submit         stdimage.Rectangle
+	cancel         stdimage.Rectangle
+	hintTop        float64
 }
 
 // layOut places the form: its title, a row per field with its problem

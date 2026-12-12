@@ -238,9 +238,9 @@ a colour of the app's own.
 **Status bar** (`status`): `Left` is the app's state, `Right` a quiet
 hint; a notice or problem replaces `Left` while it shows. `Alert` draws
 the bar in the problem colour, for a mode that must not be missed, such
-as one that changes data. `Background` and `Text` draw it in a colour of the
-app's own; a notice then shows in that text colour, and a problem turns
-the whole bar the problem colour.
+as one that changes data. `Background` and `Text` draw it in a colour
+of the app's own; a notice then shows in that text colour, and a
+problem turns the whole bar the problem colour.
 
 **Help page** (`help`): sections of keys and what they do. `Register`
 binds ? and F1. Keep it in step with the keys; it is how people learn
@@ -250,9 +250,9 @@ them.
 value can be a `Link{Kind, ID}`. The framework never fetches: following
 a link calls `OnLink(link)`, and the app shows what it found with
 `Show(detail)`, at once or when a background query is done. Each opens on
-top; Escape goes back one. A detail is a box with rounded corners, its title on a
-bar in the lit button colour, each section's heading in the accent colour
-with a rule, and the picked field with an accent stripe.
+top; Escape goes back one. A detail is a box with rounded corners, its
+title on a bar in the lit button colour, each section's heading in the
+accent colour with a rule, and the picked field with an accent stripe.
 
 **Tables** (`table`): columns of a `Kind` (text, date, time, integer,
 decimal, float, ID) and rows of cells. A cell is its text as shown plus
@@ -319,10 +319,10 @@ menu item: wrapped rows show every column but fewer rows.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
-`widgets` (house-style lists, buttons, rounded buttons, tooltips, resizable panes),
-`markdown` (Markdown as coloured text), `palette` (fuzzy matching),
-`textedit` (multi-line text), `atomicfile` (files written whole or not
-at all), `notice`, `fonts`.
+`widgets` (house-style lists, buttons, rounded buttons, tooltips,
+resizable panes), `markdown` (Markdown as coloured text), `palette`
+(fuzzy matching), `textedit` (multi-line text), `atomicfile` (files
+written whole or not at all), `notice`, `fonts`.
 
 ## Pitfalls
 

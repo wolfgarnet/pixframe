@@ -373,8 +373,9 @@ func (table *Table) moveCursor(by int) {
 	table.keepCursorShown()
 }
 
-// tick keeps the lines on show in range as the table and its lines change size, and scrolls to the
-// cursor when it moved by itself. The wheel scrolls past the cursor, so the cursor isn't followed
+// tick keeps the lines on show in range as the table and its lines
+// change size, and scrolls to the cursor when it moved by itself. The
+// wheel scrolls past the cursor, so the cursor isn't followed
 // otherwise.
 func (table *Table) tick() {
 	if table.revealCursor {
@@ -396,7 +397,8 @@ func (table *Table) keepCursorShown() {
 	table.keepTopInRange()
 }
 
-// keepTopInRange keeps the first line on show where a page of lines still fits below it.
+// keepTopInRange keeps the first line on show where a page of lines
+// still fits below it.
 func (table *Table) keepTopInRange() {
 	table.top = max(0, min(table.top, len(table.lines)-table.pageRows()))
 }
@@ -530,9 +532,6 @@ func (table *Table) copyAt(point stdimage.Point) (int, int, bool) {
 	return at, column, true
 }
 
-// copyIcon is the line, column and box of the copy icon on show: in the
-// cell under the mouse, at its right end, when its column has Copy and it
-// has text. The box is empty when there is none.
 // hovered is the line under the mouse and its column there, -1 for the
 // gutter; -1 lines when the mouse is off the lines.
 func (table *Table) hovered() (int, int) {
@@ -547,6 +546,9 @@ func (table *Table) hovered() (int, int) {
 	return at, table.columnAt(point)
 }
 
+// copyIcon is the line, column and box of the copy icon on show: in the
+// cell under the mouse, at its right end, when its column has Copy and it
+// has text. The box is empty when there is none.
 func (table *Table) copyIcon() (int, int, stdimage.Rectangle) {
 	point := table.pointer.point
 	if !point.In(table.widget.Rect) || table.inHeader(point) {

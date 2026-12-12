@@ -155,8 +155,9 @@ type Table struct {
 	cell   int
 	top    int
 	left   float64
-	// revealCursor says the cursor moved without the keys or the mouse, as when the lines are built
-	// again, so the next tick scrolls it into view.
+	// revealCursor says the cursor moved without the keys or the mouse,
+	// as when the lines are built again, so the next tick scrolls it
+	// into view.
 	revealCursor bool
 
 	// widths are the columns' widths in characters, from their texts;

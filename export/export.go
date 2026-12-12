@@ -129,6 +129,10 @@ func writeJSON(columns []table.Column, places []int, cells func(int, int) table.
 }
 
 func jsonValue(column table.Column, cell table.Cell) ([]byte, error) {
+	if cell.Out != "" {
+		// Exported as Out, which hides the value: a string, never the number.
+		return json.Marshal(cell.Text)
+	}
 	switch column.Kind {
 	case table.Integer, table.Decimal, table.Float:
 		shown := strings.TrimSpace(cell.Text)

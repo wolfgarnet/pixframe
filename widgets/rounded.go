@@ -42,11 +42,12 @@ func RoundedImage(fill color.Color, stripe color.Color, radius int, width int) *
 // corners.
 func drawRounded(onto *ebiten.Image, colour color.Color, radius int) {
 	size := float32(2*radius + 1)
-	r := float32(radius)
-	vector.DrawFilledRect(onto, r, 0, size-2*r, size, colour, false)
-	vector.DrawFilledRect(onto, 0, r, size, size-2*r, colour, false)
-	for _, centre := range [][2]float32{{r, r}, {size - r, r}, {r, size - r}, {size - r, size - r}} {
-		vector.DrawFilledCircle(onto, centre[0], centre[1], r, colour, true)
+	corner := float32(radius)
+	vector.DrawFilledRect(onto, corner, 0, size-2*corner, size, colour, false)
+	vector.DrawFilledRect(onto, 0, corner, size, size-2*corner, colour, false)
+	far := size - corner
+	for _, centre := range [][2]float32{{corner, corner}, {far, corner}, {corner, far}, {far, far}} {
+		vector.DrawFilledCircle(onto, centre[0], centre[1], corner, colour, true)
 	}
 }
 
