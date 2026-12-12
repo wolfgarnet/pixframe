@@ -47,6 +47,23 @@ type View struct {
 
 	path    vector.Path
 	options text.DrawOptions
+	// vertices and indices are an area's triangles, kept to draw the next
+	// without making them again; blank is white, which they are coloured
+	// over.
+	vertices []ebiten.Vertex
+	indices  []uint16
+	blank    *ebiten.Image
+}
+
+// white is a white image to draw triangles in a colour of their own.
+func (view *View) white() *ebiten.Image {
+	if view.blank == nil {
+		whole := ebiten.NewImage(3, 3)
+		whole.Fill(color.White)
+		// The middle pixel, so its edges don't bleed in.
+		view.blank = whole.SubImage(stdimage.Rect(1, 1, 2, 2)).(*ebiten.Image)
+	}
+	return view.blank
 }
 
 // New makes a chart's view, with nothing to show yet.
@@ -62,8 +79,10 @@ func New(kit widgets.Kit, face *text.Face) *View {
 	}
 }
 
-// SetChart shows a chart. Series hidden before show again.
+// SetChart shows a chart, its series past the colours folded into one
+// (see Fold). Series hidden before show again.
 func (view *View) SetChart(chart Chart) {
+	chart = Fold(chart)
 	view.chart = chart
 	view.data = frameOf(chart)
 	view.hidden = map[int]bool{}
@@ -187,6 +206,15 @@ func (view *View) palette() []color.Color {
 		}
 	}
 	return DefaultPalette(view.kit.Theme.Background)
+}
+
+// seriesColour is a series' colour: the quiet text colour for the rest
+// folded into one, so it doesn't read as one more series.
+func (view *View) seriesColour(series int, palette []color.Color) color.Color {
+	if view.chart.Series[series].Rest {
+		return view.kit.Theme.Dim
+	}
+	return Colour(view.chart.Series[series], series, palette)
 }
 
 // format writes a value as the chart asks.

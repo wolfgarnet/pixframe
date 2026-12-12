@@ -6,8 +6,8 @@ import (
 
 // hover is what the mouse is on: a place along X, a cell's index, and a
 // series at it; -1 for none. On categories, the place is the category and
-// the tooltip shows every series there; on a line chart's numbers, it is
-// a point of one series.
+// the tooltip shows every series there; on a line chart's numbers, and on
+// a scatter plot, it is a point of one series.
 type hover struct {
 	index, series int
 }
@@ -20,7 +20,7 @@ func (result *layout) hoverAt(data frame, x float64, y float64, reach float64) h
 	if result.message != "" || !result.plot.grown(reach).contains(x, y) {
 		return noHover
 	}
-	if result.x != nil {
+	if result.x != nil || result.kind == Scatter {
 		return result.nearestPoint(x, y, 3*reach)
 	}
 	index := result.categoryAt(x, y)
@@ -31,6 +31,11 @@ func (result *layout) hoverAt(data frame, x float64, y float64, reach float64) h
 	for _, placed := range result.bars {
 		if placed.index == index && placed.area.grown(reach/2).contains(x, y) {
 			found.series = placed.series
+		}
+	}
+	for _, mark := range result.boxes {
+		if mark.index == index && mark.reach(result.along).grown(reach/2).contains(x, y) {
+			found.series = mark.series
 		}
 	}
 	nearest := reach

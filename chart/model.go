@@ -5,8 +5,11 @@
 package chart
 
 import (
+	"cmp"
 	"fmt"
 	"image/color"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -104,6 +107,61 @@ type Series struct {
 	Summary *Summary
 	// Colour is the series' own colour; nil takes its slot's.
 	Colour color.Color
+	// Rest says the series is those past the colours folded into one,
+	// named Other and drawn in a quiet colour.
+	Rest bool
+}
+
+// otherName names the series the rest fold into.
+const otherName = "Other"
+
+// Fold keeps a chart to as many series as there are colours: past them,
+// the largest keep their own, in their order, and the rest fold into one,
+// Other, their points and values together. Points at one place add up,
+// so a folded series is their sum; a box plot's box takes in all their
+// values. A summary given can't be folded and is left out.
+func Fold(chart Chart) Chart {
+	if len(chart.Series) <= Slots {
+		return chart
+	}
+	sizes := make([]float64, len(chart.Series))
+	for index, series := range chart.Series {
+		for _, point := range series.Points {
+			sizes[index] += math.Abs(point.Y)
+		}
+		for _, value := range series.Values {
+			sizes[index] += math.Abs(value)
+		}
+	}
+	keep := largest(sizes, Slots-1)
+	folded := chart
+	folded.Series = nil
+	rest := Series{Name: otherName, Rest: true}
+	for index, series := range chart.Series {
+		if keep[index] {
+			folded.Series = append(folded.Series, series)
+			continue
+		}
+		rest.Points = append(rest.Points, series.Points...)
+		rest.Values = append(rest.Values, series.Values...)
+	}
+	folded.Series = append(folded.Series, rest)
+	return folded
+}
+
+// largest are the places of the count largest sizes; the earlier of two
+// the same size goes first.
+func largest(sizes []float64, count int) map[int]bool {
+	order := make([]int, len(sizes))
+	for index := range order {
+		order[index] = index
+	}
+	slices.SortStableFunc(order, func(left int, right int) int { return cmp.Compare(sizes[right], sizes[left]) })
+	kept := map[int]bool{}
+	for _, index := range order[:min(count, len(order))] {
+		kept[index] = true
+	}
+	return kept
 }
 
 // Point is a value at a place on X. Which of X, Time and Label is the

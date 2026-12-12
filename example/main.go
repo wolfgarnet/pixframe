@@ -523,6 +523,13 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(coreframe.Action{Name: "Stacked bars", Run: func() { example.showChart(chart.StackedBars, false) }}),
 			menu.Action(coreframe.Action{Name: "Bars laid along", Run: func() { example.showChart(chart.Bars, true) }}),
 			menu.Action(coreframe.Action{Name: "Lines", Run: func() { example.showChart(chart.Lines, false) }}),
+			menu.Action(coreframe.Action{Name: "Area", Run: func() { example.showChart(chart.Area, false) }}),
+			menu.Action(coreframe.Action{Name: "Kilos against sales", Run: func() {
+				example.showSetup(chart.Setup{Kind: chart.Scatter, X: "Kilos", Values: []string{"Sales"}})
+			}}),
+			menu.Action(coreframe.Action{Name: "Prices per fruit", Run: func() {
+				example.showSetup(chart.Setup{Kind: chart.Box, X: "Fruit", Values: []string{"Price"}, Split: "Market"})
+			}}),
 			menu.Separator,
 			menu.Action(coreframe.Action{Name: "Table", Run: example.showTable}),
 		}},
@@ -554,6 +561,21 @@ func (example *example) showChart(kind chart.Kind, along bool) {
 	for _, market := range markets {
 		shown.Series = append(shown.Series, chart.Series{Name: market, Points: byMarket[market]})
 	}
+	example.putChart(shown)
+}
+
+// showSetup charts the sales shown by a setup, in place of the table.
+func (example *example) showSetup(setup chart.Setup) {
+	shown, err := chart.FromTable(example.sales.Columns(), example.sales.Rows(), example.sales.Shown(), setup)
+	if err != nil {
+		example.window.Notices.Notify(err.Error())
+		return
+	}
+	example.putChart(shown)
+}
+
+// putChart shows a chart in place of the table.
+func (example *example) putChart(shown chart.Chart) {
 	example.sold.SetChart(shown)
 	if !example.charting {
 		// A widget hidden still takes its place, so the chart takes the

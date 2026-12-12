@@ -2,6 +2,7 @@ package chart
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -24,11 +25,14 @@ type frame struct {
 	cells      [][]cell
 }
 
-// cell is a series' value at a place on X.
+// cell is a series' value at a place on X. A box plot's cell has the
+// values there instead, and their summary.
 type cell struct {
 	x, y    float64
 	present bool
 	link    *detail.Link
+	values  []float64
+	summary *Summary
 }
 
 // numeric says whether X is a line of numbers rather than categories.
@@ -37,8 +41,12 @@ func (chart Chart) numeric() bool {
 }
 
 // frameOf lines a chart's series up on X. Two points of a series at one
-// place add up, as two sales of a month do.
+// place add up, as two sales of a month do; for a box plot they are the
+// values its box sums up.
 func frameOf(chart Chart) frame {
+	if chart.Kind == Box {
+		return boxFrameOf(chart)
+	}
 	if chart.numeric() {
 		result := frame{cells: make([][]cell, len(chart.Series))}
 		for index, series := range chart.Series {
@@ -137,4 +145,68 @@ func (chart Chart) categoriesOf() ([]string, func(Point) (int, bool)) {
 		at, ok := places[point.Label]
 		return at, ok
 	}
+}
+
+// boxFrameOf lines a box plot's series up: each place's points are the
+// values of one box. A series' Values, with no place, are a box named for
+// the series, and so is its Summary.
+func boxFrameOf(chart Chart) frame {
+	placed := chart
+	placed.Series = make([]Series, len(chart.Series))
+	for index, series := range chart.Series {
+		points := slices.Clone(series.Points)
+		for _, value := range series.Values {
+			points = append(points, Point{Label: series.Name, Y: value})
+		}
+		if series.Summary != nil {
+			// No value, only the place: Summarize leaves it out.
+			points = append(points, Point{Label: series.Name, Y: math.NaN()})
+		}
+		placed.Series[index] = Series{Name: series.Name, Points: points}
+	}
+	if placed.X == Numbers {
+		placed.X = Categories
+		for _, series := range placed.Series {
+			for at, point := range series.Points {
+				if point.Label == "" {
+					series.Points[at].Label = strconv.FormatFloat(point.X, 'f', -1, 64)
+				}
+			}
+		}
+	}
+	categories, place := placed.categoriesOf()
+	result := frame{categories: categories, cells: make([][]cell, len(placed.Series))}
+	for index, series := range placed.Series {
+		cells := make([]cell, len(categories))
+		for _, point := range series.Points {
+			at, ok := place(point)
+			if !ok {
+				continue
+			}
+			cells[at].values = append(cells[at].values, point.Y)
+			if cells[at].link == nil {
+				cells[at].link = point.Link
+			}
+		}
+		for at := range cells {
+			cells[at].x = float64(at)
+			if summary, ok := Summarize(cells[at].values); ok {
+				cells[at].summary = &summary
+			}
+		}
+		if own := chart.Series[index].Summary; own != nil {
+			if at := slices.Index(categories, series.Name); at >= 0 {
+				given := *own
+				cells[at].summary = &given
+			}
+		}
+		for at := range cells {
+			cells[at].present = cells[at].summary != nil
+			if cells[at].present {
+				cells[at].y = cells[at].summary.Median
+			}
+		}
+		result.cells[index] = cells
+	}
+	return result
 }

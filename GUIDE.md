@@ -317,9 +317,16 @@ row's field and the names then take one line per band, with a line
 between rows, and nothing scrolls sideways. Leave it to the user, from a
 menu item: wrapped rows show every column but fewer rows.
 
-**Charts** (`chart`): a `Chart` is a kind (bars, stacked bars and lines
-so far; area, scatter, box plot, donut and pie are on their way), a
-title, axis labels and series of points. X is `Categories` (a point's
+**Charts** (`chart`): a `Chart` is a kind (bars, stacked bars, lines,
+area, scatter and box plot; donut and pie are on their way), a title,
+axis labels and series of points. A box plot's points at one place are
+the values its box sums up (median, quartiles, whiskers at 1.5 box
+lengths, outliers); a series' `Values` with no place, or its `Summary`
+of numbers known already, is a box named for the series. Keep a scatter
+plot to three series: past that, colours are hard to tell apart where
+points mix. Past eight series, the seven largest keep their colours
+and the rest fold into one, Other, in a quiet colour (`Fold`): a split
+by a column of many values still reads. X is `Categories` (a point's
 `Label`), `Times` (grouped by `Period`: day, month, quarter, year, every
 period from the first to the last shown) or `Numbers`. Points at one
 place add up, so the app can hand over rows as they are. `Format`
@@ -337,7 +344,8 @@ charts a table's rows over the window, the marked ones when there are
 some, else those shown. A `chart.Setup` says how, by column name: the
 kind, the column along the bottom (a date by `Period`), the number
 columns measured, a column to split series by, and how rows at one
-place `Combine` (sum, count, average, least, most). `Open` charts by the
+place `Combine` (sum, count, average, least, most); a scatter plot
+shows each row, and a box plot sums them up itself. `Open` charts by the
 last answer (`SetLast`, `Last`), else the data source's (`SetInitial`),
 else asks with a form filled from a guess; an answer that no longer fits
 the table is said through `Done` and the form opens. `OpenForm` changes

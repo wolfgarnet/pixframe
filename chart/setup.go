@@ -3,6 +3,7 @@ package chart
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -98,6 +99,10 @@ func (combine *Combine) UnmarshalText(data []byte) error {
 	return nil
 }
 
+// raw says whether a kind shows each row's value rather than one value a
+// place: a scatter plot's points, a box plot's spread.
+func (kind Kind) raw() bool { return kind == Scatter || kind == Box }
+
 // Column kinds by what a chart does with them.
 
 func timeKind(kind table.Kind) bool { return kind == table.Date || kind == table.Time }
@@ -133,6 +138,9 @@ func (setup Setup) Check(columns []table.Column) error {
 		return fmt.Errorf("the table has no column %q", setup.X)
 	case !fitsX(x.Kind):
 		return fmt.Errorf("%s can't run along the bottom", setup.X)
+	}
+	if setup.Kind.raw() && setup.Combine == Count {
+		return fmt.Errorf("a %s shows each value, so it needs a column to measure, not a count", setup.Kind)
 	}
 	if setup.Combine != Count && len(setup.Values) == 0 {
 		return fmt.Errorf("no column to measure; pick one, or count rows")
@@ -198,10 +206,12 @@ func Guess(columns []table.Column) Setup {
 
 // FromTable charts rows of a table by a setup: places are the rows' places
 // in rows, as Table.Shown and Table.Marked give them. Rows at one place
-// on X combine into one value a series; series split by a column are in
-// the order of its values, so a series' colour stays when rows are
-// filtered away. A row with no value in a measured column is left out of
-// that series.
+// on X combine into one value a series, but for a scatter plot, which
+// shows each row, and a box plot, whose box sums them up. Series split by
+// a column are in the order of its values, so a series' colour stays when
+// rows are filtered away. A row with nothing along the bottom is left
+// out, and one with no value in a measured column is left out of that
+// series.
 func FromTable(columns []table.Column, rows []table.Row, places []int, setup Setup) (Chart, error) {
 	if err := setup.Check(columns); err != nil {
 		return Chart{}, fmt.Errorf("charting the table: %w", err)
@@ -228,7 +238,7 @@ func FromTable(columns []table.Column, rows []table.Row, places []int, setup Set
 	if len(measured) == 1 {
 		result.YLabel = measured[0]
 	}
-	if setup.Combine != Sum {
+	if setup.Combine != Sum && !setup.Kind.raw() {
 		result.YLabel = strings.TrimSpace(setup.Combine.String() + " " + strings.ToLower(result.YLabel))
 		result.YLabel = strings.ToUpper(result.YLabel[:1]) + result.YLabel[1:]
 	}
@@ -262,6 +272,9 @@ func FromTable(columns []table.Column, rows []table.Row, places []int, setup Set
 			continue
 		}
 		x := cells[xAt]
+		if x.Text == "" {
+			continue // no place along the bottom
+		}
 		point := Point{Label: x.Text, X: x.Number, Time: x.Time}
 		placeKey := x.Text
 		switch result.X {
@@ -310,14 +323,59 @@ func FromTable(columns []table.Column, rows []table.Row, places []int, setup Set
 			return cmp.Compare(slices.Index(measured, left), slices.Index(measured, right))
 		})
 	}
+	// Past the colours, the series with least fold into one, from their
+	// rows, so an average of the rest is the average of their rows.
+	rest := len(names) > Slots
+	if rest {
+		sizes := make([]float64, len(names))
+		for _, found := range order {
+			at := slices.Index(names, found.series)
+			for _, value := range groups[found].values {
+				sizes[at] += math.Abs(value)
+			}
+		}
+		keep := largest(sizes, Slots-1)
+		var kept []string
+		for index, name := range names {
+			if keep[index] {
+				kept = append(kept, name)
+			}
+		}
+		var folded []key
+		for _, found := range order {
+			if slices.Contains(kept, found.series) {
+				folded = append(folded, found)
+				continue
+			}
+			into := key{series: otherName, place: found.place}
+			current, ok := groups[into]
+			if !ok {
+				current = &group{point: groups[found].point}
+				groups[into] = current
+				folded = append(folded, into)
+			}
+			current.values = append(current.values, groups[found].values...)
+		}
+		names, order = append(kept, otherName), folded
+	}
 	bySeries := map[string][]Point{}
 	for _, found := range order {
 		current := groups[found]
+		if setup.Kind.raw() {
+			// Each value is a point: a scatter plot shows them all, a
+			// box sums them up itself.
+			for _, value := range current.values {
+				point := current.point
+				point.Y = value
+				bySeries[found.series] = append(bySeries[found.series], point)
+			}
+			continue
+		}
 		current.point.Y = combineValues(setup.Combine, current.values)
 		bySeries[found.series] = append(bySeries[found.series], current.point)
 	}
-	for _, name := range names {
-		result.Series = append(result.Series, Series{Name: name, Points: bySeries[name]})
+	for index, name := range names {
+		result.Series = append(result.Series, Series{Name: name, Points: bySeries[name], Rest: rest && index == len(names)-1})
 	}
 	return result, nil
 }

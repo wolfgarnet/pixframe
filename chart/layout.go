@@ -108,6 +108,12 @@ type layout struct {
 	categoryLabels []label
 	bars           []bar
 	lines          [][]linePoint
+	boxes          []boxMark
+	// kind is the chart's kind: how marks are drawn and found.
+	kind Kind
+	// base is where an area's fill fades to: zero, or the plot's edge
+	// nearest it.
+	base float64
 	// message is shown instead of a chart that can't be drawn yet, or
 	// has nothing to show.
 	message string
@@ -123,15 +129,27 @@ const (
 	maxBandFill = 0.75
 )
 
-// horizontal says whether the categories run down the side: bars laid
-// along.
+// horizontal says whether the categories run down the side: bars and
+// boxes laid along.
 func (chart Chart) horizontal() bool {
-	return chart.Horizontal && (chart.Kind == Bars || chart.Kind == StackedBars)
+	return chart.Horizontal && (chart.Kind == Bars || chart.Kind == StackedBars || chart.Kind == Box)
 }
 
 // drawable says whether this version draws the kind.
 func (kind Kind) drawable() bool {
-	return kind == Bars || kind == StackedBars || kind == Lines
+	return kind != Donut && kind != Pie
+}
+
+// banded says whether a kind's marks fill a share of each category's
+// stretch, rather than sit at its middle.
+func (kind Kind) banded() bool {
+	return kind == Bars || kind == StackedBars || kind == Box
+}
+
+// fromZero says whether a kind's marks start at zero, so its scale must
+// take zero in.
+func (kind Kind) fromZero() bool {
+	return kind == Bars || kind == StackedBars || kind == Area
 }
 
 // lay works out a chart's layout in an area, leaving out the series
@@ -139,7 +157,7 @@ func (kind Kind) drawable() bool {
 func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics) layout {
 	scale := measure.scale
 	inner := area.grown(-padding * scale)
-	result := layout{}
+	result := layout{kind: chart.Kind}
 	if inner.width() <= 0 || inner.height() <= 0 {
 		return result
 	}
@@ -169,7 +187,7 @@ func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics
 		result.message = "Nothing to show"
 		return result
 	}
-	if chart.Kind == Bars || chart.Kind == StackedBars {
+	if chart.Kind.fromZero() {
 		low, high = WithZero(low, high)
 	}
 	gap := tickGap * scale
@@ -180,7 +198,7 @@ func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics
 		result.layUp(chart, data, box{inner.left, top, inner.right, bottom}, low, high, measure)
 	}
 	if result.plot.width() <= gap || result.plot.height() <= gap {
-		return layout{title: result.title, legend: result.legend, message: "Too small to show"}
+		return layout{kind: chart.Kind, title: result.title, legend: result.legend, message: "Too small to show"}
 	}
 	result.placeMarks(chart, data, hidden, scale)
 	return result
@@ -239,7 +257,11 @@ func valueReach(chart Chart, data frame, hidden map[int]bool) (float64, float64,
 				continue
 			}
 			for _, current := range cells {
-				if current.present {
+				switch {
+				case current.summary != nil:
+					least, most := current.summary.Reach()
+					low, high = min(low, least), max(high, most)
+				case current.present:
 					low, high = min(low, current.y), max(high, current.y)
 				}
 			}
@@ -341,10 +363,10 @@ func (result *layout) layAlong(chart Chart, data frame, area box, low float64, h
 	}
 }
 
-// bandGap is the part of a category's stretch left between bars: none
-// for lines, whose points sit in the middle.
+// bandGap is the part of a category's stretch left between bars and
+// boxes: none for lines and points, which sit in the middle.
 func bandGap(chart Chart) float64 {
-	if chart.Kind == Lines {
+	if !chart.Kind.banded() {
 		return 0
 	}
 	return 1 - maxBandFill
@@ -393,8 +415,11 @@ func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, s
 		result.placeBars(data, shown, scale)
 	case StackedBars:
 		result.placeStacks(data, shown, scale)
-	case Lines:
+	case Lines, Area, Scatter:
 		result.placeLines(data, shown)
+		result.base = result.valueAt(max(result.value.Low, min(result.value.High, 0)))
+	case Box:
+		result.placeBoxes(data, shown, scale)
 	}
 }
 
@@ -530,4 +555,55 @@ func (result *layout) xAt(current cell, index int) float64 {
 		return result.x.At(current.x, result.plot.left, result.plot.right)
 	}
 	return result.bands[index].Middle()
+}
+
+// boxMark is a box plot's box, of a series at a category: where its
+// numbers fall on the value axis, across a stretch of the category axis.
+type boxMark struct {
+	series, index             int
+	across                    Band
+	low, q1, median, q3, high float64
+	outliers                  []float64
+}
+
+// area is the box from the first quartile to the third.
+func (mark boxMark) area(along bool) box {
+	if along {
+		return box{min(mark.q1, mark.q3), mark.across.Start, max(mark.q1, mark.q3), mark.across.Start + mark.across.Width}
+	}
+	return box{mark.across.Start, min(mark.q1, mark.q3), mark.across.Start + mark.across.Width, max(mark.q1, mark.q3)}
+}
+
+// reach is the box with its whiskers, where the mouse finds it.
+func (mark boxMark) reach(along bool) box {
+	if along {
+		return box{min(mark.low, mark.high), mark.across.Start, max(mark.low, mark.high), mark.across.Start + mark.across.Width}
+	}
+	return box{mark.across.Start, min(mark.low, mark.high), mark.across.Start + mark.across.Width, max(mark.low, mark.high)}
+}
+
+// placeBoxes places a box a series in each category, side by side as
+// grouped bars are.
+func (result *layout) placeBoxes(data frame, shown []int, scale float64) {
+	for index, band := range result.bands {
+		parts := []Band{band}
+		if len(shown) > 1 {
+			parts = band.Split(len(shown), 3*barGap*scale)
+		}
+		for place, series := range shown {
+			summary := data.cells[series][index].summary
+			if summary == nil {
+				continue
+			}
+			mark := boxMark{
+				series: series, index: index, across: parts[place],
+				low: result.valueAt(summary.Low), q1: result.valueAt(summary.Q1), median: result.valueAt(summary.Median),
+				q3: result.valueAt(summary.Q3), high: result.valueAt(summary.High),
+			}
+			for _, outlier := range summary.Outliers {
+				mark.outliers = append(mark.outliers, result.valueAt(outlier))
+			}
+			result.boxes = append(result.boxes, mark)
+		}
+	}
 }

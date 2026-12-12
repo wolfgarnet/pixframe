@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 
@@ -20,7 +21,8 @@ const (
 	tooltipPad    = 8
 	// dotSpacing is how far apart a line's points must be to show as
 	// dots; closer, only the one hovered does.
-	dotSpacing = 14
+	dotSpacing    = 14
+	scatterRadius = 4
 )
 
 // Render is part of ebitenui's widget interface: the chart in the theme's
@@ -50,6 +52,10 @@ func (view *View) Render(screen *ebiten.Image) {
 	view.drawGrid(canvas, laid)
 	view.drawHoverBand(canvas, laid)
 	view.drawBars(canvas, laid, palette)
+	view.drawBoxes(canvas, laid, palette)
+	if laid.kind == Area {
+		view.drawAreas(canvas, laid, palette)
+	}
 	view.drawLines(canvas, laid, palette)
 	for _, placed := range laid.valueLabels {
 		view.drawText(canvas, placed, theme.Dim)
@@ -70,7 +76,7 @@ func (view *View) Render(screen *ebiten.Image) {
 func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color.Color) {
 	theme := view.kit.Theme
 	for _, entry := range laid.legend {
-		colour := Colour(view.chart.Series[entry.series], entry.series, palette)
+		colour := view.seriesColour(entry.series, palette)
 		radius := 2 * view.kit.Scale
 		view.path.Reset()
 		roundedBox(&view.path, entry.swatch, [4]float64{radius, radius, radius, radius})
@@ -111,16 +117,17 @@ func (view *View) drawGrid(canvas *ebiten.Image, laid *layout) {
 	}
 }
 
-// drawHoverBand shades the category under the mouse, or for lines draws a
-// line down through it.
+// drawHoverBand shades the category under the mouse, or for lines and
+// areas draws a line down through it. A scatter plot's point needs
+// neither.
 func (view *View) drawHoverBand(canvas *ebiten.Image, laid *layout) {
 	index := view.hovered.index
-	if index < 0 {
+	if index < 0 || laid.kind == Scatter {
 		return
 	}
 	theme := view.kit.Theme
 	plot := laid.plot
-	if view.chart.Kind == Lines {
+	if laid.kind == Lines || laid.kind == Area {
 		x := laid.crossAt(view.data, view.hovered)
 		width := float32(max(1, math.Round(view.kit.Scale)))
 		vector.FillRect(canvas, float32(math.Round(x)), float32(plot.top), width, float32(plot.height()), tint(theme.Dim, theme.Background, 0.5), false)
@@ -153,7 +160,7 @@ func (result *layout) crossAt(data frame, hovered hover) float64 {
 // markColour is a series' colour, faded when another series is hovered,
 // so the one under the mouse stands out.
 func (view *View) markColour(series int, palette []color.Color) color.Color {
-	colour := Colour(view.chart.Series[series], series, palette)
+	colour := view.seriesColour(series, palette)
 	if view.hovered.series >= 0 && view.hovered.series != series {
 		return tint(colour, view.kit.Theme.Background, 0.45)
 	}
@@ -192,11 +199,19 @@ func endCorners(end side, radius float64) [4]float64 {
 	return [4]float64{radius, radius, 0, 0}
 }
 
+// pointHover says whether the mouse finds single points rather than
+// places: on numbers, and on a scatter plot.
+func (result *layout) pointHover() bool { return result.x != nil || result.kind == Scatter }
+
 func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.Color) {
 	scale := view.kit.Scale
 	theme := view.kit.Theme
 	for _, run := range laid.lines {
 		colour := view.markColour(run[0].series, palette)
+		if laid.kind == Scatter {
+			view.drawPoints(canvas, laid, run, colour)
+			continue
+		}
 		view.path.Reset()
 		view.path.MoveTo(float32(run[0].x), float32(run[0].y))
 		if view.chart.Smooth {
@@ -214,7 +229,7 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 		}
 		sparse := len(run) == 1 || (run[len(run)-1].x-run[0].x)/float64(len(run)-1) >= dotSpacing*scale
 		for _, point := range run {
-			hovered := point.index == view.hovered.index && (laid.x == nil || point.series == view.hovered.series)
+			hovered := point.index == view.hovered.index && (!laid.pointHover() || point.series == view.hovered.series)
 			switch {
 			case hovered:
 				// A ring of the background sets the dot off the line.
@@ -225,6 +240,179 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 			}
 		}
 	}
+}
+
+// drawPoints draws a scatter plot's points: dots ringed in the
+// background, so those that overlap stay apart; the one hovered larger.
+func (view *View) drawPoints(canvas *ebiten.Image, laid *layout, run []linePoint, colour color.Color) {
+	scale := view.kit.Scale
+	background := view.kit.Theme.Background
+	for _, point := range run {
+		radius := float64(scatterRadius)
+		if point.index == view.hovered.index && point.series == view.hovered.series {
+			radius = hoverRadius + 1
+		}
+		vector.FillCircle(canvas, float32(point.x), float32(point.y), float32((radius+1.5)*scale), background, true)
+		vector.FillCircle(canvas, float32(point.x), float32(point.y), float32(radius*scale), colour, true)
+	}
+}
+
+// drawAreas fills under each line, its colour fading towards zero, so
+// the shape reads at a glance and lines over one another still show. The
+// lines are drawn over the fills.
+func (view *View) drawAreas(canvas *ebiten.Image, laid *layout, palette []color.Color) {
+	reach := max(math.Abs(laid.plot.top-laid.base), math.Abs(laid.plot.bottom-laid.base), 1)
+	for _, run := range laid.lines {
+		colour := color.NRGBAModel.Convert(view.seriesColour(run[0].series, palette)).(color.NRGBA)
+		strength := areaStrength
+		if view.hovered.series >= 0 && view.hovered.series != run[0].series {
+			strength *= 0.4
+		}
+		view.vertices, view.indices = areaTriangles(view.vertices[:0], view.indices[:0], curve(run, view.chart.Smooth), laid.base, reach, colour, strength)
+		canvas.DrawTriangles(view.vertices, view.indices, view.white(), &ebiten.DrawTrianglesOptions{AntiAlias: true})
+	}
+}
+
+// areaStrength is how opaque an area is where it is furthest from zero.
+const areaStrength = 0.4
+
+// curve is a line's run as points close enough together to fill under:
+// its points, or with smooth lines, steps along each curve between them.
+func curve(run []linePoint, smooth bool) [][2]float64 {
+	points := make([][2]float64, 0, len(run))
+	points = append(points, [2]float64{run[0].x, run[0].y})
+	if !smooth {
+		for _, point := range run[1:] {
+			points = append(points, [2]float64{point.x, point.y})
+		}
+		return points
+	}
+	const steps = 12
+	for index, control := range smoothControls(run) {
+		from, to := run[index], run[index+1]
+		for step := 1; step <= steps; step++ {
+			at := float64(step) / steps
+			rest := 1 - at
+			points = append(points, [2]float64{
+				rest*rest*rest*from.x + 3*rest*rest*at*control[0] + 3*rest*at*at*control[2] + at*at*at*to.x,
+				rest*rest*rest*from.y + 3*rest*rest*at*control[1] + 3*rest*at*at*control[3] + at*at*at*to.y,
+			})
+		}
+	}
+	return points
+}
+
+// areaTriangles are the triangles under a curve down to base: a strip a
+// step, cut where the curve crosses base so no strip twists. Each corner
+// is the colour at a strength by how far it is from base, so the fill
+// fades towards it.
+func areaTriangles(vertices []ebiten.Vertex, indices []uint16, points [][2]float64, base float64, reach float64, colour color.NRGBA, strength float64) ([]ebiten.Vertex, []uint16) {
+	corner := func(x float64, y float64) ebiten.Vertex {
+		alpha := float32(strength * math.Abs(y-base) / reach)
+		return ebiten.Vertex{
+			DstX: float32(x), DstY: float32(y), SrcX: 0, SrcY: 0,
+			ColorR: float32(colour.R) / 255, ColorG: float32(colour.G) / 255, ColorB: float32(colour.B) / 255, ColorA: alpha,
+		}
+	}
+	triangle := func(corners ...ebiten.Vertex) {
+		first := uint16(len(vertices))
+		vertices = append(vertices, corners...)
+		indices = append(indices, first, first+1, first+2)
+	}
+	for index := 1; index < len(points) && len(vertices) < 65530; index++ {
+		from, to := points[index-1], points[index]
+		above, below := from[1]-base, to[1]-base
+		if above*below < 0 {
+			cross := from[0] + (to[0]-from[0])*above/(above-below)
+			triangle(corner(from[0], from[1]), corner(cross, base), corner(from[0], base))
+			triangle(corner(cross, base), corner(to[0], to[1]), corner(to[0], base))
+			continue
+		}
+		triangle(corner(from[0], from[1]), corner(to[0], to[1]), corner(to[0], base))
+		triangle(corner(from[0], from[1]), corner(to[0], base), corner(from[0], base))
+	}
+	return vertices, indices
+}
+
+// drawBoxes draws box plots: the middle half as a box in the series'
+// colour, lightened, edged in it; the median across it, strong;
+// whiskers out to the furthest values within reach, with caps; and the
+// values past them as dots ringed in the background.
+func (view *View) drawBoxes(canvas *ebiten.Image, laid *layout, palette []color.Color) {
+	scale := view.kit.Scale
+	background := view.kit.Theme.Background
+	thin := float32(max(1, 1.5*scale))
+	for _, mark := range laid.boxes {
+		colour := view.markColour(mark.series, palette)
+		middle := mark.across.Middle()
+		capHalf := mark.across.Width / 4
+		line := func(fromAlong float64, fromAcross float64, toAlong float64, toAcross float64, width float32) {
+			if laid.along {
+				vector.StrokeLine(canvas, float32(fromAlong), float32(fromAcross), float32(toAlong), float32(toAcross), width, colour, true)
+				return
+			}
+			vector.StrokeLine(canvas, float32(fromAcross), float32(fromAlong), float32(toAcross), float32(toAlong), width, colour, true)
+		}
+		// Whiskers, from the box out, and their caps.
+		line(mark.low, middle, mark.q1, middle, thin)
+		line(mark.q3, middle, mark.high, middle, thin)
+		line(mark.low, middle-capHalf, mark.low, middle+capHalf, thin)
+		line(mark.high, middle-capHalf, mark.high, middle+capHalf, thin)
+
+		area := mark.area(laid.along)
+		radius := min(3*scale, area.width()/2, area.height()/2)
+		corners := [4]float64{radius, radius, radius, radius}
+		view.path.Reset()
+		roundedBox(&view.path, area, corners)
+		view.fill(canvas, tint(colour, background, 0.4))
+		view.stroke(canvas, colour, float64(thin))
+		line(mark.median, mark.across.Start, mark.median, mark.across.Start+mark.across.Width, float32(2.5*scale))
+
+		for _, outlier := range mark.outliers {
+			x, y := middle, outlier
+			if laid.along {
+				x, y = outlier, middle
+			}
+			vector.FillCircle(canvas, float32(x), float32(y), float32((dotRadius+1.5)*scale), background, true)
+			vector.FillCircle(canvas, float32(x), float32(y), float32(dotRadius*scale), colour, true)
+		}
+	}
+}
+
+// boxTooltip says a box's numbers: of the box hovered, or with none, each
+// series' median at the place.
+func (view *View) boxTooltip(palette []color.Color) (string, []tooltipRow) {
+	hovered := view.hovered
+	title := view.data.categories[hovered.index]
+	if hovered.series >= 0 {
+		summary := view.data.cells[hovered.series][hovered.index].summary
+		series := view.chart.Series[hovered.series]
+		if summary == nil {
+			return title, nil
+		}
+		rows := []tooltipRow{
+			{colour: view.seriesColour(hovered.series, palette), name: series.Name, value: fmt.Sprintf("%d values", summary.Count), strong: true},
+			{name: "Median", value: view.format(summary.Median), strong: true},
+			{name: "Middle half", value: view.format(summary.Q1) + " – " + view.format(summary.Q3)},
+			{name: "Whiskers", value: view.format(summary.Low) + " – " + view.format(summary.High)},
+			{name: "Mean", value: view.format(summary.Mean)},
+		}
+		if count := len(summary.Outliers); count > 0 {
+			rows = append(rows, tooltipRow{name: "Outliers", value: fmt.Sprint(count)})
+		}
+		return title, rows
+	}
+	var rows []tooltipRow
+	for index, series := range view.chart.Series {
+		summary := view.data.cells[index][hovered.index].summary
+		if view.hidden[index] || summary == nil {
+			continue
+		}
+		rows = append(rows, tooltipRow{
+			colour: view.seriesColour(index, palette), name: series.Name, value: "median " + view.format(summary.Median),
+		})
+	}
+	return title, rows
 }
 
 // tooltipRow is a line of the tooltip: a series' swatch, name and value.
@@ -241,12 +429,19 @@ func (view *View) tooltip(laid *layout, palette []color.Color) (string, []toolti
 	if hovered.index < 0 {
 		return "", nil
 	}
-	if laid.x != nil {
+	if laid.pointHover() {
 		series := view.chart.Series[hovered.series]
 		current := view.data.cells[hovered.series][hovered.index]
-		return FormatValue(current.x), []tooltipRow{{
-			colour: Colour(series, hovered.series, palette), name: series.Name, value: view.format(current.y), strong: true,
+		place := FormatValue(current.x)
+		if laid.x == nil {
+			place = view.data.categories[hovered.index]
+		}
+		return place, []tooltipRow{{
+			colour: view.seriesColour(hovered.series, palette), name: series.Name, value: view.format(current.y), strong: true,
 		}}
+	}
+	if laid.kind == Box {
+		return view.boxTooltip(palette)
 	}
 	var rows []tooltipRow
 	total, shown := 0.0, 0
@@ -258,7 +453,7 @@ func (view *View) tooltip(laid *layout, palette []color.Color) (string, []toolti
 		total += current.y
 		shown++
 		rows = append(rows, tooltipRow{
-			colour: Colour(series, index, palette), name: series.Name, value: view.format(current.y), strong: index == hovered.series,
+			colour: view.seriesColour(index, palette), name: series.Name, value: view.format(current.y), strong: index == hovered.series,
 		})
 	}
 	if view.chart.Kind == StackedBars && shown > 1 {

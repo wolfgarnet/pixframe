@@ -247,10 +247,13 @@ func (dialog *Dialog) openForm(start Setup) {
 			{Name: "split", Label: "Split by", Kind: form.Choice, Choices: splits, Value: split,
 				Description: "A column whose values become series of their own, as a series an account."},
 			{Name: "combine", Label: "Combine", Kind: form.Choice, Picker: form.Stepper, Choices: combines, Value: keep(start.Combine.String(), combines),
-				Description: "How the rows at one place make one value."},
+				Description: "How the rows at one place make one value. Scatter and box plots show them all."},
 		},
 		Check: func(values form.Values) (string, string) {
 			setup := setupOf(values, start.Title)
+			if setup.Kind.raw() && setup.Combine == Count {
+				return "combine", "A " + setup.Kind.String() + " shows each value; pick a column to measure"
+			}
 			if setup.Combine != Count && len(setup.Values) == 0 {
 				return "values", "Pick a column to measure, or count rows"
 			}
