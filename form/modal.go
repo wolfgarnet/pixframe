@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -15,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/goreview/coreframe/textedit"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
@@ -30,11 +32,10 @@ type Modal struct {
 	submit  func(values Values)
 	options text.DrawOptions
 
-	// texts are the fields' texts as typed, cursors where the cursor is in
-	// each, in characters; problems what is wrong with each, shown once
-	// the field was left or the form tried.
-	texts    []string
-	cursors  []int
+	// edits are the fields' texts as typed, each with its caret and
+	// selection; problems what is wrong with each, shown once the field
+	// was left or the form tried.
+	edits    []*textedit.Text
 	problems []string
 	focus    int
 	// quiet ignores characters for the first ticks: a character arrives a
@@ -46,10 +47,21 @@ type Modal struct {
 	dropped int
 	hovered int
 	pointer stdimage.Point
+	// dragging says a press in a text field is held, so moving selects;
+	// ticks counts the pointer's ticks, and lastClick and lastPlace are
+	// the last press's tick and offset, for a double-click.
+	dragging  bool
+	ticks     int
+	lastClick int
+	lastPlace int
 }
 
 // quietTicks is how many ticks a new form ignores typing.
 const quietTicks = 2
+
+// doubleClickTicks is the most ticks, of 60 a second, between the presses
+// of a double-click.
+const doubleClickTicks = 30
 
 // New makes a modal with no form open.
 func New(kit widgets.Kit, face *text.Face) *Modal {
@@ -98,20 +110,20 @@ func (modal *Modal) CursorAt(point stdimage.Point) coreframe.Cursor {
 func (modal *Modal) Open(form Form, submit func(values Values)) {
 	modal.form = &form
 	modal.submit = submit
-	modal.texts = make([]string, len(form.Fields))
-	modal.cursors = make([]int, len(form.Fields))
+	modal.edits = make([]*textedit.Text, len(form.Fields))
 	modal.problems = make([]string, len(form.Fields))
 	for index, field := range form.Fields {
 		value := field.Value
 		if field.Kind == Choice && value == "" && len(field.Choices) > 0 {
 			value = field.Choices[0]
 		}
-		modal.texts[index] = value
-		modal.cursors[index] = len([]rune(value))
+		modal.edits[index] = textedit.New(value)
 	}
 	modal.focus = 0
 	modal.quiet = quietTicks
 	modal.dropped = -1
+	modal.dragging = false
+	modal.lastClick = -doubleClickTicks
 }
 
 // IsOpen says whether a form is on show.
@@ -126,7 +138,7 @@ func (modal *Modal) Close() {
 // OpenList opens the focused choice's or checklist's list of options, its
 // value lit; a stepper has none.
 func (modal *Modal) OpenList() {
-	if !modal.IsOpen() || len(modal.texts) == 0 {
+	if !modal.IsOpen() || len(modal.edits) == 0 {
 		return
 	}
 	field := modal.form.Fields[modal.focus]
@@ -139,7 +151,7 @@ func (modal *Modal) OpenList() {
 		return
 	}
 	modal.dropped = modal.focus
-	modal.hovered = max(0, indexOf(field.Choices, modal.texts[modal.focus]))
+	modal.hovered = max(0, indexOf(field.Choices, modal.Text(modal.focus)))
 }
 
 // ListOpen says whether a choice's list is open.
@@ -168,14 +180,14 @@ func (modal *Modal) toggleHovered() {
 		return
 	}
 	choice := field.Choices[modal.hovered]
-	picked := splitPicked(modal.texts[modal.dropped])
+	picked := splitPicked(modal.Text(modal.dropped))
 	var kept []string
 	for _, each := range field.Choices {
 		if (each == choice) != slices.Contains(picked, each) {
 			kept = append(kept, each)
 		}
 	}
-	modal.texts[modal.dropped] = JoinPicked(kept...)
+	modal.edits[modal.dropped].SetText(JoinPicked(kept...))
 	modal.problems[modal.dropped] = ""
 }
 
@@ -217,7 +229,7 @@ func (modal *Modal) listKey(key ebiten.Key, modifiers coreframe.Modifiers) {
 func (modal *Modal) Focused() int { return modal.focus }
 
 // Text is a field's text as typed.
-func (modal *Modal) Text(field int) string { return modal.texts[field] }
+func (modal *Modal) Text(field int) string { return modal.edits[field].String() }
 
 // Problem is what is wrong with a field, as shown, or "".
 func (modal *Modal) Problem(field int) string { return modal.problems[field] }
@@ -231,7 +243,7 @@ func (modal *Modal) Submit() bool {
 	values := Values{}
 	wrong := -1
 	for index, field := range modal.form.Fields {
-		value, problem := Check(field, modal.texts[index])
+		value, problem := Check(field, modal.Text(index))
 		modal.problems[index] = problem
 		values[field.Name] = value
 		if problem != "" && wrong < 0 {
@@ -270,7 +282,7 @@ func (modal *Modal) Typed(character rune) {
 
 // typeText puts text in the focused field, as typed or pasted.
 func (modal *Modal) typeText(typed string) {
-	if !modal.IsOpen() || len(modal.texts) == 0 {
+	if !modal.IsOpen() || len(modal.edits) == 0 {
 		return
 	}
 	if modal.ListOpen() {
@@ -310,19 +322,25 @@ func (modal *Modal) typeText(typed string) {
 		}
 		return character
 	}, typed)
-	runes := []rune(modal.texts[modal.focus])
-	at := modal.cursors[modal.focus]
-	runes = append(runes[:at], append([]rune(typed), runes[at:]...)...)
-	modal.texts[modal.focus] = string(runes)
-	modal.cursors[modal.focus] = at + len([]rune(typed))
-	modal.problems[modal.focus] = ""
+	modal.edited(func(edited *textedit.Text) { edited.Type(typed) })
+}
+
+// edited makes a change to the focused text field, and clears its problem
+// when the text changed.
+func (modal *Modal) edited(change func(edited *textedit.Text)) {
+	edited := modal.edits[modal.focus]
+	before := edited.String()
+	change(edited)
+	if edited.String() != before {
+		modal.problems[modal.focus] = ""
+	}
 }
 
 // pickByLetter picks the next choice, after the one picked, that starts
 // with a letter.
 func (modal *Modal) pickByLetter(character rune) {
 	choices := modal.form.Fields[modal.focus].Choices
-	if next := nextByLetter(choices, indexOf(choices, modal.texts[modal.focus]), character); next >= 0 {
+	if next := nextByLetter(choices, indexOf(choices, modal.Text(modal.focus)), character); next >= 0 {
 		modal.setChoice(choices[next])
 	}
 }
@@ -359,23 +377,20 @@ func indexOf(choices []string, value string) int {
 }
 
 func (modal *Modal) setChoice(value string) {
-	modal.texts[modal.focus] = value
-	modal.cursors[modal.focus] = len([]rune(value))
+	modal.edits[modal.focus].SetText(value)
 	modal.problems[modal.focus] = ""
 }
 
 // Key acts on a key: Escape closes, Enter runs, Tab and the arrows up and
 // down move between fields, and the rest edit the focused field or, in a
-// choice, ← → pick another.
+// choice, ← → pick another. In a text field Shift selects as the caret
+// moves, and Control moves or deletes by words; see shortcut for the
+// Control letters.
 func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if !modal.IsOpen() {
 		return
 	}
-	if modifiers.Control {
-		if key == ebiten.KeyV {
-			// Pasted on one line: a field has no line breaks.
-			modal.typeText(strings.Join(strings.Fields(modal.kit.Paste()), " "))
-		}
+	if modifiers.Control && modal.shortcut(key, modifiers) {
 		return
 	}
 	if modal.ListOpen() {
@@ -403,15 +418,13 @@ func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 		modal.moveFocus(-1)
 		return
 	}
-	if len(modal.texts) == 0 {
+	if len(modal.edits) == 0 {
 		return
 	}
 	field := modal.form.Fields[modal.focus]
-	runes := []rune(modal.texts[modal.focus])
-	at := modal.cursors[modal.focus]
 	if field.Kind == Choice {
 		if count := len(field.Choices); count > 0 {
-			current := indexOf(field.Choices, modal.texts[modal.focus])
+			current := indexOf(field.Choices, modal.Text(modal.focus))
 			switch key {
 			case ebiten.KeyArrowLeft:
 				modal.setChoice(field.Choices[(current-1+count)%count])
@@ -424,39 +437,107 @@ func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 	if field.Kind == Checklist {
 		return
 	}
+	shift, control := modifiers.Shift, modifiers.Control
+	modal.edited(func(edited *textedit.Text) {
+		switch key {
+		case ebiten.KeyArrowLeft:
+			edited.Move(pick(control, textedit.WordLeft, textedit.Left), shift)
+		case ebiten.KeyArrowRight:
+			edited.Move(pick(control, textedit.WordRight, textedit.Right), shift)
+		case ebiten.KeyHome:
+			edited.Move(textedit.TextStart, shift)
+		case ebiten.KeyEnd:
+			edited.Move(textedit.TextEnd, shift)
+		case ebiten.KeyBackspace:
+			if control {
+				edited.DeleteWordBack()
+			} else {
+				edited.Backspace()
+			}
+		case ebiten.KeyDelete:
+			if control {
+				edited.DeleteWordForward()
+			} else {
+				edited.Delete()
+			}
+		}
+	})
+}
+
+// shortcut acts on a Control key, saying whether it was one: in a text
+// field Control+A selects all, C copies the selection, X cuts it, V pastes
+// in its place, Z undoes and Shift+Z or Y redoes. Pasted text goes on one
+// line, as a field has no line breaks; in a choice it picks as typed.
+// Control with the arrows, Home, End, Backspace and Delete is for Key.
+func (modal *Modal) shortcut(key ebiten.Key, modifiers coreframe.Modifiers) bool {
 	switch key {
-	case ebiten.KeyArrowLeft:
-		modal.cursors[modal.focus] = max(0, at-1)
-	case ebiten.KeyArrowRight:
-		modal.cursors[modal.focus] = min(len(runes), at+1)
-	case ebiten.KeyHome:
-		modal.cursors[modal.focus] = 0
-	case ebiten.KeyEnd:
-		modal.cursors[modal.focus] = len(runes)
-	case ebiten.KeyBackspace:
-		if at > 0 {
-			modal.texts[modal.focus] = string(append(runes[:at-1:at-1], runes[at:]...))
-			modal.cursors[modal.focus] = at - 1
-			modal.problems[modal.focus] = ""
-		}
-	case ebiten.KeyDelete:
-		if at < len(runes) {
-			modal.texts[modal.focus] = string(append(runes[:at:at], runes[at+1:]...))
-			modal.problems[modal.focus] = ""
-		}
+	case ebiten.KeyArrowLeft, ebiten.KeyArrowRight, ebiten.KeyHome, ebiten.KeyEnd,
+		ebiten.KeyBackspace, ebiten.KeyDelete:
+		return false
 	}
+	if modal.ListOpen() || len(modal.edits) == 0 {
+		return true
+	}
+	if modal.form.Fields[modal.focus].picks() {
+		if key == ebiten.KeyV {
+			modal.typeText(oneLine(modal.kit.Paste()))
+		}
+		return true
+	}
+	modal.edited(func(edited *textedit.Text) {
+		switch key {
+		case ebiten.KeyA:
+			edited.SelectAll()
+		case ebiten.KeyC:
+			if edited.HasSelection() {
+				modal.kit.Copy(edited.SelectedText(), nil)
+			}
+		case ebiten.KeyX:
+			if edited.HasSelection() {
+				modal.kit.Copy(edited.Cut(), nil)
+			}
+		case ebiten.KeyV:
+			edited.Paste(oneLine(modal.kit.Paste()))
+		case ebiten.KeyZ:
+			if modifiers.Shift {
+				edited.Redo()
+			} else {
+				edited.Undo()
+			}
+		case ebiten.KeyY:
+			edited.Redo()
+		}
+	})
+	return true
+}
+
+// oneLine is pasted text on one line, without control characters.
+func oneLine(pasted string) string {
+	return strings.Join(strings.Fields(strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) && !unicode.IsSpace(character) {
+			return -1
+		}
+		return character
+	}, pasted)), " ")
+}
+
+func pick(first bool, yes textedit.Motion, no textedit.Motion) textedit.Motion {
+	if first {
+		return yes
+	}
+	return no
 }
 
 // moveFocus moves to another field, wrapping round, and checks the one
 // left, so what is wrong shows as soon as it is left.
 func (modal *Modal) moveFocus(by int) {
-	count := len(modal.texts)
+	count := len(modal.edits)
 	if count == 0 {
 		return
 	}
 	left := modal.focus
-	if modal.texts[left] != "" {
-		_, modal.problems[left] = Check(modal.form.Fields[left], modal.texts[left])
+	if modal.Text(left) != "" {
+		_, modal.problems[left] = Check(modal.form.Fields[left], modal.Text(left))
 	}
 	modal.focus = (modal.focus + by + count) % count
 }
@@ -472,7 +553,8 @@ func (modal *Modal) update() {
 		}
 	}
 	modifiers := coreframe.HeldModifiers()
-	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab, ebiten.KeyV} {
+	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab,
+		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY} {
 		if inpututil.IsKeyJustPressed(key) {
 			modal.Key(key, modifiers)
 			if !modal.IsOpen() {
@@ -494,10 +576,18 @@ func (modal *Modal) update() {
 
 // Pointer acts on the mouse: moving over an open list lights an option,
 // and a press clicks (see click). The form acts on the press, not the
-// release; the modifiers change nothing yet.
+// release. Moving while a press in a text field is held selects from where
+// it began.
 func (modal *Modal) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
 	if !modal.IsOpen() {
 		return
+	}
+	modal.ticks++
+	if modal.dragging && !pressed && point != modal.pointer {
+		modal.edits[modal.focus].SetCaret(modal.offsetAt(modal.focus, point), true)
+	}
+	if released {
+		modal.dragging = false
 	}
 	if point != modal.pointer && modal.ListOpen() {
 		if option := modal.optionAt(point); option >= 0 {
@@ -506,7 +596,7 @@ func (modal *Modal) Pointer(point stdimage.Point, pressed bool, released bool, m
 	}
 	modal.pointer = point
 	if pressed {
-		modal.click(point)
+		modal.click(point, modifiers.Shift)
 	}
 }
 
@@ -521,12 +611,14 @@ func repeated(key ebiten.Key) bool {
 	return duration > delay && (duration-delay)%interval == 0
 }
 
-// click acts on a click: on a field it focuses it, the cursor where the
-// click was, or on a choice opens its list; on an option in the list it
+// click acts on a click: on a field it focuses it, the caret where the
+// click was (extend, as Shift does, selects to there, and a second click
+// on the same place soon after selects the word), or on a choice opens its
+// list; on an option in the list it
 // picks it, and anywhere else closes the list. On a button it runs or
 // cancels. A click outside leaves the form open, as what was typed would
 // be lost.
-func (modal *Modal) click(point stdimage.Point) {
+func (modal *Modal) click(point stdimage.Point, extend bool) {
 	if !modal.IsOpen() {
 		return
 	}
@@ -557,6 +649,7 @@ func (modal *Modal) click(point stdimage.Point) {
 		}
 		if index != modal.focus {
 			modal.moveFocus(index - modal.focus)
+			modal.lastClick = -doubleClickTicks
 		}
 		if field := modal.form.Fields[index]; field.Kind == Checklist {
 			modal.OpenList()
@@ -572,12 +665,42 @@ func (modal *Modal) click(point stdimage.Point) {
 			}
 			return
 		}
-		offset := (float64(point.X-box.Min.X) - modal.inset()) / modal.character()
-		start := modal.scrolled(index, box)
-		modal.cursors[index] = max(0, min(len([]rune(modal.texts[index])), start+int(math.Round(offset))))
+		edited, offset := modal.edits[index], modal.offsetAt(index, point)
+		if !extend && offset == modal.lastPlace && modal.ticks-modal.lastClick <= doubleClickTicks {
+			edited.SelectWord(offset)
+			modal.lastClick = -doubleClickTicks
+			return
+		}
+		edited.SetCaret(offset, extend)
+		modal.lastClick, modal.lastPlace = modal.ticks, offset
+		modal.dragging = true
 		return
 	}
 }
+
+// offsetAt is the offset in a text field's text nearest a point.
+func (modal *Modal) offsetAt(index int, point stdimage.Point) int {
+	box := modal.layOut().fields[index]
+	column := modal.scrolled(index, box) + int(math.Round((float64(point.X-box.Min.X)-modal.inset())/modal.character()))
+	return byteOffset(modal.Text(index), column)
+}
+
+// byteOffset is the offset of a column, counted in runes, in a text.
+func byteOffset(value string, column int) int {
+	if column <= 0 {
+		return 0
+	}
+	for offset := range value {
+		if column == 0 {
+			return offset
+		}
+		column--
+	}
+	return len(value)
+}
+
+// column is the column, counted in runes, of an offset in a text.
+func column(value string, offset int) int { return utf8.RuneCountInString(value[:offset]) }
 
 // inField says whether a point is on a field that takes text, for the
 // text cursor.
@@ -777,10 +900,16 @@ func (modal *Modal) submitName() string {
 	return "OK"
 }
 
-// scrolled is the first character shown in a field, so its cursor shows.
+// scrolled is the first character shown in a field, so its caret shows.
 func (modal *Modal) scrolled(index int, box stdimage.Rectangle) int {
 	columns := max(1, int((float64(box.Dx())-2*modal.inset())/modal.character()))
-	return max(0, modal.cursors[index]-columns+1)
+	return max(0, modal.caretColumn(index)-columns+1)
+}
+
+// caretColumn is the column of a field's caret.
+func (modal *Modal) caretColumn(index int) int {
+	edited := modal.edits[index]
+	return column(edited.String(), edited.Caret())
 }
 
 // drawing ------------------------------------------------------------
@@ -821,7 +950,7 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		fill(screen, box, theme.Background)
 		canvas := screen.SubImage(box).(*ebiten.Image)
 		textLeft := float64(box.Min.X) + modal.inset()
-		value := modal.texts[index]
+		value := modal.Text(index)
 		switch {
 		case field.Kind == Choice && field.Picker == Stepper:
 			modal.drawText(canvas, "‹ "+value+" ›", textLeft, top, theme.Text)
@@ -836,10 +965,15 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 			modal.drawText(canvas, field.Hint, textLeft, top, faint(theme.Dim, theme.Background))
 		default:
 			start := modal.scrolled(index, box)
+			if from, to := modal.edits[index].Selection(); from != to && index == modal.focus {
+				left := textLeft + float64(column(value, from)-start)*modal.character()
+				right := textLeft + float64(column(value, to)-start)*modal.character()
+				fill(canvas, stdimage.Rect(int(left), int(top+2*modal.scale()), int(right), int(top+modal.lineHeight()-2*modal.scale())), theme.Selection)
+			}
 			modal.drawText(canvas, string([]rune(value)[start:]), textLeft, top, theme.Text)
 		}
 		if index == modal.focus && !field.picks() {
-			x := textLeft + float64(modal.cursors[index]-modal.scrolled(index, box))*modal.character()
+			x := textLeft + float64(modal.caretColumn(index)-modal.scrolled(index, box))*modal.character()
 			fill(canvas, stdimage.Rect(int(x), int(top+2*modal.scale()), int(x)+border, int(top+modal.lineHeight()-2*modal.scale())), theme.Text)
 		}
 		if problem := modal.problems[index]; problem != "" {
@@ -875,7 +1009,7 @@ func (modal *Modal) drawList(screen *ebiten.Image) {
 	border := int(max(1, math.Round(modal.scale())))
 	fill(screen, box.Inset(-border), theme.Accent)
 	fill(screen, box, theme.Raised)
-	current := modal.texts[modal.dropped]
+	current := modal.Text(modal.dropped)
 	field := modal.form.Fields[modal.dropped]
 	picked := splitPicked(current)
 	for index, choice := range field.Choices {

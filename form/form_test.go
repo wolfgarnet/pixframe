@@ -368,6 +368,66 @@ func TestPaste(t *testing.T) {
 	assert.Equal(t, "xS-0 42", modal.Text(0), "V alone is typed, not a key")
 }
 
+func TestSelectingWithKeys(t *testing.T) {
+	modal := testModal(t)
+	board := &pasteBoard{}
+	modal.kit.Clipboard = board
+	modal.Open(findForm, nil)
+	shift, control := coreframe.Modifiers{Shift: true}, coreframe.Modifiers{Control: true}
+	typeIn(modal, "hello world")
+
+	modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{Shift: true, Control: true})
+	modal.Key(ebiten.KeyC, control)
+	assert.Equal(t, "world", board.value, "Shift+Control+← selects the word, Control+C copies it")
+	typeIn(modal, "there")
+	assert.Equal(t, "hello there", modal.Text(0), "typing replaces the selection")
+
+	modal.Key(ebiten.KeyHome, shift)
+	modal.Key(ebiten.KeyX, control)
+	assert.Equal(t, "", modal.Text(0), "Shift+Home selects to the start, Control+X cuts it")
+	assert.Equal(t, "hello there", board.value)
+	modal.Key(ebiten.KeyZ, control)
+	assert.Equal(t, "hello there", modal.Text(0), "Control+Z undoes the cut")
+	modal.Key(ebiten.KeyY, control)
+	assert.Equal(t, "", modal.Text(0), "Control+Y redoes it")
+	modal.Key(ebiten.KeyZ, control)
+
+	modal.Key(ebiten.KeyA, control)
+	board.value = "bye"
+	modal.Key(ebiten.KeyV, control)
+	assert.Equal(t, "bye", modal.Text(0), "Control+A selects all, a paste replaces it")
+	modal.Key(ebiten.KeyBackspace, control)
+	assert.Equal(t, "", modal.Text(0), "Control+Backspace deletes the word")
+}
+
+func TestSelectingWithTheMouse(t *testing.T) {
+	modal := testModal(t)
+	modal.Open(findForm, nil)
+	typeIn(modal, "hello world")
+	box := modal.layOut().fields[0]
+	at := func(column int) stdimage.Point {
+		return stdimage.Pt(box.Min.X+int(modal.inset()+float64(column)*modal.character()), box.Min.Y+5)
+	}
+	modal.Pointer(at(1), true, false, coreframe.Modifiers{})
+	modal.Pointer(at(3), false, false, coreframe.Modifiers{})
+	modal.Pointer(at(5), false, true, coreframe.Modifiers{})
+	assert.Equal(t, "ello", modal.edits[0].SelectedText(), "a drag selects")
+	modal.Pointer(at(8), false, false, coreframe.Modifiers{})
+	assert.Equal(t, "ello", modal.edits[0].SelectedText(), "moving after the release does not")
+
+	modal.Pointer(at(8), true, false, coreframe.Modifiers{Shift: true})
+	assert.Equal(t, "ello wo", modal.edits[0].SelectedText(), "Shift+click selects on to there")
+	modal.Pointer(at(8), false, true, coreframe.Modifiers{})
+
+	for range doubleClickTicks + 1 {
+		modal.Pointer(at(8), false, false, coreframe.Modifiers{})
+	}
+	clickAt(modal, at(8))
+	assert.False(t, modal.edits[0].HasSelection(), "a click places the caret")
+	clickAt(modal, at(8))
+	assert.Equal(t, "world", modal.edits[0].SelectedText(), "a second click soon after selects the word")
+}
+
 // TestLongTitleWraps checks that a title too long for the form wraps inside it, and the fields move
 // down to make room.
 func TestLongTitleWraps(t *testing.T) {

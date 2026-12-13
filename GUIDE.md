@@ -216,8 +216,7 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   typed. `coreframe.Modifiers` says what was held: Shift, Control
   (Command counts) and Alt. Shortcuts arrive as `Key` with Control
   held: Ctrl+C is `Key(ebiten.KeyC, coreframe.Modifiers{Control: true})`.
-  With Control held, a part acts only on its shortcuts: Ctrl+Backspace
-  or Ctrl+← in a form do nothing. A key with Alt held is the app's: the
+  With Control held, a part acts only on its shortcuts. A key with Alt held is the app's: the
   table does nothing with Alt+←, so the app can use it for back, read
   with `keys.AltPressed`. The help page has none of these; it is driven
   by `Open` and `Close`.
@@ -288,6 +287,12 @@ A `Checklist` picks any number of its choices: space or a click opens
 its list, where space or a click ticks an option or unticks it, and
 Enter, Escape or Tab closes it. Its value is the picks joined by
 `JoinPicked`; `Values.Picked` splits them.
+A text field edits as `textedit` does on one line: Shift with the
+arrows, Home or End selects, as do a drag and a Shift+click, and a
+double-click selects a word. Ctrl+← → move by words and Ctrl+Backspace
+or Delete delete one; Ctrl+A selects all, Ctrl+C, X and V copy, cut and
+paste, pasted text on one line, and Ctrl+Z undoes, Ctrl+Y or
+Shift+Ctrl+Z redoes.
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.
 
