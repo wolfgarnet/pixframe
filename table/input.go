@@ -383,11 +383,14 @@ func (table *Table) moveCursor(by int) {
 	table.keepCursorShown()
 }
 
-// tick keeps the lines on show in range as the table and its lines
-// change size, and scrolls to the cursor when it moved by itself. The
+// tick wraps the open rows' values again when the table's width changes,
+// keeps the lines on show in range as the table and its lines change size, and scrolls to the cursor when it moved by itself. The
 // wheel scrolls past the cursor, so the cursor isn't followed
 // otherwise.
 func (table *Table) tick() {
+	if len(table.expanded) > 0 && table.valueColumns() != table.wrappedAt {
+		table.rebuild()
+	}
 	if table.revealCursor {
 		table.revealCursor = false
 		table.keepCursorShown()

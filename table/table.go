@@ -168,6 +168,9 @@ type Table struct {
 	// decimals the most decimals a column's values have, for its sums.
 	widths   []int
 	decimals []int
+	// wrappedAt is the characters an open row's values were wrapped to, so
+	// they wrap again when the table's width changes.
+	wrappedAt int
 	// wrap lays the columns out in bands, one under the other, when they
 	// don't fit the width, so a row takes as many lines as there are bands.
 	wrap    bool
@@ -193,8 +196,12 @@ type line struct {
 	group string
 	count int
 	sums  map[int]float64
-	// field is an expanded row's field.
+	// field is an expanded row's field, and text the piece of its value on
+	// this line: a long value wraps to the table's width, a line each,
+	// the label on the first.
 	field detail.Field
+	text  string
+	first bool
 	// stripe says a row, and its open fields, are shaded: every other row
 	// of a group is.
 	stripe bool
@@ -426,6 +433,7 @@ func (table *Table) rebuild() {
 
 	table.lines = table.lines[:0]
 	table.nextStripe = false
+	table.wrappedAt = table.valueColumns()
 	for at := 0; at < len(table.shown); {
 		if table.groupColumn < 0 {
 			table.addRow(table.shown[at])
@@ -471,7 +479,9 @@ func (table *Table) addRow(index int) {
 	table.nextStripe = !stripe
 	table.lines = append(table.lines, line{kind: rowLine, row: index, stripe: stripe})
 	for _, field := range table.expanded[index] {
-		table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, stripe: stripe})
+		for at, piece := range table.fieldLines(field.Value) {
+			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, stripe: stripe})
+		}
 	}
 }
 

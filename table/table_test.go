@@ -4,6 +4,7 @@ import (
 	"fmt"
 	stdimage "image"
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 
@@ -704,4 +705,47 @@ func TestTint(t *testing.T) {
 	black, white := color.NRGBA{0, 0, 0, 0xff}, color.NRGBA{0xff, 0xff, 0xff, 0xff}
 	assert.Equal(t, color.Color(color.NRGBA{0x80, 0x80, 0x80, 0xff}), tint(white, black, 0.5))
 	assert.Equal(t, color.Color(black), tint(white, black, 0))
+}
+
+// An open row's long value wraps to the table's width, a line each, the label on the first; it wraps
+// again when the width changes, a line break starts a new line, and Ctrl+C on any of its lines copies it
+// whole.
+func TestOpenRowWrapsLongValues(t *testing.T) {
+	table, _, copies := testTable(t)
+	long := strings.Repeat("word ", 60) + "end"
+	table.SetRows([]Row{{Cells: []Cell{TextCell("someone")}, Detail: func() []detail.Field {
+		return []detail.Field{{Label: "Note", Value: long}, {Label: "Lines", Value: "one\ntwo"}}
+	}}})
+	table.Expand(0, true)
+	pieces := func(label string) []string {
+		var shown []string
+		for _, current := range table.lines {
+			if current.kind == detailLine && current.field.Label == label {
+				shown = append(shown, current.text)
+			}
+		}
+		return shown
+	}
+	wide := pieces("Note")
+	require.Greater(t, len(wide), 1, "a long value takes more than a line")
+	assert.Equal(t, long, strings.Join(wide, " "), "nothing lost between the lines")
+	for _, piece := range wide {
+		assert.LessOrEqual(t, len(piece), table.valueColumns())
+	}
+	assert.Equal(t, []string{"one", "two"}, pieces("Lines"))
+	var firsts int
+	for _, current := range table.lines {
+		if current.first {
+			firsts++
+		}
+	}
+	assert.Equal(t, 2, firsts, "the label once a field")
+
+	table.cursor = 2
+	table.Copy()
+	assert.Equal(t, long, (*copies)[len(*copies)-1], "any line copies the whole value")
+
+	table.SetLocation(stdimage.Rect(0, 0, 500, 400))
+	table.tick()
+	assert.Greater(t, len(pieces("Note")), len(wide), "narrower, it wraps again")
 }

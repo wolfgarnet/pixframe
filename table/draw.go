@@ -280,21 +280,55 @@ func (table *Table) drawGroup(canvas *ebiten.Image, columns *ebiten.Image, curre
 	}
 }
 
-// drawField draws a field of an open row, under the first column; its
-// link underlined when the mouse is on its line.
+// drawField draws a line of an open row's field, under the first column:
+// the label on its first line, and its link underlined when the mouse is
+// on the line.
 func (table *Table) drawField(columns *ebiten.Image, current line, top float64, hovered bool) {
 	theme := table.kit.Theme
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + table.padding()
-	table.drawText(columns, current.field.Label, origin, top, theme.Dim, text.AlignStart)
+	if current.first {
+		table.drawText(columns, current.field.Label, origin, top, theme.Dim, text.AlignStart)
+	}
 	colour := theme.Text
 	if current.field.Link != nil {
 		colour = theme.Link
 	}
-	valueLeft := origin + 24*table.character()
-	table.drawText(columns, current.field.Value, valueLeft, top, colour, text.AlignStart)
+	valueLeft := origin + labelColumns*table.character()
+	table.drawText(columns, current.text, valueLeft, top, colour, text.AlignStart)
 	if current.field.Link != nil && hovered {
-		table.underline(columns, valueLeft, top, text.Advance(current.field.Value, *table.face))
+		table.underline(columns, valueLeft, top, text.Advance(current.text, *table.face))
 	}
+}
+
+// labelColumns are the characters an open row's labels have before the
+// values start.
+const labelColumns = 24
+
+// valueColumns are the characters an open row's value has before it
+// wraps: the table's width past the gutter and the labels, 0 while the
+// table has no place.
+func (table *Table) valueColumns() int {
+	width := float64(table.widget.Rect.Dx()) - table.gutter() - 2*table.padding() - labelColumns*table.character()
+	if table.widget.Rect.Empty() || width <= 0 {
+		return 0
+	}
+	return max(1, int(width/table.character()))
+}
+
+// fieldLines are an open row's value as the lines it shows on: broken at
+// its line breaks, and wrapped between words to the width rebuild found.
+// A word longer than that stays whole.
+func (table *Table) fieldLines(value string) []string {
+	columns := table.wrappedAt
+	var lines []string
+	for _, paragraph := range strings.Split(value, "\n") {
+		if columns == 0 {
+			lines = append(lines, paragraph)
+			continue
+		}
+		lines = append(lines, strings.Split(widgets.WrapWords(paragraph, columns), "\n")...)
+	}
+	return lines
 }
 
 // drawCell draws a value in a column, cut to fit: numbers to the right,

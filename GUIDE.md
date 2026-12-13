@@ -261,7 +261,8 @@ the app's own decimal type out of the framework: the app writes the
 text, the framework sorts by the float. A column with `Link` makes its
 cells links (`LinkID` when the shown text is shortened); `Sum` totals it
 per group. `Row.Detail` gives the fields a row shows when opened, asked
-only then. Sorting, filtering, grouping, folding, marking and copying
+only then; a long value, or one with line breaks, takes as many lines as
+it needs at the table's width, and Ctrl+C on any of them copies it whole. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. Escape clears
 the filter, then the column filters, then the marks; a table with no
 place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the
