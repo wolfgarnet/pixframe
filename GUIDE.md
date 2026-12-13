@@ -263,7 +263,8 @@ cells links (`LinkID` when the shown text is shortened); `Sum` totals it
 per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then; a long value, or one with line breaks, takes as many lines as
 it needs at the table's width; the cursor or the mouse on any of them
-lights them all, and Ctrl+C copies it whole. Sorting, filtering, grouping, folding, marking and copying
+lights them all, ↑ and ↓ step over them as one, and Ctrl+C copies it
+whole. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. Escape clears
 the filter, then the column filters, then the marks; a table with no
 place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the

@@ -464,7 +464,7 @@ func (table *Table) rebuild() {
 		at = end
 	}
 
-	table.cursor = min(table.cursor, max(0, len(table.lines)-1))
+	table.cursor = table.fieldStart(min(table.cursor, max(0, len(table.lines)-1)))
 	table.revealCursor = true
 	if keep >= 0 {
 		for index, current := range table.lines {

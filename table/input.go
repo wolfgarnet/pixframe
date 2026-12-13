@@ -378,9 +378,46 @@ func (table *Table) Cursor() int {
 	return current.row
 }
 
+// moveCursor moves the cursor by lines, a wrapped field's lines counting
+// as one: the cursor stays on a field's first line.
 func (table *Table) moveCursor(by int) {
-	table.cursor = max(0, min(len(table.lines)-1, table.cursor+by))
+	for ; by > 0; by-- {
+		next := table.cursor + 1
+		for next < len(table.lines) && table.continues(next) {
+			next++
+		}
+		if next >= len(table.lines) {
+			break
+		}
+		table.cursor = next
+	}
+	for ; by < 0 && table.cursor > 0; by++ {
+		table.cursor = table.fieldStart(table.cursor - 1)
+	}
 	table.keepCursorShown()
+}
+
+// continues says whether a line goes on a wrapped field from the line
+// above.
+func (table *Table) continues(at int) bool {
+	return table.lines[at].kind == detailLine && !table.lines[at].first
+}
+
+// fieldStart is the first line of the field line at belongs to; any other
+// line is its own.
+func (table *Table) fieldStart(at int) int {
+	for at > 0 && at < len(table.lines) && table.continues(at) {
+		at--
+	}
+	return at
+}
+
+// fieldEnd is the last line of the field that starts at line at.
+func (table *Table) fieldEnd(at int) int {
+	for at+1 < len(table.lines) && table.continues(at+1) {
+		at++
+	}
+	return at
 }
 
 // tick wraps the open rows' values again when the table's width changes,
@@ -399,13 +436,18 @@ func (table *Table) tick() {
 	table.keepTopInRange()
 }
 
-// keepCursorShown scrolls the cursor's line into view.
+// keepCursorShown scrolls the cursor's line into view, and as much of a
+// wrapped field under it as fits.
 func (table *Table) keepCursorShown() {
 	rows := table.pageRows()
+	end := table.cursor
+	if table.cursor >= 0 && table.cursor < len(table.lines) {
+		end = table.fieldEnd(table.cursor)
+	}
 	if table.cursor < table.top {
 		table.top = table.cursor
-	} else if table.cursor >= table.top+rows {
-		table.top = table.cursor - rows + 1
+	} else if end >= table.top+rows {
+		table.top = min(table.cursor, end-rows+1)
 	}
 	table.keepTopInRange()
 }
@@ -495,7 +537,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 		if at < 0 {
 			return
 		}
-		table.cursor = at
+		table.cursor = table.fieldStart(at)
 		table.pointer.pressedLine = at
 		table.pointer.pressedColumn = table.columnAt(point)
 		// The gutter picks the whole row, so it copies whole.

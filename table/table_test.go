@@ -708,8 +708,8 @@ func TestTint(t *testing.T) {
 }
 
 // An open row's long value wraps to the table's width, a line each, the label on the first; it wraps
-// again when the width changes, a line break starts a new line, and the cursor on any of its lines lights
-// them all and Ctrl+C copies the value whole.
+// again when the width changes, a line break starts a new line, the cursor on any of its lines lights
+// them all and Ctrl+C copies the value whole, and ↑ and ↓ step over it as one line.
 func TestOpenRowWrapsLongValues(t *testing.T) {
 	table, _, copies := testTable(t)
 	long := strings.Repeat("word ", 60) + "end"
@@ -748,6 +748,19 @@ func TestOpenRowWrapsLongValues(t *testing.T) {
 		lit := table.lines[at].kind == detailLine && table.lines[at].field.Label == "Note"
 		assert.Equal(t, lit, table.sameLine(at, table.cursor), "the cursor lights every line of its field, and only those: line %d", at)
 	}
+
+	table.cursor = 0
+	table.moveCursor(1)
+	assert.Equal(t, "Note", table.lines[table.cursor].field.Label)
+	table.moveCursor(1)
+	assert.Equal(t, "Lines", table.lines[table.cursor].field.Label, "one step over a wrapped field")
+	assert.True(t, table.lines[table.cursor].first)
+	table.moveCursor(-1)
+	assert.Equal(t, "Note", table.lines[table.cursor].field.Label)
+	assert.True(t, table.lines[table.cursor].first, "and one step back, to its first line")
+	table.moveCursor(5)
+	assert.Equal(t, "Lines", table.lines[table.cursor].field.Label, "the last field is as far as it goes")
+	assert.True(t, table.lines[table.cursor].first)
 
 	table.SetLocation(stdimage.Rect(0, 0, 500, 400))
 	table.tick()
