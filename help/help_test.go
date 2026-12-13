@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 var sections = []Section{

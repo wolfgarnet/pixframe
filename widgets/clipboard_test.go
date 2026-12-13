@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/pixframe/notice"
 )
 
 // board is a clipboard in memory; failing makes it refuse.

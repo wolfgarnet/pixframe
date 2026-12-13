@@ -247,7 +247,7 @@ func TestImportsStayShareable(t *testing.T) {
 			return !strings.Contains(strings.Split(path, "/")[0], ".") ||
 				strings.HasPrefix(path, "github.com/hajimehoshi/ebiten/") ||
 				strings.HasPrefix(path, "github.com/ebitenui/ebitenui/") ||
-				path == "github.com/wolfgarnet/goreview/coreframe/textedit"
+				path == "github.com/wolfgarnet/pixframe/textedit"
 		},
 	}
 	for folder, allow := range allowed {

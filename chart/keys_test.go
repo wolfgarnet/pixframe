@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/table"
 )
 
 func picked(view *View) []int {

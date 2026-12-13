@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 var sides = []widgets.Choice{{Label: "Any", Value: "any"}, {Label: "Left", Value: "left"}, {Label: "Right", Value: "right"}, {Label: "Top", Value: "top"}, {Label: "Bottom", Value: "bottom"}}
@@ -49,7 +49,7 @@ func TestDropdownByKeys(t *testing.T) {
 	require.True(t, popup.IsOpen(), "a click opens the list")
 	assert.Equal(t, 0, popup.picked, "on the choice shown")
 
-	none := coreframe.Modifiers{}
+	none := pixframe.Modifiers{}
 	popup.Key(ebiten.KeyArrowDown, none)
 	popup.Key(ebiten.KeyArrowDown, none)
 	popup.Key(ebiten.KeyEnter, none)
@@ -86,14 +86,14 @@ func TestDropdownTyping(t *testing.T) {
 func TestDropdownByMouse(t *testing.T) {
 	popup, dropdown, picked := testDropdown(t)
 	dropdown.Open()
-	none := coreframe.Modifiers{}
+	none := pixframe.Modifiers{}
 	box := popup.box()
 	assert.Equal(t, 30, box.Min.Y, "beneath the button")
 	assert.Equal(t, 10, box.Min.X)
 
 	popup.Pointer(rowPoint(popup, 3), false, false, none)
 	assert.Equal(t, 3, popup.picked, "hovering picks")
-	assert.Equal(t, coreframe.CursorPointer, popup.CursorAt(rowPoint(popup, 3)))
+	assert.Equal(t, pixframe.CursorPointer, popup.CursorAt(rowPoint(popup, 3)))
 	popup.Pointer(rowPoint(popup, 3), true, false, none)
 	popup.Pointer(rowPoint(popup, 1), false, true, none)
 	assert.True(t, popup.IsOpen(), "released on another row: nothing chosen")
@@ -122,7 +122,7 @@ func TestDropdownPlace(t *testing.T) {
 	dropdown.Open()
 	_, rows = popup.place()
 	assert.Less(t, rows, len(sides), "a window too short shows part of the list")
-	popup.Key(ebiten.KeyEnd, coreframe.Modifiers{})
+	popup.Key(ebiten.KeyEnd, pixframe.Modifiers{})
 	assert.Equal(t, len(sides)-rows, popup.top, "scrolled to keep the choice picked shown")
 }
 

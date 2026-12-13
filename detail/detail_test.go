@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // employee is a detail with a plain field, two links, and a section.
@@ -51,23 +51,23 @@ func TestKeysFollowLinksAndComeBack(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "Company", picked.Label, "the first link is picked")
 
-	stack.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened)
 	assert.Equal(t, 2, stack.Depth(), "on top of the employee")
 	assert.Equal(t, "c1", stack.Title())
 
-	stack.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.Equal(t, "Employee", stack.Title(), "Escape goes back one")
-	stack.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
-	stack.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	picked, _ = stack.Picked()
 	assert.Equal(t, "Since", picked.Label, "the arrows stop at the last field")
-	stack.Key(ebiten.KeyArrowUp, coreframe.Modifiers{})
-	stack.Key(ebiten.KeyArrowUp, coreframe.Modifiers{})
-	stack.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowUp, pixframe.Modifiers{})
+	stack.Key(ebiten.KeyArrowUp, pixframe.Modifiers{})
+	stack.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.Len(t, *opened, 1, "a plain field opens nothing")
 
-	stack.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	stack.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.False(t, stack.IsOpen())
 }
 
@@ -85,10 +85,10 @@ func TestCopy(t *testing.T) {
 	stack, _ := testStack(t)
 	clipboard := &recorder{}
 	stack.kit.Clipboard = clipboard
-	var window coreframe.Window
+	var window pixframe.Window
 	stack.Register(&window)
 	stack.Show(employee)
-	stack.Key(ebiten.KeyC, coreframe.Modifiers{Control: true})
+	stack.Key(ebiten.KeyC, pixframe.Modifiers{Control: true})
 	assert.Equal(t, []string{"Acme"}, clipboard.copies)
 	assert.Equal(t, "Copied “Acme”", window.Notices.Notice())
 	assert.True(t, stack.IsOpen(), "C alone does nothing; with Ctrl it copies")
@@ -103,11 +103,11 @@ func TestMouse(t *testing.T) {
 	company := stdimage.Pt(top.box.Min.X+40, top.box.Min.Y+int(stack.padding()+3.5*stack.lineHeight()))
 	require.Equal(t, 1, stack.fieldAt(top, company))
 
-	stack.Pointer(company, true, false, coreframe.Modifiers{})
-	stack.Pointer(company, false, true, coreframe.Modifiers{})
+	stack.Pointer(company, true, false, pixframe.Modifiers{})
+	stack.Pointer(company, false, true, pixframe.Modifiers{})
 	assert.Equal(t, []Link{{Kind: "company", ID: "c1"}}, *opened, "a click on a link opens it")
 
-	stack.Pointer(stdimage.Pt(5, 5), true, false, coreframe.Modifiers{})
+	stack.Pointer(stdimage.Pt(5, 5), true, false, pixframe.Modifiers{})
 	assert.Equal(t, 1, stack.Depth(), "a press outside closes the top one")
 }
 
@@ -125,7 +125,7 @@ func TestLongValuesWrap(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	stack, _ := testStack(t)
-	var window coreframe.Window
+	var window pixframe.Window
 	stack.Register(&window)
 	assert.Nil(t, window.TopOverlay())
 	stack.Show(employee)
@@ -142,8 +142,8 @@ func TestCursor(t *testing.T) {
 	line := func(number float64) stdimage.Point {
 		return stdimage.Pt(top.box.Min.X+40, top.box.Min.Y+int(stack.padding()+number*stack.lineHeight()))
 	}
-	assert.Equal(t, coreframe.CursorDefault, stack.CursorAt(line(2.5)), "Name is plain")
-	assert.Equal(t, coreframe.CursorPointer, stack.CursorAt(line(3.5)), "Company links")
+	assert.Equal(t, pixframe.CursorDefault, stack.CursorAt(line(2.5)), "Name is plain")
+	assert.Equal(t, pixframe.CursorPointer, stack.CursorAt(line(3.5)), "Company links")
 }
 
 func TestCopiesTheOutValue(t *testing.T) {
@@ -164,7 +164,7 @@ func TestCopyIcon(t *testing.T) {
 	stack, opened := testStack(t)
 	clipboard := &recorder{}
 	stack.kit.Clipboard = clipboard
-	var window coreframe.Window
+	var window pixframe.Window
 	stack.Register(&window)
 	stack.Show(Detail{Title: "Employee", Sections: []Section{{Fields: []Field{
 		{Label: "Name", Value: "Ada Lovelace", Out: "A** L*******", Copy: true},
@@ -178,15 +178,15 @@ func TestCopyIcon(t *testing.T) {
 	name := stack.copyBox(top, 0)
 	require.False(t, name.Empty())
 	middle := name.Min.Add(stdimage.Pt(name.Dx()/2, name.Dy()/2))
-	assert.Equal(t, coreframe.CursorPointer, stack.CursorAt(middle))
-	stack.Pointer(middle, true, false, coreframe.Modifiers{})
-	stack.Pointer(middle, false, true, coreframe.Modifiers{})
+	assert.Equal(t, pixframe.CursorPointer, stack.CursorAt(middle))
+	stack.Pointer(middle, true, false, pixframe.Modifiers{})
+	stack.Pointer(middle, false, true, pixframe.Modifiers{})
 	assert.Equal(t, []string{"A** L*******"}, clipboard.copies)
 
 	company := stack.copyBox(top, 1)
 	middle = company.Min.Add(stdimage.Pt(company.Dx()/2, company.Dy()/2))
-	stack.Pointer(middle, true, false, coreframe.Modifiers{})
-	stack.Pointer(middle, false, true, coreframe.Modifiers{})
+	stack.Pointer(middle, true, false, pixframe.Modifiers{})
+	stack.Pointer(middle, false, true, pixframe.Modifiers{})
 	assert.Equal(t, []string{"A** L*******", "c1"}, clipboard.copies)
 	assert.Empty(t, *opened, "the icon copies; it does not open the link")
 	assert.Equal(t, "Copied “c1”", window.Notices.Notice())

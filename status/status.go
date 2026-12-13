@@ -13,8 +13,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe/notice"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe/notice"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Bar is the status bar, a widget for the bottom of the app's layout.

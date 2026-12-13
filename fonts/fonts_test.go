@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 func TestEveryStyleReads(t *testing.T) {
@@ -38,7 +38,7 @@ func TestMissing(t *testing.T) {
 	assert.Equal(t, []rune{'✓', '▸'}, missing)
 }
 
-// Every character coreframe draws from its own code is in Go Mono: one
+// Every character pixframe draws from its own code is in Go Mono: one
 // that isn't shows as a box.
 func TestCoreframeDrawsNoMissingCharacters(t *testing.T) {
 	root := ".."

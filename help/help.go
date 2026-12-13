@@ -13,11 +13,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Key is a key and what it does.
@@ -106,7 +106,7 @@ func New(kit widgets.Kit, face *text.Face, sections []Section) *Page {
 // Register adds the page to the window as an overlay, over those added
 // before it, and ? and F1 as the keys that open it while no text box has
 // them.
-func (help *Page) Register(window *coreframe.Window) {
+func (help *Page) Register(window *pixframe.Window) {
 	window.AddOverlay(help.Overlay())
 	window.AddOpener(func(typing bool) {
 		if !typing && KeyPressed() {
@@ -116,8 +116,8 @@ func (help *Page) Register(window *coreframe.Window) {
 }
 
 // Overlay is the page as the window's overlay.
-func (help *Page) Overlay() coreframe.Overlay {
-	return coreframe.Overlay{
+func (help *Page) Overlay() pixframe.Overlay {
+	return pixframe.Overlay{
 		Open:    help.IsOpen,
 		Update:  help.Update,
 		Draw:    help.Draw,

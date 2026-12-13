@@ -1,4 +1,4 @@
-package coreframe
+package pixframe
 
 import (
 	"image"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 // effects draws a theme's effect over the finished frame. The window is

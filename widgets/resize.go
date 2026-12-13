@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 // FixedHeight wraps a container, reporting a fixed preferred height,

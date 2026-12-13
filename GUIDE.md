@@ -1,21 +1,21 @@
-# Building on coreframe
+# Building on pixframe
 
-coreframe is a window framework for desktop tools in Go: a window that
+pixframe is a window framework for desktop tools in Go: a window that
 runs the loop, a menu bar and a status bar, modals, tables of typed rows,
 forms, export, a help page, themes and keys. It is built on ebiten and a
 fork of ebitenui. This guide is for apps built on it.
 
-goreview, where the framework lives, uses its window, overlays, blocks,
-help page, themes and keys. It does not use the menu bar, status bar,
-details, tables, forms or export: those were built for the next app, and
-so far only their tests and the example have used them. Expect rough
-edges there, and report them (see "Asking the framework for something").
+Each part was built for an app that needed it, and is used by one app or
+more: a code review tool uses the window, overlays, blocks, the help page,
+themes and keys; a monitoring tool the menu and status bars, details,
+tables, forms and export. A part fewer apps use has more rough edges:
+report them (see "Asking the framework for something").
 
 The guide ships inside the module, so an app reads the version it
 builds against:
 
 ```bash
-less "$(go list -m -f '{{.Dir}}' github.com/wolfgarnet/goreview)/coreframe/GUIDE.md"
+less "$(go list -m -f '{{.Dir}}' github.com/wolfgarnet/pixframe)/GUIDE.md"
 ```
 
 ## Where to learn
@@ -24,7 +24,7 @@ In this order:
 
 1. **This guide:** how the window works, how to use each part, and how
    to tell a framework feature from an app feature.
-2. **`coreframe/example/main.go`:** the smallest app on the framework,
+2. **`example/main.go`:** the smallest app on the framework,
    in under 800 lines. It shows the window, the menu and status bars,
    help, details, a table, forms, export, a segmented switch, a
    dropdown, the colour picker, an overlay of its own, and work
@@ -32,12 +32,12 @@ In this order:
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
    `Window.Effect`; this guide and `go doc` cover those. Start a new app
-   by copying its shape, not by reading goreview.
+   by copying its shape, not by reading a larger app.
 3. **`go doc`:** every exported name has a comment saying what it is
-   and why. `go doc github.com/wolfgarnet/goreview/coreframe/table`.
+   and why. `go doc github.com/wolfgarnet/pixframe/table`.
 4. **The tests** beside each package: they drive every part without a
    window, and show the calls in use.
-5. **`docs/window-framework/spec.md`** in the goreview repository: why
+5. **`docs/window-framework/spec.md`** in this repository: why
    things are as they are, phase by phase, with what changed after each
    was tried. Read it before proposing a change to the framework.
 
@@ -48,30 +48,34 @@ In this order:
   keeps ebiten, cgo and the `replace` below out of that project's
   `go.mod`, and out of its `go test ./...` and CI, which would fail
   where there is no display.
-- **Go 1.26 or later:** goreview's `go.mod` asks for it.
+- **Go 1.26 or later:** pixframe's `go.mod` asks for it.
 - **cgo and a display.** ebiten builds with cgo and, on Linux, the X11
   and OpenGL headers (`CGO_ENABLED=0` fails). Its tests start ebiten,
   which panics without a display: run them with `xvfb-run go test ./...`
   where there is none, as in CI.
-- Pin goreview by commit:
-  `go get github.com/wolfgarnet/goreview@<commit>`.
-- **Copy the ebitenui `replace` line from goreview's `go.mod`** into the
+- Pin pixframe by commit:
+  `go get github.com/wolfgarnet/pixframe@<commit>`.
+- **Copy the ebitenui `replace` line from pixframe's `go.mod`** into the
   app's. A `replace` doesn't carry over to modules that depend on
-  goreview. Without it the build stops with
-  `(*widget.List).EntryAt undefined`: coreframe names something only the
+  pixframe. Without it the build stops with
+  `(*widget.List).EntryAt undefined`: pixframe names something only the
   fork has, so a missing `replace` can't go unnoticed and lose the fork's
   fixes, such as backgrounds that follow a theme switch.
-- When bumping the pin, read `git log <old>..<new> -- coreframe` and the
-  spec's revision history first. Bump ebitenui's `replace` too when
-  goreview's changed. The API is young and changes when an
+- When bumping the pin, read `git log <old>..<new>` and the specs'
+  revision histories first. Bump ebitenui's `replace` too when
+  pixframe's changed. The API is young and changes when an
   app needs it to.
-- Import only `coreframe/...`. The rest of goreview is goreview's.
+- **Moving from coreframe,** the framework's name while it lived inside
+  goreview: require `github.com/wolfgarnet/pixframe` in place of
+  goreview, change every import from `goreview/coreframe/...` to
+  `pixframe/...` and `coreframe.` to `pixframe.`, and copy pixframe's
+  ebitenui `replace`. Nothing else changed in the move.
 - To try a framework change before it is pushed, point the app at a
   local checkout with a `go.work` or a `replace`. Never commit either.
 
 ## How the window works
 
-`coreframe.Window` is the ebiten game. Set its fields, add the parts,
+`pixframe.Window` is the ebiten game. Set its fields, add the parts,
 and run it with `ebiten.RunGame(window)`.
 
 Each tick, in order:
@@ -128,7 +132,7 @@ theme by overwriting it: `app.palette = look.Light`. Everything made
 with the live theme follows. `look.Dark` and `look.Light` are built in;
 `look.Make(base, source)` lays colours from settings over a base, each
 an expression. Picking a theme by name from a settings file is
-goreview's for now, and comes to the framework with settings. Set
+the app's for now, and comes to the framework with settings. Set
 `Window.Effect` to
 `func() look.Effect { return app.palette.Effect }`, or no theme's
 effect is drawn.
@@ -152,7 +156,7 @@ func (app *app) startQuery() {
 	ctx, cancel := context.WithCancel(context.Background())
 	results := make(chan result, 1)
 	app.results, app.cancel = results, cancel
-	app.block = app.window.Block("Querying", coreframe.BlockOptions{Cancel: cancel})
+	app.block = app.window.Block("Querying", pixframe.BlockOptions{Cancel: cancel})
 	go func() { results <- query(ctx) }() // query returns when ctx is done
 }
 
@@ -181,7 +185,7 @@ theme := look.Live(&palette)           // widgets follow a theme switch
 kit := widgets.Kit{Theme: &theme, Scale: scale, Clipboard: clipboard}
 plain, err := fonts.Face(0, 14*scale)
 face := text.Face(plain)
-window := &coreframe.Window{Theme: &theme, Face: &face, Scale: scale}
+window := &pixframe.Window{Theme: &theme, Face: &face, Scale: scale}
 
 menus := menu.New(kit, &face, menuList)  // root grid: menu bar,
 status := status.New(kit, &face)          // content, status bar
@@ -214,9 +218,9 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   menu, details, table and forms take `Key(key, modifiers)` for a key
   and `Pointer(point, pressed, released, modifiers)` for the mouse; the
   menu, table and forms also take `Typed(character)` for a character
-  typed. `coreframe.Modifiers` says what was held: Shift, Control
+  typed. `pixframe.Modifiers` says what was held: Shift, Control
   (Command counts) and Alt. Shortcuts arrive as `Key` with Control
-  held: Ctrl+C is `Key(ebiten.KeyC, coreframe.Modifiers{Control: true})`.
+  held: Ctrl+C is `Key(ebiten.KeyC, pixframe.Modifiers{Control: true})`.
   With Control held, a part acts only on its shortcuts. A key with Alt held is the app's: the
   table does nothing with Alt+←, so the app can use it for back, read
   with `keys.AltPressed`. The help page has none of these; it is driven
@@ -224,11 +228,10 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
 - **`Register(window)`** adds the part's overlay, keys, Escape handler
   and cursor, as it needs.
 
-`textedit/editor`, the framework's older multi-line editor, which
-goreview uses, still takes `Copy` and `Paste` funcs and
+`textedit/editor`, the framework's older multi-line editor, still takes `Copy` and `Paste` funcs and
 `Key(key, shift, control)`.
 
-**Actions and menus** (`coreframe.Action`, `menu`): an action is a name,
+**Actions and menus** (`pixframe.Action`, `menu`): an action is a name,
 a key to show and a func. Menus hold actions, submenus and separators;
 `&` in a name marks its Alt letter. Showing a key in a menu doesn't bind
 it: bind it with an opener, or in the part that owns it. The bar is in the
@@ -461,7 +464,7 @@ written whole or not at all), `notice`, `fonts`.
 - Go Mono is the only font, and a character it has no glyph for draws
   as a box: it has no ✓ ✗ ▸ ▾, so use √ × ► ▼. `fonts.Missing(text)`
   says which characters of a text are missing; run an app's labels
-  through it in a test, as coreframe's own fonts test does.
+  through it in a test, as pixframe's own fonts test does.
 - Never touch the real clipboard: give the kit a `Clipboard` of the
   test's own, a type with `Write` and `Read` that keeps what was copied.
 - Background work: wait for it by calling `window.Update()` until
@@ -503,19 +506,19 @@ type, or the framework would need to call the app's data layer.
 2. **Work around it in the app, behind one function or type,** so the
    workaround is swapped out in one place when the framework has it.
    Don't fork framework code into the app.
-3. **Bring it to the goreview repository** as a change to coreframe:
+3. **Bring it to this repository** as a change to pixframe:
    small work as one commit, larger work as a phase in
    `docs/window-framework/spec.md`. It comes with tests, and the example
    uses it, so building the example shows it works alone.
 4. **Bump the pin** in the app and remove the workaround.
 
-A framework change must not break goreview: run goreview's tests, and
-keep `coreframe` free of goreview's own packages (`standalone_test.go`
-fails otherwise).
+A framework change must not break the apps on it: build and test them
+against the change, with a `go.work` pointing at a local checkout,
+before they bump their pins.
 
 ## Conventions
 
-The framework follows goreview's conventions (its `CLAUDE.md`): real
+The framework follows the conventions in its `CLAUDE.md`: real
 words for names, one-word receivers, the type repeated on every
 parameter, errors wrapped with `%w`, comments that say why, testify and
 table-driven tests. An app may keep its own, but code sent to the

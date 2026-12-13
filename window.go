@@ -1,4 +1,4 @@
-package coreframe
+package pixframe
 
 import (
 	stdimage "image"
@@ -10,10 +10,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/notice"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/notice"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Window runs an app: it is the ebiten game. Each tick it runs the polls,

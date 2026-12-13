@@ -23,21 +23,21 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/chart"
-	"github.com/wolfgarnet/goreview/coreframe/clip"
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/dropdown"
-	"github.com/wolfgarnet/goreview/coreframe/export"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/help"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/menu"
-	"github.com/wolfgarnet/goreview/coreframe/status"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/clip"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/dropdown"
+	"github.com/wolfgarnet/pixframe/export"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/menu"
+	"github.com/wolfgarnet/pixframe/status"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 func main() {
@@ -58,7 +58,7 @@ const workTime = 3 * time.Second
 // example is the app: a list of fruit on the left, and beside it buttons
 // to count, to open an overlay about the fruit picked, and to work.
 type example struct {
-	window  *coreframe.Window
+	window  *pixframe.Window
 	theme   look.Theme
 	list    *widget.List
 	count   *widget.Text
@@ -96,7 +96,7 @@ type example struct {
 	// working delivers the work's result; block is the window waiting
 	// for it, and cancel stops it.
 	working chan string
-	block   *coreframe.Block
+	block   *pixframe.Block
 	cancel  context.CancelFunc
 }
 
@@ -113,7 +113,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		return nil, fmt.Errorf("making the window's face: %w", err)
 	}
 	face := text.Face(plain)
-	result.window = &coreframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
+	result.window = &pixframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
 
 	result.list = kit.List(&face, int(200*scale),
 		func(entry any) string { return entry.(string) },
@@ -236,7 +236,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.aboutText = widget.NewText(widget.TextOpts.Text("", &face, result.theme.Text))
 	panel.AddChild(result.aboutText, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
 	result.about = kit.WindowModal(panel)
-	result.window.AddOverlay(coreframe.Overlay{
+	result.window.AddOverlay(pixframe.Overlay{
 		Open:   func() bool { return result.aboutOpen },
 		Update: result.updateAbout,
 		Draw:   func(screen *ebiten.Image) { result.about.Draw(screen) },
@@ -302,7 +302,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	colourPanel.AddChild(result.colour, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
 	result.colourUI = kit.WindowModal(colourPanel)
-	result.window.AddOverlay(coreframe.Overlay{
+	result.window.AddOverlay(pixframe.Overlay{
 		Open:   func() bool { return result.colourOpen },
 		Update: result.updateColour,
 		Draw:   func(screen *ebiten.Image) { result.colourUI.Draw(screen) },
@@ -546,60 +546,60 @@ func (example *example) menuList() []menu.Menu {
 	}
 	return []menu.Menu{
 		{Name: "&File", Items: []menu.Item{
-			menu.Action(coreframe.Action{Name: "Press", Run: example.press}),
-			menu.Action(coreframe.Action{Name: "Work", Run: example.startWork}),
+			menu.Action(pixframe.Action{Name: "Press", Run: example.press}),
+			menu.Action(pixframe.Action{Name: "Work", Run: example.startWork}),
 			menu.Separator,
-			menu.Action(coreframe.Action{Name: "Quit", Key: "ctrl+q", Run: example.window.Quit}),
+			menu.Action(pixframe.Action{Name: "Quit", Key: "ctrl+q", Run: example.window.Quit}),
 		}},
 		{Name: "&View", Items: []menu.Item{
-			menu.Action(coreframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
-			menu.Action(coreframe.Action{Name: "Details of the fruit picked", Run: func() {
+			menu.Action(pixframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
+			menu.Action(pixframe.Action{Name: "Details of the fruit picked", Run: func() {
 				picked, _ := example.list.SelectedEntry().(string)
 				example.openLink(detail.Link{Kind: "fruit", ID: picked})
 			}}),
 			{Name: "Fruit", Items: fruit},
-			menu.Action(coreframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
+			menu.Action(pixframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
 		}},
 		{Name: "&Sales", Items: []menu.Item{
-			menu.Action(coreframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
-			menu.Action(coreframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
-			menu.Action(coreframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
-			menu.Action(coreframe.Action{Name: "Show as chart", Key: "ctrl+g", Run: func() { example.charter.Open() }}),
-			menu.Action(coreframe.Action{Name: "Change the chart…", Run: func() { example.charter.OpenForm() }}),
+			menu.Action(pixframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
+			menu.Action(pixframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
+			menu.Action(pixframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
+			menu.Action(pixframe.Action{Name: "Show as chart", Key: "ctrl+g", Run: func() { example.charter.Open() }}),
+			menu.Action(pixframe.Action{Name: "Change the chart…", Run: func() { example.charter.OpenForm() }}),
 			menu.Separator,
-			menu.Action(coreframe.Action{Name: "Mark all shown", Key: "ctrl+a", Run: func() { example.sales.MarkShown() }}),
-			menu.Action(coreframe.Action{Name: "Mark the same value", Key: "=", Run: func() { example.sales.MarkSame() }}),
-			menu.Action(coreframe.Action{Name: "Invert marks", Key: "i", Run: func() { example.sales.InvertMarks() }}),
-			menu.Action(coreframe.Action{Name: "Clear marks", Run: func() { example.sales.ClearMarks() }}),
-			menu.Action(coreframe.Action{Name: "Show only marked", Key: "m", Run: func() {
+			menu.Action(pixframe.Action{Name: "Mark all shown", Key: "ctrl+a", Run: func() { example.sales.MarkShown() }}),
+			menu.Action(pixframe.Action{Name: "Mark the same value", Key: "=", Run: func() { example.sales.MarkSame() }}),
+			menu.Action(pixframe.Action{Name: "Invert marks", Key: "i", Run: func() { example.sales.InvertMarks() }}),
+			menu.Action(pixframe.Action{Name: "Clear marks", Run: func() { example.sales.ClearMarks() }}),
+			menu.Action(pixframe.Action{Name: "Show only marked", Key: "m", Run: func() {
 				example.sales.ShowOnlyMarked(!example.sales.OnlyMarked())
 			}}),
 			menu.Separator,
-			menu.Action(coreframe.Action{Name: "Wrap rows", Run: func() { example.sales.SetWrap(!example.sales.Wrapped()) }}),
+			menu.Action(pixframe.Action{Name: "Wrap rows", Run: func() { example.sales.SetWrap(!example.sales.Wrapped()) }}),
 		}},
 		{Name: "&Chart", Items: []menu.Item{
-			menu.Action(coreframe.Action{Name: "Bars", Run: func() { example.showChart(chart.Bars, false) }}),
-			menu.Action(coreframe.Action{Name: "Stacked bars", Run: func() { example.showChart(chart.StackedBars, false) }}),
-			menu.Action(coreframe.Action{Name: "Bars laid along", Run: func() { example.showChart(chart.Bars, true) }}),
-			menu.Action(coreframe.Action{Name: "Lines", Run: func() { example.showChart(chart.Lines, false) }}),
-			menu.Action(coreframe.Action{Name: "Area", Run: func() { example.showChart(chart.Area, false) }}),
-			menu.Action(coreframe.Action{Name: "Kilos against sales", Run: func() {
+			menu.Action(pixframe.Action{Name: "Bars", Run: func() { example.showChart(chart.Bars, false) }}),
+			menu.Action(pixframe.Action{Name: "Stacked bars", Run: func() { example.showChart(chart.StackedBars, false) }}),
+			menu.Action(pixframe.Action{Name: "Bars laid along", Run: func() { example.showChart(chart.Bars, true) }}),
+			menu.Action(pixframe.Action{Name: "Lines", Run: func() { example.showChart(chart.Lines, false) }}),
+			menu.Action(pixframe.Action{Name: "Area", Run: func() { example.showChart(chart.Area, false) }}),
+			menu.Action(pixframe.Action{Name: "Kilos against sales", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Scatter, X: "Kilos", Values: []string{"Sales"}})
 			}}),
-			menu.Action(coreframe.Action{Name: "Sales per fruit, a donut", Run: func() {
+			menu.Action(pixframe.Action{Name: "Sales per fruit, a donut", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Donut, X: "Fruit", Values: []string{"Sales"}})
 			}}),
-			menu.Action(coreframe.Action{Name: "Sales per market, a pie", Run: func() {
+			menu.Action(pixframe.Action{Name: "Sales per market, a pie", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Pie, X: "Market", Values: []string{"Sales"}})
 			}}),
-			menu.Action(coreframe.Action{Name: "Prices per fruit", Run: func() {
+			menu.Action(pixframe.Action{Name: "Prices per fruit", Run: func() {
 				example.showSetup(chart.Setup{Kind: chart.Box, X: "Fruit", Values: []string{"Price"}, Split: "Market"})
 			}}),
 			menu.Separator,
-			menu.Action(coreframe.Action{Name: "Table", Run: example.showTable}),
+			menu.Action(pixframe.Action{Name: "Table", Run: example.showTable}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
-			menu.Action(coreframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
+			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
 		}},
 	}
 }
@@ -725,7 +725,7 @@ func (example *example) startWork() {
 	ctx, cancel := context.WithCancel(context.Background())
 	results := make(chan string, 1)
 	example.working, example.cancel = results, cancel
-	example.block = example.window.Block("Working", coreframe.BlockOptions{Cancel: func() {
+	example.block = example.window.Block("Working", pixframe.BlockOptions{Cancel: func() {
 		cancel()
 		example.window.Notices.Notify("Cancelled")
 	}})

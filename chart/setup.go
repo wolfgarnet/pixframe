@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/table"
 )
 
 // Setup says how a table's rows become a chart: the answers to "show as

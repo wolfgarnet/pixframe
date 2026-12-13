@@ -23,8 +23,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Menu is a menu on the bar: its name and items. An & in the name marks
@@ -45,7 +45,7 @@ type Item struct {
 }
 
 // Action is an item that runs an action, its key shown beside it.
-func Action(action coreframe.Action) Item {
+func Action(action pixframe.Action) Item {
 	return Item{Name: action.Name, Key: action.Key, Run: action.Run}
 }
 
@@ -129,22 +129,22 @@ func New(kit widgets.Kit, face *text.Face, menus []Menu) *Bar {
 
 // Register adds the bar's open menu to the window as an overlay, and its
 // keys as an opener.
-func (bar *Bar) Register(window *coreframe.Window) {
-	window.AddOverlay(coreframe.Overlay{Open: bar.takesInput, Update: bar.update, Draw: bar.draw, Cursor: bar.CursorAt})
+func (bar *Bar) Register(window *pixframe.Window) {
+	window.AddOverlay(pixframe.Overlay{Open: bar.takesInput, Update: bar.update, Draw: bar.draw, Cursor: bar.CursorAt})
 	window.AddOpener(bar.watchKeys)
 	window.AddCursor(bar.CursorAt)
 }
 
 // CursorAt is the hand over a menu's name and over an item, separators
 // left out.
-func (bar *Bar) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (bar *Bar) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if bar.titleAt(point) >= 0 {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
 	if at := bar.itemAt(point); at != none && bar.levels[at.level].items[at.item].Name != "" {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // SetMenus replaces the menus, closing any open.
@@ -313,12 +313,12 @@ func (bar *Bar) update() {
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyF10, ebiten.KeyArrowUp, ebiten.KeyArrowDown,
 		ebiten.KeyArrowLeft, ebiten.KeyArrowRight, ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
-			bar.Key(key, coreframe.HeldModifiers())
+			bar.Key(key, pixframe.HeldModifiers())
 			return
 		}
 	}
 	point := stdimage.Pt(ebiten.CursorPosition())
-	bar.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft), coreframe.HeldModifiers())
+	bar.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft), pixframe.HeldModifiers())
 }
 
 // updateArmed runs while the bar is lit: a menu's letter, or Down or
@@ -392,7 +392,7 @@ func (bar *Bar) Typed(character rune) {
 }
 
 // Key acts on a key while a menu is open.
-func (bar *Bar) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (bar *Bar) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if !bar.IsOpen() {
 		return
 	}
@@ -458,7 +458,7 @@ func (bar *Bar) openSubmenu(byKeyboard bool) {
 
 // Pointer acts on the mouse while a menu is open: hovering picks, a click
 // runs, and a press outside the bar and the lists closes them.
-func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	if !bar.IsOpen() {
 		return
 	}

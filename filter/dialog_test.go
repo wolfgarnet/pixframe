@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 var columns = []table.Column{
@@ -75,16 +75,16 @@ func TestDialog(t *testing.T) {
 	assert.Equal(t, form.JoinPicked("(empty)", "Blue", "Red"), modal.Text(1))
 	assert.Empty(t, modal.Text(2))
 
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, " ") // opens Team's list
-	modal.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	typeIn(modal, " ") // leaves Blue out
-	modal.Key(ebiten.KeyEnter, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, "..12")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, "2026-01-02..")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, "E")
 	require.True(t, modal.Submit())
 	assert.Equal(t, []string{"bea", "Dan"}, shownNames(source))
@@ -116,7 +116,7 @@ func TestDialogChecksRanges(t *testing.T) {
 			dialog, modal, source := testDialog(t)
 			dialog.Open()
 			for range test.field {
-				modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+				modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 			}
 			typeIn(modal, test.typed)
 			assert.False(t, modal.Submit())
@@ -130,8 +130,8 @@ func TestDialogChecksRanges(t *testing.T) {
 func TestDialogTakesASingleValue(t *testing.T) {
 	dialog, modal, source := testDialog(t)
 	dialog.Open()
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, "10,00")
 	require.True(t, modal.Submit())
 	assert.Equal(t, []string{"Ada"}, shownNames(source))

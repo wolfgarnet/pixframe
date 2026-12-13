@@ -21,8 +21,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Popup shows the list of whichever dropdown is open. Make it with New,
@@ -52,11 +52,11 @@ func New(kit widgets.Kit, face *text.Face) *Popup {
 
 // Register adds the popup to the window as an overlay over those added
 // before it.
-func (popup *Popup) Register(window *coreframe.Window) {
+func (popup *Popup) Register(window *pixframe.Window) {
 	if popup.Bounds == nil {
 		popup.Bounds = window.Bounds
 	}
-	window.AddOverlay(coreframe.Overlay{Open: popup.IsOpen, Update: popup.update, Draw: popup.draw, Cursor: popup.CursorAt})
+	window.AddOverlay(pixframe.Overlay{Open: popup.IsOpen, Update: popup.update, Draw: popup.draw, Cursor: popup.CursorAt})
 }
 
 // IsOpen says whether a dropdown's list is open.
@@ -173,7 +173,7 @@ func (dropdown *Dropdown) index(value string) int {
 }
 
 func (popup *Popup) update() {
-	modifiers := coreframe.HeldModifiers()
+	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyArrowUp, ebiten.KeyArrowDown, ebiten.KeyPageUp,
 		ebiten.KeyPageDown, ebiten.KeyHome, ebiten.KeyEnd, ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
@@ -195,7 +195,7 @@ func (popup *Popup) update() {
 
 // Key acts on a key in the open list: Escape closes it, the arrows, pages,
 // Home and End move, Enter picks.
-func (popup *Popup) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (popup *Popup) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if !popup.IsOpen() || modifiers.Control {
 		return
 	}
@@ -244,7 +244,7 @@ func (popup *Popup) Typed(character rune) {
 // Pointer acts on the mouse: moving over a row picks it, a press and
 // release on a row chooses it, and a press outside the list closes it.
 // The modifiers change nothing yet; every part takes them alike.
-func (popup *Popup) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+func (popup *Popup) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	if !popup.IsOpen() {
 		return
 	}
@@ -268,11 +268,11 @@ func (popup *Popup) Pointer(point stdimage.Point, pressed bool, released bool, m
 }
 
 // CursorAt is the hand over a choice in the open list.
-func (popup *Popup) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (popup *Popup) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if popup.IsOpen() && popup.rowAt(point) >= 0 {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // choose picks a row's choice and closes the list.

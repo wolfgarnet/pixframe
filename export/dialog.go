@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe/atomicfile"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Choices in the export form.

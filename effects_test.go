@@ -1,4 +1,4 @@
-package coreframe
+package pixframe
 
 import (
 	"testing"
@@ -6,7 +6,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 // TestEffectShadersCompile compiles every shader; none is drawn.

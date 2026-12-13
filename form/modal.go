@@ -15,9 +15,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/textedit"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/textedit"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Modal shows a form over the window. Make it with New, register it, and
@@ -70,11 +70,11 @@ func New(kit widgets.Kit, face *text.Face) *Modal {
 
 // Register adds the modal to the window as an overlay over those added
 // before it, placed in the window's bounds.
-func (modal *Modal) Register(window *coreframe.Window) {
+func (modal *Modal) Register(window *pixframe.Window) {
 	if modal.Bounds == nil {
 		modal.Bounds = window.Bounds
 	}
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:    modal.IsOpen,
 		Update:  modal.update,
 		Draw:    modal.draw,
@@ -85,23 +85,23 @@ func (modal *Modal) Register(window *coreframe.Window) {
 
 // CursorAt is the hand over the buttons and a choice; over a text field,
 // TextBox gives the text cursor.
-func (modal *Modal) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (modal *Modal) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !modal.IsOpen() {
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	if modal.ListOpen() && modal.optionAt(point) >= 0 {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
 	layout := modal.layOut()
 	if point.In(layout.submit) || point.In(layout.cancel) {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
 	for index, box := range layout.fields {
 		if point.In(box) && modal.form.Fields[index].Kind == Choice {
-			return coreframe.CursorPointer
+			return pixframe.CursorPointer
 		}
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // Open shows a form, its first field focused. submit gets the values,
@@ -195,7 +195,7 @@ func (modal *Modal) toggleHovered() {
 // light an option, Enter picks it, Escape closes the list and Tab picks
 // it and goes on. A checklist's list is ticked with space or a click, so
 // Enter and Tab only close it.
-func (modal *Modal) listKey(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (modal *Modal) listKey(key ebiten.Key, modifiers pixframe.Modifiers) {
 	count := len(modal.form.Fields[modal.dropped].Choices)
 	checklist := modal.form.Fields[modal.dropped].Kind == Checklist
 	switch key {
@@ -306,7 +306,7 @@ func (modal *Modal) typeText(typed string) {
 		for _, character := range typed {
 			switch {
 			case character == ' ' && field.Picker == Stepper:
-				modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+				modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
 			case character == ' ':
 				modal.OpenList()
 				return
@@ -386,7 +386,7 @@ func (modal *Modal) setChoice(value string) {
 // choice, ← → pick another. In a text field Shift selects as the caret
 // moves, and Control moves or deletes by words; see shortcut for the
 // Control letters.
-func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (modal *Modal) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if !modal.IsOpen() {
 		return
 	}
@@ -469,7 +469,7 @@ func (modal *Modal) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
 // in its place, Z undoes and Shift+Z or Y redoes. Pasted text goes on one
 // line, as a field has no line breaks; in a choice it picks as typed.
 // Control with the arrows, Home, End, Backspace and Delete is for Key.
-func (modal *Modal) shortcut(key ebiten.Key, modifiers coreframe.Modifiers) bool {
+func (modal *Modal) shortcut(key ebiten.Key, modifiers pixframe.Modifiers) bool {
 	switch key {
 	case ebiten.KeyArrowLeft, ebiten.KeyArrowRight, ebiten.KeyHome, ebiten.KeyEnd,
 		ebiten.KeyBackspace, ebiten.KeyDelete:
@@ -552,7 +552,7 @@ func (modal *Modal) update() {
 			modal.Typed(character)
 		}
 	}
-	modifiers := coreframe.HeldModifiers()
+	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab,
 		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY} {
 		if inpututil.IsKeyJustPressed(key) {
@@ -578,7 +578,7 @@ func (modal *Modal) update() {
 // and a press clicks (see click). The form acts on the press, not the
 // release. Moving while a press in a text field is held selects from where
 // it began.
-func (modal *Modal) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+func (modal *Modal) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	if !modal.IsOpen() {
 		return
 	}
@@ -659,9 +659,9 @@ func (modal *Modal) click(point stdimage.Point, extend bool) {
 			case field.Picker != Stepper:
 				modal.OpenList()
 			case point.X < box.Min.X+box.Dx()/2:
-				modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{}) // the left half steps back
+				modal.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{}) // the left half steps back
 			default:
-				modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+				modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
 			}
 			return
 		}

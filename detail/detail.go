@@ -20,9 +20,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/notice"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/notice"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Link names what a value points to: its kind, such as "employee", and
@@ -75,7 +75,7 @@ type Stack struct {
 
 	kit     widgets.Kit
 	face    *text.Face
-	window  *coreframe.Window
+	window  *pixframe.Window
 	modals  []*modal
 	options text.DrawOptions
 	// pointer is where the mouse was last: only a move picks by hovering.
@@ -128,29 +128,29 @@ func New(kit widgets.Kit, face *text.Face) *Stack {
 
 // Register adds the stack to the window as an overlay over those added
 // before it, placed in the window's bounds.
-func (stack *Stack) Register(window *coreframe.Window) {
+func (stack *Stack) Register(window *pixframe.Window) {
 	if stack.Bounds == nil {
 		stack.Bounds = window.Bounds
 	}
 	stack.window = window
-	window.AddOverlay(coreframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw, Cursor: stack.CursorAt})
+	window.AddOverlay(pixframe.Overlay{Open: stack.IsOpen, Update: stack.update, Draw: stack.draw, Cursor: stack.CursorAt})
 }
 
 // CursorAt is the hand over a link in the top modal.
-func (stack *Stack) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (stack *Stack) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !stack.IsOpen() {
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	top := stack.modals[len(stack.modals)-1]
 	stack.layOut(top)
 	if stack.copyAt(top, point) >= 0 {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
 	field := stack.fieldAt(top, point)
 	if all := fields(top.detail); field >= 0 && all[field].Link != nil {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // Show puts a detail on top of the modals on show, its first link picked.
@@ -222,7 +222,7 @@ func fields(detail Detail) []Field {
 
 // update runs while the stack is the top overlay.
 func (stack *Stack) update() {
-	modifiers := coreframe.HeldModifiers()
+	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyC, ebiten.KeyArrowUp, ebiten.KeyArrowDown,
 		ebiten.KeyPageUp, ebiten.KeyPageDown, ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
 		if inpututil.IsKeyJustPressed(key) {
@@ -242,7 +242,7 @@ func (stack *Stack) update() {
 // Key acts on a key in the top modal: Escape closes it, the arrows pick a
 // field, Enter opens the field's link, Page Up and Down scroll, and
 // Ctrl+C copies the field's value.
-func (stack *Stack) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (stack *Stack) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if !stack.IsOpen() {
 		return
 	}
@@ -304,7 +304,7 @@ func (stack *Stack) follow(index int) {
 // release on a link opens it, on a copy icon copies its field, and a press
 // outside the top modal closes it.
 // The modifiers change nothing yet; every part takes them alike.
-func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+func (stack *Stack) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	if !stack.IsOpen() {
 		return
 	}

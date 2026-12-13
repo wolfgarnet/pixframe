@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/pixframe/detail"
 )
 
 // periodLimit is the most periods a time axis spans, so a stray date

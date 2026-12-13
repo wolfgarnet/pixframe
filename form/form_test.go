@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 func TestCheck(t *testing.T) {
@@ -93,11 +93,11 @@ func TestTypingAndRunning(t *testing.T) {
 	assert.Equal(t, "any", modal.Text(2), "a choice starts on its first")
 
 	typeIn(modal, "Ada")
-	modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyBackspace, pixframe.Modifiers{})
 	typeIn(modal, "x")
-	modal.Key(ebiten.KeyEnd, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyDelete, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnd, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyDelete, pixframe.Modifiers{})
 	assert.Equal(t, "Axa", modal.Text(0))
 
 	assert.False(t, modal.Submit())
@@ -105,24 +105,24 @@ func TestTypingAndRunning(t *testing.T) {
 	assert.Equal(t, 1, modal.Focused(), "the first wrong field is focused")
 
 	typeIn(modal, "2026-13-01")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	assert.Equal(t, "A date as 2026-12-10", modal.Problem(1), "checked as it is left")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{Shift: true})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{Shift: true})
 	for range 5 {
-		modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
+		modal.Key(ebiten.KeyBackspace, pixframe.Modifiers{})
 	}
 	typeIn(modal, "12-10")
 	assert.Empty(t, modal.Problem(1), "typing clears the problem")
 
-	modal.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	typeIn(modal, "r")
 	assert.Equal(t, "red", modal.Text(2))
 	typeIn(modal, "r")
 	assert.Equal(t, "rose", modal.Text(2), "the same letter again, the next with it")
-	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
 	assert.Equal(t, "any", modal.Text(2), "round again")
 
-	modal.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.False(t, modal.IsOpen())
 	assert.Equal(t, []Values{{"name": "Axa", "from": "2026-12-10", "team": "any"}}, got)
 }
@@ -131,7 +131,7 @@ func TestEscapeCancels(t *testing.T) {
 	modal := testModal(t)
 	ran := false
 	modal.Open(findForm, func(Values) { ran = true })
-	modal.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.False(t, modal.IsOpen())
 	assert.False(t, ran)
 }
@@ -145,7 +145,7 @@ func TestMouse(t *testing.T) {
 	clickAt(modal, choice.Min.Add(stdimage.Pt(5, 5)))
 	assert.Equal(t, 2, modal.Focused())
 	require.True(t, modal.ListOpen(), "a click on a choice opens its list")
-	assert.Equal(t, coreframe.CursorPointer, modal.CursorAt(modal.listBox().Min.Add(stdimage.Pt(2, 2))))
+	assert.Equal(t, pixframe.CursorPointer, modal.CursorAt(modal.listBox().Min.Add(stdimage.Pt(2, 2))))
 	blue := modal.listBox().Min.Add(stdimage.Pt(5, int(1.5*modal.lineHeight())))
 	clickAt(modal, blue)
 	assert.False(t, modal.ListOpen())
@@ -176,7 +176,7 @@ func TestPastedControlsAreLeftOut(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	modal := testModal(t)
-	var window coreframe.Window
+	var window pixframe.Window
 	modal.Register(&window)
 	assert.Nil(t, window.TopOverlay())
 	modal.Open(findForm, nil)
@@ -200,14 +200,14 @@ func TestTheFormsOwnCheck(t *testing.T) {
 	ran := false
 	modal.Open(period, func(Values) { ran = true })
 	typeIn(modal, "2026-12-10")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, "2026-12-01")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	assert.False(t, modal.Submit())
 	assert.Equal(t, "Before From", modal.Problem(1))
 	assert.Equal(t, 1, modal.Focused())
-	modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyBackspace, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyBackspace, pixframe.Modifiers{})
 	typeIn(modal, "19")
 	assert.True(t, modal.Submit())
 	assert.True(t, ran)
@@ -218,9 +218,9 @@ func TestCursor(t *testing.T) {
 	modal.Open(findForm, nil)
 	layout := modal.layOut()
 	inside := func(box stdimage.Rectangle) stdimage.Point { return box.Min.Add(stdimage.Pt(2, 2)) }
-	assert.Equal(t, coreframe.CursorPointer, modal.CursorAt(inside(layout.submit)))
-	assert.Equal(t, coreframe.CursorPointer, modal.CursorAt(inside(layout.fields[2])), "a choice")
-	assert.Equal(t, coreframe.CursorDefault, modal.CursorAt(inside(layout.fields[0])), "text: TextBox's")
+	assert.Equal(t, pixframe.CursorPointer, modal.CursorAt(inside(layout.submit)))
+	assert.Equal(t, pixframe.CursorPointer, modal.CursorAt(inside(layout.fields[2])), "a choice")
+	assert.Equal(t, pixframe.CursorDefault, modal.CursorAt(inside(layout.fields[0])), "text: TextBox's")
 	assert.True(t, modal.inField(inside(layout.fields[0])))
 }
 
@@ -228,14 +228,14 @@ func TestDropdownKeys(t *testing.T) {
 	modal := testModal(t)
 	ran := false
 	modal.Open(findForm, func(Values) { ran = true })
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	typeIn(modal, " ")
 	require.True(t, modal.ListOpen(), "space opens the list")
-	modal.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	assert.Equal(t, "any", modal.Text(2), "lighting an option doesn't pick it")
-	modal.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.False(t, modal.ListOpen())
 	assert.True(t, modal.IsOpen(), "Escape closes the list, not the form")
 	assert.Equal(t, "any", modal.Text(2))
@@ -243,18 +243,18 @@ func TestDropdownKeys(t *testing.T) {
 	modal.OpenList()
 	typeIn(modal, "r")
 	typeIn(modal, "r")
-	modal.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.Equal(t, "rose", modal.Text(2), "letters light, Enter picks")
 	assert.False(t, ran, "Enter in the list doesn't run the form")
 
 	modal.OpenList()
-	modal.Key(ebiten.KeyHome, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyHome, pixframe.Modifiers{})
 	typeIn(modal, " ")
 	assert.Equal(t, "any", modal.Text(2), "space picks too")
 
 	modal.OpenList()
-	modal.Key(ebiten.KeyEnd, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnd, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	assert.Equal(t, "rose", modal.Text(2), "Tab picks and goes on")
 	assert.Equal(t, 0, modal.Focused())
 
@@ -291,8 +291,8 @@ func TestStepper(t *testing.T) {
 	assert.Equal(t, "auto", modal.Text(0), "the right half steps on")
 	clickAt(modal, stdimage.Pt(box.Min.X+3, box.Min.Y+3))
 	assert.Equal(t, "off", modal.Text(0), "the left half steps back")
-	modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{})
 	assert.Equal(t, "auto", modal.Text(0), "round again")
 }
 
@@ -304,7 +304,7 @@ func TestChecklist(t *testing.T) {
 	modal.Open(Form{Fields: []Field{{Name: "columns", Kind: Checklist, Choices: []string{"a", "b", "c"}, Value: JoinPicked("a", "c"), Required: true}}},
 		func(values Values) { got = values })
 	assert.Equal(t, "2 of 3: a, c", pickedSummary([]string{"a", "b", "c"}, splitPicked(modal.Text(0))))
-	modal.Key(ebiten.KeyBackspace, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyBackspace, pixframe.Modifiers{})
 	assert.Equal(t, JoinPicked("a", "c"), modal.Text(0), "a checklist is not typed in")
 
 	typeIn(modal, " ")
@@ -315,7 +315,7 @@ func TestChecklist(t *testing.T) {
 	clickAt(modal, stdimage.Pt(modal.listBox().Min.X+3, modal.listBox().Min.Y+int(modal.lineHeight())+3))
 	assert.Equal(t, JoinPicked("b", "c"), modal.Text(0), "a click ticks, in the options' order")
 	assert.True(t, modal.ListOpen())
-	modal.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.False(t, modal.ListOpen(), "Enter closes the list")
 	assert.True(t, modal.IsOpen(), "without running the form")
 
@@ -343,8 +343,8 @@ func typeIn(modal *Modal, text string) {
 
 // clickAt presses and lets go at a point.
 func clickAt(modal *Modal, point stdimage.Point) {
-	modal.Pointer(point, true, false, coreframe.Modifiers{})
-	modal.Pointer(point, false, true, coreframe.Modifiers{})
+	modal.Pointer(point, true, false, pixframe.Modifiers{})
+	modal.Pointer(point, false, true, pixframe.Modifiers{})
 }
 
 // pasteBoard is a clipboard holding one value.
@@ -362,9 +362,9 @@ func TestPaste(t *testing.T) {
 	modal.kit.Clipboard = &pasteBoard{value: "  S-0\n42  "}
 	modal.Open(findForm, nil)
 	typeIn(modal, "x")
-	modal.Key(ebiten.KeyV, coreframe.Modifiers{Control: true})
+	modal.Key(ebiten.KeyV, pixframe.Modifiers{Control: true})
 	assert.Equal(t, "xS-0 42", modal.Text(0), "pasted on one line, at the cursor")
-	modal.Key(ebiten.KeyV, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyV, pixframe.Modifiers{})
 	assert.Equal(t, "xS-0 42", modal.Text(0), "V alone is typed, not a key")
 }
 
@@ -373,10 +373,10 @@ func TestSelectingWithKeys(t *testing.T) {
 	board := &pasteBoard{}
 	modal.kit.Clipboard = board
 	modal.Open(findForm, nil)
-	shift, control := coreframe.Modifiers{Shift: true}, coreframe.Modifiers{Control: true}
+	shift, control := pixframe.Modifiers{Shift: true}, pixframe.Modifiers{Control: true}
 	typeIn(modal, "hello world")
 
-	modal.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{Shift: true, Control: true})
+	modal.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{Shift: true, Control: true})
 	modal.Key(ebiten.KeyC, control)
 	assert.Equal(t, "world", board.value, "Shift+Control+← selects the word, Control+C copies it")
 	typeIn(modal, "there")
@@ -408,19 +408,19 @@ func TestSelectingWithTheMouse(t *testing.T) {
 	at := func(column int) stdimage.Point {
 		return stdimage.Pt(box.Min.X+int(modal.inset()+float64(column)*modal.character()), box.Min.Y+5)
 	}
-	modal.Pointer(at(1), true, false, coreframe.Modifiers{})
-	modal.Pointer(at(3), false, false, coreframe.Modifiers{})
-	modal.Pointer(at(5), false, true, coreframe.Modifiers{})
+	modal.Pointer(at(1), true, false, pixframe.Modifiers{})
+	modal.Pointer(at(3), false, false, pixframe.Modifiers{})
+	modal.Pointer(at(5), false, true, pixframe.Modifiers{})
 	assert.Equal(t, "ello", modal.edits[0].SelectedText(), "a drag selects")
-	modal.Pointer(at(8), false, false, coreframe.Modifiers{})
+	modal.Pointer(at(8), false, false, pixframe.Modifiers{})
 	assert.Equal(t, "ello", modal.edits[0].SelectedText(), "moving after the release does not")
 
-	modal.Pointer(at(8), true, false, coreframe.Modifiers{Shift: true})
+	modal.Pointer(at(8), true, false, pixframe.Modifiers{Shift: true})
 	assert.Equal(t, "ello wo", modal.edits[0].SelectedText(), "Shift+click selects on to there")
-	modal.Pointer(at(8), false, true, coreframe.Modifiers{})
+	modal.Pointer(at(8), false, true, pixframe.Modifiers{})
 
 	for range doubleClickTicks + 1 {
-		modal.Pointer(at(8), false, false, coreframe.Modifiers{})
+		modal.Pointer(at(8), false, false, pixframe.Modifiers{})
 	}
 	clickAt(modal, at(8))
 	assert.False(t, modal.edits[0].HasSelection(), "a click places the caret")

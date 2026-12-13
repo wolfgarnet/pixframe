@@ -20,9 +20,9 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Kind is what a column holds. It decides how the column sorts and lines
@@ -116,7 +116,7 @@ type Table struct {
 	OnFilterForm func()
 	// window gives the table its keys only when nothing else takes them,
 	// and its notices say what was copied.
-	window *coreframe.Window
+	window *pixframe.Window
 
 	widget  *widget.Widget
 	kit     widgets.Kit

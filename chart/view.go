@@ -12,10 +12,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // View is the widget that draws a chart. Make it with New, give it a chart
@@ -47,7 +47,7 @@ type View struct {
 	now     func() time.Time
 	shownAt time.Time
 
-	window  *coreframe.Window
+	window  *pixframe.Window
 	widget  *widget.Widget
 	kit     widgets.Kit
 	face    *text.Face
@@ -138,7 +138,7 @@ func (view *View) Hidden(series int) bool { return view.hidden[series] }
 // Register has the window show the hand over the legend and links, and
 // gives the chart Escape: from its table back to it, and from a pick
 // made by keys to none.
-func (view *View) Register(window *coreframe.Window) {
+func (view *View) Register(window *pixframe.Window) {
 	view.window = window
 	window.AddKeyTaker(view.Typing)
 	window.AddCursor(view.CursorAt)
@@ -153,9 +153,9 @@ func (view *View) Typing() bool {
 
 // CursorAt is the hand over a legend entry, which a click hides or shows,
 // and over a point with a link.
-func (view *View) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (view *View) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !point.In(view.widget.Rect) {
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	if view.tableShown {
 		return view.Table().CursorAt(point)
@@ -163,9 +163,9 @@ func (view *View) CursorAt(point stdimage.Point) coreframe.Cursor {
 	laid := view.layout()
 	x, y := float64(point.X), float64(point.Y)
 	if laid.legendAt(x, y) >= 0 || view.linkOf(laid.hoverAt(view.data, x, y, view.reach())) != nil {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // GetWidget is part of ebitenui's widget interface.

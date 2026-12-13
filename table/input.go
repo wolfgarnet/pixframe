@@ -9,9 +9,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/notice"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/notice"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // pointerState is what the mouse did last: where it was, and the line
@@ -33,7 +33,7 @@ type pointerState struct {
 // Register gives the table its keys while nothing else takes them; while
 // its filter is typed, it takes them. Escape clears the filter, then the
 // column filters, then the marks, before the window's own Escape.
-func (table *Table) Register(window *coreframe.Window) {
+func (table *Table) Register(window *pixframe.Window) {
 	table.window = window
 	window.AddKeyTaker(table.Filtering)
 	window.AddEscape(table.Escape)
@@ -42,42 +42,42 @@ func (table *Table) Register(window *coreframe.Window) {
 
 // CursorAt is the hand over what a click opens or does: a column's name,
 // a link, a group's header, and a row's mark or arrow.
-func (table *Table) CursorAt(point stdimage.Point) coreframe.Cursor {
+func (table *Table) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !point.In(table.widget.Rect) {
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	if table.inHeader(point) {
 		if table.columnAt(point) >= 0 {
-			return coreframe.CursorPointer
+			return pixframe.CursorPointer
 		}
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	at := table.lineAt(point.Y)
 	if at < 0 {
-		return coreframe.CursorDefault
+		return pixframe.CursorDefault
 	}
 	if _, _, ok := table.copyAt(point); ok {
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	}
 	current := table.lines[at]
 	column := table.columnAt(point)
 	switch {
 	case current.kind == groupLine:
-		return coreframe.CursorPointer
+		return pixframe.CursorPointer
 	case current.kind == detailLine:
 		if current.field.Link != nil {
-			return coreframe.CursorPointer
+			return pixframe.CursorPointer
 		}
 	case column >= 0:
 		if table.link(current.row, column) != nil {
-			return coreframe.CursorPointer
+			return pixframe.CursorPointer
 		}
 	case float64(point.X-table.widget.Rect.Min.X) < table.gutter():
 		if table.inMarkGutter(point.X) || table.rows[current.row].Detail != nil {
-			return coreframe.CursorPointer
+			return pixframe.CursorPointer
 		}
 	}
-	return coreframe.CursorDefault
+	return pixframe.CursorDefault
 }
 
 // Filtering says whether the filter is being typed.
@@ -153,7 +153,7 @@ func (table *Table) watchKeys() {
 		}
 		return
 	}
-	modifiers := coreframe.HeldModifiers()
+	modifiers := pixframe.HeldModifiers()
 	if modifiers.Control {
 		// Control turns typed characters off, so shortcuts go by key.
 		for _, key := range []ebiten.Key{ebiten.KeyC, ebiten.KeyA} {
@@ -198,7 +198,7 @@ func repeated(key ebiten.Key) bool {
 // row, or a group. With Shift, moving up or down marks on the way; Ctrl+C
 // copies and Ctrl+A marks every row shown. A key with Alt is the app's,
 // as Alt+← for back, so the table does nothing with it.
-func (table *Table) Key(key ebiten.Key, modifiers coreframe.Modifiers) {
+func (table *Table) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if len(table.lines) == 0 || modifiers.Alt {
 		return
 	}
@@ -487,7 +487,7 @@ func (table *Table) watchMouse() {
 		}
 		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Scale)
 	}
-	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, coreframe.HeldModifiers())
+	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, pixframe.HeldModifiers())
 }
 
 // scroll moves the lines on show by rows, and the columns by pixels.
@@ -507,7 +507,7 @@ func (table *Table) scroll(rows int, pixels float64) {
 // marks the row, and dragged on marks those passed; Shift+click marks
 // from the anchor to the row, and Ctrl+click marks or unmarks a row
 // anywhere on it, dragged on those passed too, or a group on its header.
-func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers coreframe.Modifiers) {
+func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	table.pointer.point = point
 	if table.pointer.dragging {
 		if at := table.lineAt(point.Y); at >= 0 {
@@ -646,7 +646,7 @@ func (table *Table) startDrag(at int, row int) {
 
 // markPress acts on a press that marks: Shift or Control held, or on the
 // gutter's mark. It says whether it did.
-func (table *Table) markPress(point stdimage.Point, modifiers coreframe.Modifiers) bool {
+func (table *Table) markPress(point stdimage.Point, modifiers pixframe.Modifiers) bool {
 	if table.inHeader(point) {
 		return false
 	}

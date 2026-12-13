@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 var columns = []table.Column{
@@ -141,10 +141,10 @@ func TestDialog(t *testing.T) {
 	source.Mark(1, true)
 	dialog.Open()
 	assert.Equal(t, marked, modal.Text(1), "marked rows first when there are some")
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})        // past the columns
-	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{}) // to a file
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})        // past the columns
+	modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{}) // to a file
 	require.True(t, modal.Submit())
 	path := filepath.Join(dialog.Options.Directory, "people.csv")
 	assert.Equal(t, "Wrote 1 row as CSV to "+path, (*reports)[1])
@@ -175,11 +175,11 @@ func TestDialogStartsFromAGivenAnswer(t *testing.T) {
 func TestDialogReportsAFileNotWritten(t *testing.T) {
 	dialog, modal, _, _, reports := testDialog(t)
 	dialog.Open()
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{}) // past the columns
-	modal.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
-	modal.Key(ebiten.KeyTab, coreframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{}) // past the columns
+	modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
 	blocker := filepath.Join(dialog.Options.Directory, "a file")
 	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
 	typeIn(modal, filepath.Join(blocker, "x")) // a folder that is a file

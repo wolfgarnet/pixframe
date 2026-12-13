@@ -5,7 +5,7 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 
-	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe/textedit/editor"
 )
 
 // TextBoxAt says a text box shown in the tree under root is at a point, so

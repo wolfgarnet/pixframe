@@ -3,7 +3,7 @@ package chart
 import (
 	"image/color"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 // The series' colours, a set for light backgrounds and one for dark: the

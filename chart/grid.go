@@ -3,7 +3,7 @@ package chart
 import (
 	"slices"
 
-	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/pixframe/table"
 )
 
 // gridOf is a chart's numbers as a table, the way to read them exactly,

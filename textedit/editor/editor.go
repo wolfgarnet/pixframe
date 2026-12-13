@@ -17,7 +17,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe/textedit"
+	"github.com/wolfgarnet/pixframe/textedit"
 )
 
 // Key repeat, in ticks of 60 a second: a held key acts again after

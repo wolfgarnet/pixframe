@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/pixframe/detail"
 )
 
 // Kind is which chart: how the series are drawn.

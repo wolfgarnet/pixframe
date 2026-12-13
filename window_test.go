@@ -1,4 +1,4 @@
-package coreframe
+package pixframe
 
 import (
 	"errors"

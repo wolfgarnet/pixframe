@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/table"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/table"
 )
 
 // MostChoices is the most values a text column may have to be filtered by

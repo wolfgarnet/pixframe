@@ -1,4 +1,4 @@
-package coreframe
+package pixframe
 
 // Action is something a person can do, by name: in a menu, a command
 // line or the help. Key is its key as the help writes it, or "" for none.

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // testBar is a bar of two menus, File and View, View with a submenu, laid
@@ -28,7 +28,7 @@ func testBar(t *testing.T) (*Bar, *[]string) {
 	run := func(name string) func() { return func() { ran = append(ran, name) } }
 	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face, []Menu{
 		{Name: "&File", Items: []Item{
-			Action(coreframe.Action{Name: "Open", Key: "ctrl+o", Run: run("open")}),
+			Action(pixframe.Action{Name: "Open", Key: "ctrl+o", Run: run("open")}),
 			Separator,
 			{Name: "Quit", Key: "ctrl+q", Run: run("quit")},
 		}},
@@ -89,26 +89,26 @@ func TestKeys(t *testing.T) {
 	bar.OpenMenu(0, true)
 	assert.Equal(t, "Open", bar.Selected(), "opened by a key: the first item picked")
 
-	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	assert.Equal(t, "Quit", bar.Selected(), "over the separator")
-	bar.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
 	assert.Equal(t, "Zoom", bar.Selected(), "on to the next menu")
 
-	bar.Key(ebiten.KeyArrowRight, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
 	assert.Equal(t, "In", bar.Selected(), "into the submenu")
-	bar.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.Equal(t, "Zoom", bar.Selected(), "Escape closes one level")
-	bar.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.Equal(t, "In", bar.Selected(), "Enter opens a submenu")
-	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
-	bar.Key(ebiten.KeyEnter, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
+	bar.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.Equal(t, []string{"out"}, *ran)
 	assert.False(t, bar.IsOpen(), "running an item closes the menus")
 
 	bar.OpenMenu(1, true)
-	bar.Key(ebiten.KeyArrowLeft, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowLeft, pixframe.Modifiers{})
 	assert.Equal(t, "Open", bar.Selected(), "back to the menu before")
-	bar.Key(ebiten.KeyEscape, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.False(t, bar.IsOpen())
 }
 
@@ -118,22 +118,22 @@ func TestMouse(t *testing.T) {
 	bar.OpenMenu(0, false)
 	assert.Empty(t, bar.Selected(), "opened by a click: nothing picked")
 
-	bar.Pointer(view.Min.Add(stdimage.Pt(2, 2)), false, false, coreframe.Modifiers{})
+	bar.Pointer(view.Min.Add(stdimage.Pt(2, 2)), false, false, pixframe.Modifiers{})
 	require.Equal(t, 1, bar.open, "hovering another name opens its menu")
 
 	bar.place()
 	zoom := bar.levels[0].box.Min.Add(stdimage.Pt(4, 4))
-	bar.Pointer(zoom, false, false, coreframe.Modifiers{})
+	bar.Pointer(zoom, false, false, pixframe.Modifiers{})
 	require.Len(t, bar.levels, 2, "hovering a submenu's item opens it")
 
 	out := bar.levels[1].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight())+4))
-	bar.Pointer(out, true, false, coreframe.Modifiers{})
-	bar.Pointer(out, false, true, coreframe.Modifiers{})
+	bar.Pointer(out, true, false, pixframe.Modifiers{})
+	bar.Pointer(out, false, true, pixframe.Modifiers{})
 	assert.Equal(t, []string{"out"}, *ran, "a press and release on an item runs it")
 	assert.False(t, bar.IsOpen())
 
 	bar.OpenMenu(0, false)
-	bar.Pointer(stdimage.Pt(700, 500), true, false, coreframe.Modifiers{})
+	bar.Pointer(stdimage.Pt(700, 500), true, false, pixframe.Modifiers{})
 	assert.False(t, bar.IsOpen(), "a press outside closes the menus")
 }
 
@@ -142,16 +142,16 @@ func TestARestingMouseLeavesTheKeysPick(t *testing.T) {
 	bar.OpenMenu(0, true)
 	bar.place()
 	quit := bar.levels[0].box.Min.Add(stdimage.Pt(4, int(bar.rowHeight()+bar.separatorHeight())+4))
-	bar.Pointer(quit, false, false, coreframe.Modifiers{})
+	bar.Pointer(quit, false, false, pixframe.Modifiers{})
 	require.Equal(t, "Quit", bar.Selected())
-	bar.Key(ebiten.KeyArrowDown, coreframe.Modifiers{})
-	bar.Pointer(quit, false, false, coreframe.Modifiers{})
+	bar.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
+	bar.Pointer(quit, false, false, pixframe.Modifiers{})
 	assert.Equal(t, "Open", bar.Selected(), "the mouse didn't move")
 }
 
 func TestRegister(t *testing.T) {
 	bar, _ := testBar(t)
-	var window coreframe.Window
+	var window pixframe.Window
 	bar.Register(&window)
 	assert.Nil(t, window.TopOverlay())
 	bar.OpenMenu(0, true)
@@ -216,7 +216,7 @@ func TestLettersPickInTurnWhenShared(t *testing.T) {
 
 func TestArmedBar(t *testing.T) {
 	bar, _ := testBar(t)
-	var window coreframe.Window
+	var window pixframe.Window
 	bar.Register(&window)
 	bar.Arm()
 	assert.True(t, bar.Armed())
@@ -236,12 +236,12 @@ func TestArmedBar(t *testing.T) {
 func TestCursor(t *testing.T) {
 	bar, _ := testBar(t)
 	title := bar.titles()[0]
-	assert.Equal(t, coreframe.CursorPointer, bar.CursorAt(title.Min.Add(stdimage.Pt(2, 2))))
-	assert.Equal(t, coreframe.CursorDefault, bar.CursorAt(stdimage.Pt(title.Min.X+2, title.Max.Y+200)))
+	assert.Equal(t, pixframe.CursorPointer, bar.CursorAt(title.Min.Add(stdimage.Pt(2, 2))))
+	assert.Equal(t, pixframe.CursorDefault, bar.CursorAt(stdimage.Pt(title.Min.X+2, title.Max.Y+200)))
 	bar.OpenMenu(0, false)
 	bar.place()
 	list := bar.levels[0].box
-	assert.Equal(t, coreframe.CursorPointer, bar.CursorAt(list.Min.Add(stdimage.Pt(4, 4))), "an item")
+	assert.Equal(t, pixframe.CursorPointer, bar.CursorAt(list.Min.Add(stdimage.Pt(4, 4))), "an item")
 }
 
 // The bar is in the theme's panel colours, unless it has its own: then its

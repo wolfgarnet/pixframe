@@ -12,11 +12,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/form"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/table"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // noSplit is the split choice for none.
@@ -86,8 +86,8 @@ func NewDialog(kit widgets.Kit, face *text.Face, source *table.Table, options Di
 // Register adds the chart to the window as an overlay over those added
 // before it, and its form over the chart, so changing what is charted
 // comes back to the chart.
-func (dialog *Dialog) Register(window *coreframe.Window) {
-	window.AddOverlay(coreframe.Overlay{
+func (dialog *Dialog) Register(window *pixframe.Window) {
+	window.AddOverlay(pixframe.Overlay{
 		Open:   dialog.IsOpen,
 		Update: dialog.Update,
 		Draw:   func(screen *ebiten.Image) { dialog.ui.Draw(screen) },

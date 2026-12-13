@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/pixframe/notice"
 )
 
 // Clipboard is where parts copy to and paste from. The system's is

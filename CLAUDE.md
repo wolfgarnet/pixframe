@@ -1,0 +1,107 @@
+# pixframe
+
+A window framework for desktop tools in Go, on ebiten and a fork of
+ebitenui: the loop, overlays, a menu bar and a status bar, modals, tables,
+forms, charts, export, help, themes and keys. `GUIDE.md` is for apps built
+on it; keep it in step with every change.
+
+## Commands
+
+```bash
+GOWORK=off go build ./...
+GOWORK=off go test ./...
+GOWORK=off go vet ./...
+```
+
+Use `GOWORK=off`: a local `go.work` may point at a sibling `../ebitenui`.
+The tests start ebiten and need a display; use `xvfb-run` without one.
+
+## Layout
+
+```
+pixframe       Window: the loop, overlays, Escape, polls, blocks, effects;
+               Action, Modifiers, Cursor
+atomicfile/    files written whole or not at all
+clip/          clipboard
+palette/       fuzzy matching for a command line
+markdown/      Markdown as coloured text (BBCode)
+look/          window colours: theme, names, expressions, picker, effects
+notice/        the window's notice and problem, and how long a notice shows
+help/          a page of an app's keys, in sections, with a filter
+menu/          the menu bar: menus of actions, submenus, mouse and keys
+status/        the status bar: the app's state, or a notice or problem
+detail/        modals of label and value pairs; links open more on top
+table/         typed rows: sort, filter, groups with sums, marks, links
+filter/        a column's filter: values to pick, ranges, text
+form/          modal forms of typed fields that check what was typed
+export/        a table's rows as JSON, CSV, Markdown or text; its dialog
+chart/         charts of typed data in the theme's colours; links
+fonts/         Go Mono in its four styles
+keys/          shortcuts by physical key, characters as typed
+dropdown/      a button that opens a list of choices beneath it
+widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
+               segmented switch, colour picker
+textedit/      multi-line text: the model, and its widget in editor/
+example/       the smallest app on the framework; built by its test
+docs/          living specs
+```
+
+## Dependencies
+
+- ebitenui is a fork, pinned by commit with a `replace` in `go.mod`.
+- To bump it: push the fork, run
+  `GOWORK=off go mod download -json github.com/wolfgarnet/ebitenui@<commit>`,
+  and put its `Version` in the `replace` line. Apps copy that line, so
+  say in the commit that they must.
+
+## Conventions
+
+- Standard Go naming. Short lowercase file names.
+- Use real words for names. No single letters.
+- Receiver names are one word, not one letter.
+- Repeat the type on every parameter: `f(a string, b string)`.
+- Wrap errors with `fmt.Errorf("context: %w", err)`. Never format an error
+  with `%v` or `%s`.
+- Comments say why, briefly.
+- The framework knows nothing of its apps: apps give data, it gives views
+  and behaviour. Name no app in code or in `GUIDE.md`; specs may, as they
+  record the work done with them.
+- A new part comes with tests, a section in `GUIDE.md`, and a place in the
+  example, so building the example shows it works alone.
+
+## Testing
+
+- Use testify: `assert`, and `require` when a test cannot go on.
+- Prefer table-driven tests with `t.Run`.
+- ebitenui fires a click's handlers later: call `event.ExecuteDeferred()`
+  after `Click()` in a test.
+
+## UI
+
+- Never launch the window or touch the clipboard. The user checks visuals.
+- ebitenui gotchas:
+  - A hidden widget still takes space in a grid. Add and remove rows instead.
+  - A `List` asks for the height of every entry. Wrap it in
+    `widgets.FixedHeight`.
+  - A typed character arrives a tick after its key press. Open text inputs
+    on key release, or the key's letter lands in the input.
+  - Ebiten keys are physical positions. Match characters like `/` and `<`
+    with `typed`, so other keyboard layouts work.
+
+## Git
+
+- The main branch is `master`.
+- Commit only when the user asks. Push only when asked.
+- One-line summary, short body.
+
+## Living specs
+
+- Large work gets a spec in `docs/<topic>/spec.md`: goal, non-goals, phases,
+  design notes, open questions, revision history.
+- Small work gets no spec and one commit.
+- Confirm each phase before starting it.
+- After a phase: update the spec, report, and wait for the user to confirm.
+  Then commit. One phase is one commit here, and one in each app it
+  changes.
+- Reports use short labelled bullets: what changed, what differed from the
+  plan, what to verify.
