@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/coreframe/notice"
@@ -34,7 +35,7 @@ func (kit Kit) Copy(value string, notices *notice.Board) {
 		say("Not copied: " + err.Error())
 		return
 	}
-	say("Copied " + summary(value, copiedColumns))
+	say(fmt.Sprintf("Copied “%s”", summary(value, copiedColumns)))
 }
 
 // Paste is the kit's clipboard's text, or "" when there is none or it
@@ -51,7 +52,7 @@ func (kit Kit) Paste() string {
 }
 
 // summary is a value's first line, cut to columns characters with …, as
-// a notice repeats it.
+// a notice repeats it between quotes, so it reads as what was copied.
 func summary(value string, columns int) string {
 	columns = max(columns, 1)
 	first, rest, more := strings.Cut(strings.TrimSpace(value), "\n")

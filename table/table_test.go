@@ -602,7 +602,7 @@ func TestShortcutsThroughKey(t *testing.T) {
 	assert.Len(t, table.Marked(), 4, "Ctrl+A marks every row shown")
 	table.Key(ebiten.KeyC, coreframe.Modifiers{Control: true})
 	assert.Equal(t, []string{"Ada\tRed\t10.00\t2026-01-01\te1-l"}, *copies, "Ctrl+C copies the row")
-	assert.Equal(t, "Copied Ada\tRed\t10.00\t2026-01-01\te1-l", window.Notices.Notice(), "and says so")
+	assert.Equal(t, "Copied “Ada\tRed\t10.00\t2026-01-01\te1-l”", window.Notices.Notice(), "and says so")
 }
 
 func TestCopiesTheOutText(t *testing.T) {
@@ -708,8 +708,8 @@ func TestTint(t *testing.T) {
 }
 
 // An open row's long value wraps to the table's width, a line each, the label on the first; it wraps
-// again when the width changes, a line break starts a new line, and Ctrl+C on any of its lines copies it
-// whole.
+// again when the width changes, a line break starts a new line, and the cursor on any of its lines lights
+// them all and Ctrl+C copies the value whole.
 func TestOpenRowWrapsLongValues(t *testing.T) {
 	table, _, copies := testTable(t)
 	long := strings.Repeat("word ", 60) + "end"
@@ -744,6 +744,10 @@ func TestOpenRowWrapsLongValues(t *testing.T) {
 	table.cursor = 2
 	table.Copy()
 	assert.Equal(t, long, (*copies)[len(*copies)-1], "any line copies the whole value")
+	for at := range table.lines {
+		lit := table.lines[at].kind == detailLine && table.lines[at].field.Label == "Note"
+		assert.Equal(t, lit, table.sameLine(at, table.cursor), "the cursor lights every line of its field, and only those: line %d", at)
+	}
 
 	table.SetLocation(stdimage.Rect(0, 0, 500, 400))
 	table.tick()

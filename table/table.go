@@ -202,6 +202,9 @@ type line struct {
 	field detail.Field
 	text  string
 	first bool
+	// fieldIndex is the field's place in its row's fields, so the lines of
+	// one field light up together.
+	fieldIndex int
 	// stripe says a row, and its open fields, are shaded: every other row
 	// of a group is.
 	stripe bool
@@ -478,9 +481,9 @@ func (table *Table) addRow(index int) {
 	stripe := table.nextStripe
 	table.nextStripe = !stripe
 	table.lines = append(table.lines, line{kind: rowLine, row: index, stripe: stripe})
-	for _, field := range table.expanded[index] {
+	for fieldIndex, field := range table.expanded[index] {
 		for at, piece := range table.fieldLines(field.Value) {
-			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, stripe: stripe})
+			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, fieldIndex: fieldIndex, stripe: stripe})
 		}
 	}
 }

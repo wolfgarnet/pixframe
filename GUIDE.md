@@ -207,7 +207,7 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
 - **The kit** (`widgets.Kit`): the theme, the scale and the clipboard.
   Every part is made with it, and copies and pastes through
   `Kit.Clipboard` (`Write`, `Read`), so it is given once. A part that
-  copies says "Copied …" in the window's notices once registered, or
+  copies says "Copied “…”" in the window's notices once registered, or
   "Not copied: …" as a passing notice, never a problem that stays.
 - **Input methods,** for tests and for driving a part from the app. The
   menu, details, table and forms take `Key(key, modifiers)` for a key
@@ -262,7 +262,8 @@ text, the framework sorts by the float. A column with `Link` makes its
 cells links (`LinkID` when the shown text is shortened); `Sum` totals it
 per group. `Row.Detail` gives the fields a row shows when opened, asked
 only then; a long value, or one with line breaks, takes as many lines as
-it needs at the table's width, and Ctrl+C on any of them copies it whole. Sorting, filtering, grouping, folding, marking and copying
+it needs at the table's width; the cursor or the mouse on any of them
+lights them all, and Ctrl+C copies it whole. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. Escape clears
 the filter, then the column filters, then the marks; a table with no
 place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the

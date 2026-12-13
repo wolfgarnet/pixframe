@@ -36,7 +36,7 @@ func TestCopy(t *testing.T) {
 	kit := Kit{Clipboard: clipboard}
 	kit.Copy("S-00042", &notices)
 	assert.Equal(t, "S-00042", clipboard.value)
-	assert.Equal(t, "Copied S-00042", notices.Notice())
+	assert.Equal(t, "Copied “S-00042”", notices.Notice())
 	assert.Equal(t, "S-00042", kit.Paste())
 
 	clipboard.failing = true
@@ -47,7 +47,7 @@ func TestCopy(t *testing.T) {
 
 	clipboard.failing = false
 	kit.Copy("y", &notices)
-	assert.Equal(t, "Copied y", notices.Notice(), "the next copy that works shows")
+	assert.Equal(t, "Copied “y”", notices.Notice(), "the next copy that works shows")
 	assert.Empty(t, notices.Problem())
 
 	notices.SetProblem("the app's own")

@@ -90,7 +90,7 @@ func TestCopy(t *testing.T) {
 	stack.Show(employee)
 	stack.Key(ebiten.KeyC, coreframe.Modifiers{Control: true})
 	assert.Equal(t, []string{"Acme"}, clipboard.copies)
-	assert.Equal(t, "Copied Acme", window.Notices.Notice())
+	assert.Equal(t, "Copied “Acme”", window.Notices.Notice())
 	assert.True(t, stack.IsOpen(), "C alone does nothing; with Ctrl it copies")
 }
 
@@ -189,7 +189,7 @@ func TestCopyIcon(t *testing.T) {
 	stack.Pointer(middle, false, true, coreframe.Modifiers{})
 	assert.Equal(t, []string{"A** L*******", "c1"}, clipboard.copies)
 	assert.Empty(t, *opened, "the icon copies; it does not open the link")
-	assert.Equal(t, "Copied c1", window.Notices.Notice())
+	assert.Equal(t, "Copied “c1”", window.Notices.Notice())
 
 	screen := ebiten.NewImage(1000, 800)
 	stack.draw(screen) // draws the icons without failing

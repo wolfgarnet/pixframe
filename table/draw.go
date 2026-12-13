@@ -187,13 +187,13 @@ func (table *Table) Render(screen *ebiten.Image) {
 			fill(canvas, stdimage.Rect(rect.Min.X, band.Min.Y, rect.Min.X+int(stripe), band.Max.Y), theme.Accent)
 		case table.marked[current.row]:
 			fill(canvas, band, theme.ListMark)
-		case at == hoverLine:
+		case table.sameLine(at, hoverLine):
 			fill(canvas, band, hoverShade)
 		case current.stripe:
 			fill(canvas, band, zebra)
 		}
 		marked := current.kind != groupLine && table.marked[current.row]
-		if at == table.cursor {
+		if table.sameLine(at, table.cursor) {
 			// On a marked row the cursor is a frame, so the mark shows
 			// under it the moment it is made.
 			if !marked {
@@ -298,6 +298,19 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64, 
 	if current.field.Link != nil && hovered {
 		table.underline(columns, valueLeft, top, text.Advance(current.text, *table.face))
 	}
+}
+
+// sameLine says whether line at is other, or a line of the same open
+// field: a wrapped value lights up whole under the cursor and the mouse.
+func (table *Table) sameLine(at int, other int) bool {
+	if at == other {
+		return true
+	}
+	if at < 0 || other < 0 || at >= len(table.lines) || other >= len(table.lines) {
+		return false
+	}
+	this, that := table.lines[at], table.lines[other]
+	return this.kind == detailLine && that.kind == detailLine && this.row == that.row && this.fieldIndex == that.fieldIndex
 }
 
 // labelColumns are the characters an open row's labels have before the
