@@ -21,7 +21,7 @@ func TestShown(t *testing.T) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	bar.Left, bar.Right = "Local database · read only", "4 rows"
 
 	shown, role := bar.Shown()
@@ -54,7 +54,7 @@ func TestAlert(t *testing.T) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	background, left, right := bar.colours()
 	assert.Equal(t, theme.HeaderBackground, background)
 	assert.Equal(t, theme.Text, left)
@@ -74,7 +74,7 @@ func TestOwnColours(t *testing.T) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	green, white := color.Color(color.NRGBA{0x1f, 0x82, 0x34, 0xff}), color.Color(color.NRGBA{0xff, 0xff, 0xff, 0xff})
 	bar.Background, bar.Text = green, white
 	board := &notice.Board{}

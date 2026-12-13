@@ -226,7 +226,7 @@ func (view *View) TableShown() bool { return view.tableShown }
 func (view *View) Table() *table.Table {
 	if view.grid == nil || view.gridVersion != view.version {
 		columns, rows := gridOf(view.chart, view.data, view.format)
-		view.grid = table.New(view.kit, view.face, columns)
+		view.grid = table.New(view.kit, columns)
 		view.grid.SetRows(rows)
 		view.grid.OnLink = func(link detail.Link) {
 			if view.OnLink != nil {

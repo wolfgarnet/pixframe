@@ -122,7 +122,8 @@ type line struct {
 }
 
 // New makes an empty stack.
-func New(kit widgets.Kit, face *text.Face) *Stack {
+func New(kit widgets.Kit) *Stack {
+	face := kit.TextFace()
 	return &Stack{kit: kit, face: face, pressed: -1}
 }
 
@@ -440,8 +441,9 @@ func (stack *Stack) layOut(shown *modal) {
 		labelWidth = max(labelWidth, text.Advance(field.Label, face))
 	}
 	gap := 2 * stack.padding()
-	character := text.Advance("x", face)
-	columns := max(10, int((width-2*stack.padding()-labelWidth-gap)/character))
+	// At least ten characters' room: a narrow window squeezes the
+	// labels, not the values to a word a line.
+	valueWidth := max(10*text.Advance("x", face), width-2*stack.padding()-labelWidth-gap)
 
 	shown.lines, shown.fields = nil, nil
 	shown.lines = append(shown.lines, line{value: shown.detail.Title, field: -1, heading: true})
@@ -453,7 +455,7 @@ func (stack *Stack) layOut(shown *modal) {
 		}
 		for _, field := range section.Fields {
 			shown.fields = append(shown.fields, len(shown.lines))
-			wrapped := strings.Split(widgets.WrapWords(field.Value, columns), "\n")
+			wrapped := strings.Split(widgets.WrapWords(field.Value, valueWidth, face), "\n")
 			for number, value := range wrapped {
 				label := ""
 				if number == 0 {

@@ -13,9 +13,9 @@ import (
 )
 
 func TestColourPicker(t *testing.T) {
-	kit, face := testKit(t)
+	kit := testKit(t)
 	changes := 0
-	picker := kit.ColourPicker(*face, func() { changes++ })
+	picker := kit.ColourPicker(func() { changes++ })
 	ink := color.NRGBA{0x40, 0x60, 0x80, 0xff}
 	red := color.NRGBA{0xff, 0, 0, 0xff}
 	green := color.NRGBA{0, 0x80, 0, 0xff}

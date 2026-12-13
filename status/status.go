@@ -44,7 +44,8 @@ type Bar struct {
 }
 
 // New makes an empty bar.
-func New(kit widgets.Kit, face *text.Face) *Bar {
+func New(kit widgets.Kit) *Bar {
+	face := kit.TextFace()
 	return &Bar{widget: widget.NewWidget(), kit: kit, face: face}
 }
 

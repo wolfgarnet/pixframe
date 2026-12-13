@@ -109,7 +109,7 @@ func testTable(t *testing.T) (*Table, *[]detail.Link, *[]string) {
 	face := text.Face(plain)
 	theme := look.Dark
 	clipboard := &recorder{}
-	table := New(widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard}, &face, testColumns)
+	table := New(widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard, Text: &face}, testColumns)
 	row := func(name string, team string, hours float64, shown string, started int, id string) Row {
 		return Row{
 			Cells: []Cell{TextCell(name), TextCell(team), DecimalCell(shown, hours), DateCell(day(started)), {Text: id[:4], LinkID: id}},

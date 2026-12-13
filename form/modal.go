@@ -26,8 +26,11 @@ type Modal struct {
 	// Bounds is the area the modal is placed in; the window's, as a rule.
 	Bounds func() stdimage.Rectangle
 
-	kit     widgets.Kit
-	face    *text.Face
+	kit  widgets.Kit
+	face *text.Face
+	// mono draws what is typed: the caret, a selection and a click are
+	// found by counting characters.
+	mono    *text.Face
 	form    *Form
 	submit  func(values Values)
 	options text.DrawOptions
@@ -64,8 +67,8 @@ const quietTicks = 2
 const doubleClickTicks = 30
 
 // New makes a modal with no form open.
-func New(kit widgets.Kit, face *text.Face) *Modal {
-	return &Modal{kit: kit, face: face}
+func New(kit widgets.Kit) *Modal {
+	return &Modal{kit: kit, face: kit.TextFace(), mono: kit.MonoFace()}
 }
 
 // Register adds the modal to the window as an overlay over those added
@@ -730,7 +733,7 @@ func (modal *Modal) textHeight() float64 {
 	return math.Ceil(metrics.HAscent + metrics.HDescent)
 }
 
-func (modal *Modal) character() float64 { return text.Advance("0", *modal.face) }
+func (modal *Modal) character() float64 { return text.Advance("0", *modal.mono) }
 
 func (modal *Modal) padding() float64 { return 16 * modal.scale() }
 
@@ -774,12 +777,12 @@ func (modal *Modal) layOut() layout {
 	row := line + 8*modal.scale()
 
 	// The title wraps to the box, so a long one grows the form downwards.
-	characters := max(1, int((width-2*modal.padding())/modal.character()))
-	title := strings.Split(widgets.WrapWords(modal.form.Title, characters), "\n")
+	textWidth := width - 2*modal.padding()
+	title := strings.Split(widgets.WrapWords(modal.form.Title, textWidth, face), "\n")
 	titleHeight := float64(len(title)) * line
 	var paragraphs []string
 	if modal.form.Text != "" {
-		paragraphs = strings.Split(widgets.WrapWords(modal.form.Text, characters), "\n")
+		paragraphs = strings.Split(widgets.WrapWords(modal.form.Text, textWidth, face), "\n")
 		titleHeight += line / 2
 	}
 	textHeight := float64(len(paragraphs)) * line
@@ -789,7 +792,7 @@ func (modal *Modal) layOut() layout {
 		if field.Description == "" {
 			continue
 		}
-		wrapped := strings.Split(widgets.WrapWords(field.Description, characters), "\n")
+		wrapped := strings.Split(widgets.WrapWords(field.Description, textWidth, face), "\n")
 		descriptionLines = max(descriptionLines, len(wrapped))
 		if index == modal.focus {
 			description = wrapped
@@ -970,7 +973,7 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 				right := textLeft + float64(column(value, to)-start)*modal.character()
 				fill(canvas, stdimage.Rect(int(left), int(top+2*modal.scale()), int(right), int(top+modal.lineHeight()-2*modal.scale())), theme.Selection)
 			}
-			modal.drawText(canvas, string([]rune(value)[start:]), textLeft, top, theme.Text)
+			modal.drawTextIn(canvas, string([]rune(value)[start:]), *modal.mono, textLeft, top, theme.Text)
 		}
 		if index == modal.focus && !field.picks() {
 			x := textLeft + float64(modal.caretColumn(index)-modal.scrolled(index, box))*modal.character()
@@ -1038,12 +1041,16 @@ func pickedSummary(choices []string, picked []string) string {
 }
 
 func (modal *Modal) drawText(screen *ebiten.Image, value string, left float64, top float64, colour color.Color) {
+	modal.drawTextIn(screen, value, *modal.face, left, top, colour)
+}
+
+func (modal *Modal) drawTextIn(screen *ebiten.Image, value string, face text.Face, left float64, top float64, colour color.Color) {
 	options := &modal.options
 	options.GeoM.Reset()
 	options.GeoM.Translate(math.Round(left), math.Round(top+(modal.lineHeight()-modal.textHeight())/2))
 	options.ColorScale.Reset()
 	options.ColorScale.ScaleWithColor(colour)
-	text.Draw(screen, value, *modal.face, options)
+	text.Draw(screen, value, face, options)
 }
 
 // faint is a colour halfway to the background, for a hint that must not

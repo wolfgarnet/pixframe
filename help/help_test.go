@@ -71,7 +71,7 @@ func TestPage(t *testing.T) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	page := New(widgets.Kit{Theme: &theme, Scale: 1}, &face, sections)
+	page := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face}, sections)
 	assert.False(t, page.IsOpen())
 	page.Open()
 	assert.True(t, page.Overlay().Open())

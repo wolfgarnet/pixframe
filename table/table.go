@@ -211,7 +211,9 @@ type line struct {
 }
 
 // New makes a table of columns, with no rows.
-func New(kit widgets.Kit, face *text.Face, columns []Column) *Table {
+func New(kit widgets.Kit, columns []Column) *Table {
+	// Columns are sized and cut by counting characters: monospaced.
+	face := kit.MonoFace()
 	table := &Table{
 		widget:        widget.NewWidget(),
 		kit:           kit,

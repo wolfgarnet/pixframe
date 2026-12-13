@@ -339,7 +339,7 @@ func (table *Table) fieldLines(value string) []string {
 			lines = append(lines, paragraph)
 			continue
 		}
-		lines = append(lines, strings.Split(widgets.WrapWords(paragraph, columns), "\n")...)
+		lines = append(lines, strings.Split(widgets.WrapWords(paragraph, float64(columns)*table.character()+0.5, *table.face), "\n")...)
 	}
 	return lines
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/keys"
@@ -52,7 +51,8 @@ type Page struct {
 const placeholder = "Filter keys — Escape, ? or F1 closes"
 
 // New makes the page, closed, in the kit's style.
-func New(kit widgets.Kit, face *text.Face, sections []Section) *Page {
+func New(kit widgets.Kit, sections []Section) *Page {
+	face := kit.TextFace()
 	theme := kit.Theme
 	scale := kit.Scale
 	help := &Page{theme: theme, sections: sections}
@@ -85,7 +85,8 @@ func New(kit widgets.Kit, face *text.Face, sections []Section) *Page {
 		widget.TextAreaOpts.SliderParams(kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
-		widget.TextAreaOpts.FontFace(face),
+		// Keys line up in a column by spaces: monospaced.
+		widget.TextAreaOpts.FontFace(kit.MonoFace()),
 		widget.TextAreaOpts.FontColor(theme.Text),
 		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
 		widget.TextAreaOpts.ProcessBBCode(true),

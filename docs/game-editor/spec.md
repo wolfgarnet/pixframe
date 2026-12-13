@@ -84,12 +84,23 @@ repository. Phase 3 is a gate, as the second app's was.
    reaches the framework's folders: pixframe checks `look` and `markdown`
    itself (`colours_test.go`). The guide names no app; it says what kinds
    of app use which parts.
-2. **Faces of the app's choosing.** The kit carries the faces an app
+2. **Faces of the app's choosing.** ✅ The kit carries the faces an app
    draws with: a text face, and a monospaced one for code and columns.
    Go Mono stays the default for both, so goreview is unchanged. Every
    part measures the text it draws rather than "x"; the text editor and
    aligned columns keep the monospaced face. `fonts.Missing` checks any
    face's source.
+
+   As built: `Kit.Text` and `Kit.Mono`, read through `TextFace()` and
+   `MonoFace()`; unset, Go Mono, `Text` at `widgets.TextSize` and `Mono`
+   at `Text`'s size. Every constructor dropped its face argument
+   (`table.New(kit, columns)`); a part in another face is made with a
+   copy of the kit. `WrapWords` wraps at a width in a face. Monospaced:
+   the table (its columns are sized by counting characters), a form's
+   typed fields, the help page's keys and the colour picker; the rest
+   draw in the text face. `fonts.MissingFrom(font, text)` checks an
+   app's own font. The example draws its text in Go's proportional
+   face. `Window.Face` stays: the window is not made with a kit.
 3. **The editor runs on the window — gate.** The editor's entry point
    runs it in `coreframe.Window`: its UI as the window's, its update as
    `OnUpdate`, its keys through `TakesKeys` and the window's Escape. It
@@ -188,6 +199,9 @@ Built ahead of the phases, before the split:
 - The framework is named **pixframe** (phase 1): the frame apps are
   built on, of the same family as the game; read as `pixframe.Window`;
   no local is called that. It replaces appframe.
+- The kit carries the faces, and constructors take none: one place
+  says how an app looks, and the apps changed their calls once, with
+  their imports.
 - pixframe is a repository of its own, `github.com/wolfgarnet/pixframe`,
   public, not a module nested in goreview: its import path names no app.
 - A gate after phase 3: the phases after it are trimmed to what the
@@ -204,3 +218,5 @@ Built ahead of the phases, before the split:
   it.
 - v5 (2026-12-13): phase 1 built; the spec moved here from goreview. A
   licence is an open question.
+- v6 (2026-12-13): phase 2 built: faces in the kit, constructors without
+  them, the table monospaced.

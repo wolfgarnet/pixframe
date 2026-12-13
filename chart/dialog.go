@@ -10,7 +10,6 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/form"
@@ -53,8 +52,9 @@ type Dialog struct {
 }
 
 // NewDialog makes a chart dialog for a table.
-func NewDialog(kit widgets.Kit, face *text.Face, source *table.Table, options DialogOptions) *Dialog {
-	dialog := &Dialog{Options: options, kit: kit, source: source, view: New(kit, face), form: form.New(kit, face)}
+func NewDialog(kit widgets.Kit, source *table.Table, options DialogOptions) *Dialog {
+	face := kit.TextFace()
+	dialog := &Dialog{Options: options, kit: kit, source: source, view: New(kit), form: form.New(kit)}
 	theme := kit.Theme
 	scale := kit.Scale
 	hint := widget.NewText(widget.TextOpts.Text("Esc back · c change · t numbers · ← → ↑ ↓ pick · a click on a name hides it", face, theme.Dim))

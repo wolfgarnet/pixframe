@@ -111,10 +111,10 @@ func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table, *[]string, *[
 	face := text.Face(plain)
 	theme := look.Dark
 	clipboard := &recorder{}
-	kit := widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard}
-	source := table.New(kit, &face, columns)
+	kit := widgets.Kit{Theme: &theme, Scale: 1, Clipboard: clipboard, Text: &face}
+	source := table.New(kit, columns)
 	source.SetRows(rows)
-	modal := form.New(kit, &face)
+	modal := form.New(kit)
 	var reports []string
 	dialog := NewDialog(kit, modal, source, Options{
 		Name:      "people",

@@ -273,7 +273,7 @@ func newView(t *testing.T, theme *look.Theme) *View {
 	plain, err := fonts.Face(0, 14)
 	require.NoError(t, err)
 	face := text.Face(plain)
-	view := New(widgets.Kit{Theme: theme, Scale: 1}, &face)
+	view := New(widgets.Kit{Theme: theme, Scale: 1, Text: &face})
 	view.SetLocation(stdimage.Rect(0, 0, 640, 400))
 	return view
 }

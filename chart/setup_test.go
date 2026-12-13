@@ -169,10 +169,10 @@ func TestSetupJSON(t *testing.T) {
 func newDialog(t *testing.T) (*Dialog, *table.Table, *[]string) {
 	t.Helper()
 	view := newView(t, &look.Dark)
-	source := table.New(view.kit, view.face, ledgerColumns)
+	source := table.New(view.kit, ledgerColumns)
 	source.SetRows(ledgerRows())
 	var said []string
-	dialog := NewDialog(view.kit, view.face, source, DialogOptions{
+	dialog := NewDialog(view.kit, source, DialogOptions{
 		Done: func(message string, err error) {
 			if err != nil {
 				message = err.Error()

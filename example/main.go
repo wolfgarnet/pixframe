@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	stdimage "image"
@@ -22,6 +23,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
@@ -29,7 +31,6 @@ import (
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
-	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/keys"
@@ -106,16 +107,18 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result := &example{}
 	// A live theme, so widgets follow if the palette changes in place.
 	result.theme = look.Live(&palette)
-	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard}
 
-	plain, err := fonts.Face(0, 14*scale)
+	// Text in Go's proportional face; what lines up by characters (the
+	// table, typed fields, keys) stays in Go Mono, the kit's fallback.
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(goregular.TTF))
 	if err != nil {
-		return nil, fmt.Errorf("making the window's face: %w", err)
+		return nil, fmt.Errorf("reading the window's face: %w", err)
 	}
-	face := text.Face(plain)
+	face := text.Face(&text.GoTextFace{Source: source, Size: 14 * scale})
+	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard, Text: &face}
 	result.window = &pixframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
 
-	result.list = kit.List(&face, int(200*scale),
+	result.list = kit.List(int(200*scale),
 		func(entry any) string { return entry.(string) },
 		func(entry any) {
 			result.showPicked()
@@ -137,7 +140,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			widget.ButtonOpts.Image(kit.ToggleImage(false)),
 			widget.ButtonOpts.Text(label, &face, colours),
 			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
-			widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(kit.Tooltip(&face, tip))),
+			widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(kit.Tooltip(tip))),
 			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
 		)
 	}
@@ -160,7 +163,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
-	result.view = kit.Segmented(&face, []widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}}, "table",
+	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}}, "table",
 		func(value string) {
 			if value == "chart" {
 				result.showChart(chart.Bars, false)
@@ -168,7 +171,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			}
 			result.showTable()
 		})
-	result.popup = dropdown.New(kit, &face)
+	result.popup = dropdown.New(kit)
 	var fruits []widgets.Choice
 	for _, entry := range result.list.Entries() {
 		fruits = append(fruits, widgets.Choice{Label: entry.(string), Value: entry.(string)})
@@ -179,16 +182,16 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		result.showPicked()
 	})
 	result.fruit.SetTooltip("Picks a fruit, as the list does")
-	result.colour = kit.ColourPicker(face, func() {
+	result.colour = kit.ColourPicker(func() {
 		result.status.Left = "Colour: " + result.colour.Expression()
 	})
 	buttons.AddChild(result.view.Container(), result.fruit.Button(),
 		button("Colour", "Picks a colour; the theme's colours are swatches to start from", result.openColour))
-	result.sales = table.New(kit, &face, salesColumns)
+	result.sales = table.New(kit, salesColumns)
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
-	result.sold = chart.New(kit, &face)
+	result.sold = chart.New(kit)
 	result.sold.OnLink = func(link detail.Link) { result.openLink(link) }
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
@@ -206,10 +209,10 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	content.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
 
-	result.help = help.New(kit, &face, keySections)
-	result.menus = menu.New(kit, &face, result.menuList())
+	result.help = help.New(kit, keySections)
+	result.menus = menu.New(kit, result.menuList())
 	result.menus.Register(result.window)
-	result.status = status.New(kit, &face)
+	result.status = status.New(kit)
 	result.status.Notices = &result.window.Notices
 	result.status.Right = "Escape twice quits"
 	result.showPicked()
@@ -244,7 +247,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.sold.Register(result.window)
-	result.finder = form.New(kit, &face)
+	result.finder = form.New(kit)
 	result.finder.Register(result.window)
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -264,7 +267,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			result.window.Notices.Notify(message)
 		},
 	})
-	result.charter = chart.NewDialog(kit, &face, result.sales, chart.DialogOptions{
+	result.charter = chart.NewDialog(kit, result.sales, chart.DialogOptions{
 		Done: func(message string, err error) {
 			if err != nil {
 				message = err.Error()
@@ -308,7 +311,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		Draw:   func(screen *ebiten.Image) { result.colourUI.Draw(screen) },
 	})
 	result.popup.Register(result.window)
-	result.details = detail.New(kit, &face)
+	result.details = detail.New(kit)
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)

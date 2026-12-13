@@ -45,9 +45,10 @@ type Popup struct {
 	pressed int
 }
 
-// New makes the popup the dropdowns open in.
-func New(kit widgets.Kit, face *text.Face) *Popup {
-	return &Popup{kit: kit, face: face, pressed: -1}
+// New makes the popup the dropdowns open in, drawing with the kit's text
+// face.
+func New(kit widgets.Kit) *Popup {
+	return &Popup{kit: kit, face: kit.TextFace(), pressed: -1}
 }
 
 // Register adds the popup to the window as an overlay over those added
@@ -146,7 +147,7 @@ func (dropdown *Dropdown) SetChoices(choices []widgets.Choice) {
 
 // SetTooltip sets what hovering the dropdown says.
 func (dropdown *Dropdown) SetTooltip(label string) {
-	dropdown.button.GetWidget().ToolTips = []*widget.ToolTip{dropdown.popup.kit.Tooltip(dropdown.popup.face, label)}
+	dropdown.button.GetWidget().ToolTips = []*widget.ToolTip{dropdown.popup.kit.Tooltip(label)}
 }
 
 // text is what the button reads: the label, the choice shown and the

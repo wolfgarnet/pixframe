@@ -13,19 +13,19 @@ import (
 )
 
 // testKit is a kit in the dark theme, with Go Mono to draw with.
-func testKit(t *testing.T) (Kit, *text.Face) {
+func testKit(t *testing.T) Kit {
 	t.Helper()
 	plain, err := fonts.Face(0, 12) // plain
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	return Kit{Theme: &theme, Scale: 1}, &face
+	return Kit{Theme: &theme, Scale: 1, Text: &face}
 }
 
 func TestSegmented(t *testing.T) {
-	kit, face := testKit(t)
+	kit := testKit(t)
 	var picked []string
-	segmented := kit.Segmented(face, []Choice{{Label: "Edit", Value: "edit"}, {Label: "Level", Value: "level"}, {Label: "View", Value: "view"}}, "edit", func(value string) {
+	segmented := kit.Segmented([]Choice{{Label: "Edit", Value: "edit"}, {Label: "Level", Value: "level"}, {Label: "View", Value: "view"}}, "edit", func(value string) {
 		picked = append(picked, value)
 	})
 	require.Len(t, segmented.Container().Children(), 3, "a button a segment")
@@ -50,6 +50,6 @@ func TestSegmented(t *testing.T) {
 	assert.Equal(t, "view", segmented.Value())
 	assert.Equal(t, []string{"level", "edit", "view"}, picked)
 
-	segmented.SetTooltip(face, "view", "Show the level as the player sees it")
+	segmented.SetTooltip("view", "Show the level as the player sees it")
 	assert.Len(t, segmented.buttons[2].GetWidget().ToolTips, 1)
 }

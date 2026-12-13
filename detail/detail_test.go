@@ -34,7 +34,7 @@ func testStack(t *testing.T) (*Stack, *[]Link) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	stack := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	stack := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	stack.Bounds = func() stdimage.Rectangle { return stdimage.Rect(0, 0, 1000, 800) }
 	var opened []Link
 	stack.OnLink = func(link Link) {

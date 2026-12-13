@@ -35,8 +35,8 @@ func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	kit := widgets.Kit{Theme: &theme, Scale: 1}
-	source := table.New(kit, &face, columns)
+	kit := widgets.Kit{Theme: &theme, Scale: 1, Text: &face}
+	source := table.New(kit, columns)
 	row := func(name string, team string, hours float64, started int, id string) table.Row {
 		return table.Row{Cells: []table.Cell{table.TextCell(name), table.TextCell(team),
 			table.DecimalCell(fmt.Sprintf("%.2f", hours), hours), table.DateCell(day(started)), table.TextCell(id)}}
@@ -47,7 +47,7 @@ func testDialog(t *testing.T) (*Dialog, *form.Modal, *table.Table) {
 		row("bea", "", 2.25, 2, "e2"),
 		row("Dan", "Red", 12, 4, "e4"),
 	})
-	modal := form.New(kit, &face)
+	modal := form.New(kit)
 	return NewDialog(modal, source), modal, source
 }
 

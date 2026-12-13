@@ -89,7 +89,8 @@ func (view *View) white() *ebiten.Image {
 }
 
 // New makes a chart's view, with nothing to show yet.
-func New(kit widgets.Kit, face *text.Face) *View {
+func New(kit widgets.Kit) *View {
+	face := kit.TextFace()
 	return &View{
 		widget:        widget.NewWidget(),
 		kit:           kit,

@@ -26,7 +26,7 @@ func testBar(t *testing.T) (*Bar, *[]string) {
 	theme := look.Dark
 	var ran []string
 	run := func(name string) func() { return func() { ran = append(ran, name) } }
-	bar := New(widgets.Kit{Theme: &theme, Scale: 1}, &face, []Menu{
+	bar := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face}, []Menu{
 		{Name: "&File", Items: []Item{
 			Action(pixframe.Action{Name: "Open", Key: "ctrl+o", Run: run("open")}),
 			Separator,

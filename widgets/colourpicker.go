@@ -64,9 +64,10 @@ var pickerLabelColumns = func() int {
 	return longest + 1
 }()
 
-// ColourPicker makes a picker drawing with face, calling changed on each
-// change.
-func (kit Kit) ColourPicker(face text.Face, changed func()) *ColourPicker {
+// ColourPicker makes a picker, calling changed on each change. It draws
+// with the kit's monospaced face: its figures line up in columns.
+func (kit Kit) ColourPicker(changed func()) *ColourPicker {
+	face := *kit.MonoFace()
 	metrics := face.Metrics()
 	return &ColourPicker{
 		widget: widget.NewWidget(), kit: kit, face: face, changed: changed, dragging: -1,

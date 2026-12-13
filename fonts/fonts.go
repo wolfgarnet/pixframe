@@ -81,22 +81,38 @@ func Missing(text string) ([]rune, error) {
 	if err != nil {
 		return nil, err
 	}
+	return missing(fonts, text, "Go Mono")
+}
+
+// MissingFrom is Missing for a font of the app's own, given as the TrueType
+// or OpenType data its face's source was made from: for a text face an app
+// chooses.
+func MissingFrom(font []byte, text string) ([]rune, error) {
+	parsedFont, err := sfnt.Parse(font)
+	if err != nil {
+		return nil, fmt.Errorf("parsing the font: %w", err)
+	}
+	return missing([]*sfnt.Font{parsedFont}, text, "the font")
+}
+
+// missing are the characters of text one of fonts has no glyph for.
+func missing(fonts []*sfnt.Font, text string, name string) ([]rune, error) {
 	var buffer sfnt.Buffer
-	var missing []rune
+	var absent []rune
 	for _, character := range text {
-		if character == '\n' || character == '\t' || slices.Contains(missing, character) {
+		if character == '\n' || character == '\t' || slices.Contains(absent, character) {
 			continue
 		}
 		for _, font := range fonts {
 			index, err := font.GlyphIndex(&buffer, character)
 			if err != nil {
-				return nil, fmt.Errorf("finding %q in Go Mono: %w", character, err)
+				return nil, fmt.Errorf("finding %q in %s: %w", character, name, err)
 			}
 			if index == 0 {
-				missing = append(missing, character)
+				absent = append(absent, character)
 				break
 			}
 		}
 	}
-	return missing, nil
+	return absent, nil
 }

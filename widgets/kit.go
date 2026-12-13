@@ -5,13 +5,16 @@
 package widgets
 
 import (
+	"fmt"
 	"image/color"
+	"sync"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/look"
 )
 
@@ -19,10 +22,68 @@ import (
 // is made; a live theme (look.Live) has what is made follow a change.
 // Scale is the window's: sizes are given before it. Clipboard is what
 // every part made with the kit copies to and pastes from; nil for none.
+//
+// Text is the face the parts draw their text with, and may be
+// proportional. Mono is a monospaced face for what lines up by
+// characters: the text editor, a form's text fields, keys in a column,
+// figures. Left unset, each is Go Mono, Text at TextSize and Mono at
+// Text's size. A part that wants another face is made with a copy of the
+// kit that has it.
 type Kit struct {
 	Theme     *look.Theme
 	Scale     float64
 	Clipboard Clipboard
+	Text      *text.Face
+	Mono      *text.Face
+}
+
+// TextSize is the size of the text face a kit falls back to, before
+// scaling.
+const TextSize = 14
+
+// TextFace is the face parts draw their text with.
+func (kit Kit) TextFace() *text.Face {
+	if kit.Text != nil {
+		return kit.Text
+	}
+	return goMono(TextSize * max(kit.Scale, 1))
+}
+
+// MonoFace is the monospaced face, at the text face's size when it falls
+// back to Go Mono.
+func (kit Kit) MonoFace() *text.Face {
+	if kit.Mono != nil {
+		return kit.Mono
+	}
+	size := TextSize * max(kit.Scale, 1)
+	if face, ok := (*kit.TextFace()).(*text.GoTextFace); ok {
+		size = face.Size
+	}
+	return goMono(size)
+}
+
+// goMonoFaces are the fallback faces made, by size, so every part made
+// with a kit draws with the same one.
+var (
+	goMonoFaces = map[float64]*text.Face{}
+	goMonoLock  sync.Mutex
+)
+
+// goMono is plain Go Mono at a size. The font is built in, so failing to
+// read it is a broken build.
+func goMono(size float64) *text.Face {
+	goMonoLock.Lock()
+	defer goMonoLock.Unlock()
+	if face, ok := goMonoFaces[size]; ok {
+		return face
+	}
+	plain, err := fonts.Face(0, size)
+	if err != nil {
+		panic(fmt.Errorf("the built-in Go Mono: %w", err))
+	}
+	face := text.Face(plain)
+	goMonoFaces[size] = &face
+	return &face
 }
 
 // EntryPadding is the space left of a list entry's text, before scaling.
@@ -48,7 +109,7 @@ func (kit Kit) SliderParams() *widget.SliderParams {
 // List makes a list in the house style. A nonzero minimumWidth fixes its
 // narrowest; selected fires when an entry is picked, and with reselect
 // set, again when the selected one is.
-func (kit Kit) List(face *text.Face, minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
+func (kit Kit) List(minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
 	theme := kit.Theme
 	scale := kit.Scale
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
@@ -63,7 +124,7 @@ func (kit Kit) List(face *text.Face, minimumWidth int, label func(entry any) str
 		widget.ListOpts.SliderParams(kit.SliderParams()),
 		widget.ListOpts.HideHorizontalSlider(),
 		widget.ListOpts.DisableDefaultKeys(true),
-		widget.ListOpts.EntryFontFace(face),
+		widget.ListOpts.EntryFontFace(kit.TextFace()),
 		widget.ListOpts.EntryColor(&widget.ListEntryColor{
 			Selected:                   theme.Text,
 			Unselected:                 theme.Dim,

@@ -81,7 +81,7 @@ func testModal(t *testing.T) *Modal {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	modal := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	modal := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	modal.Bounds = func() stdimage.Rectangle { return stdimage.Rect(0, 0, 1000, 800) }
 	return modal
 }

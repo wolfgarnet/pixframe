@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/wolfgarnet/pixframe/look"
 )
@@ -73,4 +74,12 @@ func TestCoreframeDrawsNoMissingCharacters(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+}
+
+func TestMissingFrom(t *testing.T) {
+	missing, err := MissingFrom(goregular.TTF, "Side: Any ▼ ✓")
+	require.NoError(t, err)
+	assert.NotEmpty(t, missing, "Go's regular face lacks some symbols Go Mono has")
+	_, err = MissingFrom([]byte("not a font"), "a")
+	assert.Error(t, err)
 }

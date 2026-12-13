@@ -3,7 +3,6 @@ package widgets
 import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
 // Choice is one thing to choose: what it says, and the value it stands
@@ -31,8 +30,9 @@ const segmentedInset = 2
 
 // Segmented makes the control showing value, calling onPick with the value
 // of a segment pressed when that changes the choice.
-func (kit Kit) Segmented(face *text.Face, choices []Choice, value string, onPick func(value string)) *Segmented {
+func (kit Kit) Segmented(choices []Choice, value string, onPick func(value string)) *Segmented {
 	theme := kit.Theme
+	face := kit.TextFace()
 	segmented := &Segmented{kit: kit, choices: choices, value: value, onPick: onPick}
 	stretch := make([]bool, max(len(choices), 1))
 	for index := range stretch {
@@ -104,9 +104,9 @@ func (segmented *Segmented) Step(direction int) {
 }
 
 // SetTooltip sets what hovering the segment of value says.
-func (segmented *Segmented) SetTooltip(face *text.Face, value string, label string) {
+func (segmented *Segmented) SetTooltip(value string, label string) {
 	if index := segmented.index(value); index >= 0 {
-		segmented.buttons[index].GetWidget().ToolTips = []*widget.ToolTip{segmented.kit.Tooltip(face, label)}
+		segmented.buttons[index].GetWidget().ToolTips = []*widget.ToolTip{segmented.kit.Tooltip(label)}
 	}
 }
 

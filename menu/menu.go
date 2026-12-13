@@ -123,7 +123,8 @@ type place struct {
 var none = place{level: -1, item: -1}
 
 // New makes the bar, its menus closed.
-func New(kit widgets.Kit, face *text.Face, menus []Menu) *Bar {
+func New(kit widgets.Kit, menus []Menu) *Bar {
+	face := kit.TextFace()
 	return &Bar{widget: widget.NewWidget(), kit: kit, face: face, menus: menus, open: -1, pressed: none}
 }
 

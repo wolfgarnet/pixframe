@@ -26,7 +26,7 @@ func testDropdown(t *testing.T) (*Popup, *Dropdown, *[]string) {
 	require.NoError(t, err)
 	face := text.Face(plain)
 	theme := look.Dark
-	popup := New(widgets.Kit{Theme: &theme, Scale: 1}, &face)
+	popup := New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
 	popup.Bounds = func() stdimage.Rectangle { return stdimage.Rect(0, 0, 400, 600) }
 	picked := &[]string{}
 	dropdown := popup.Dropdown("Side", sides, "any", func(value string) { *picked = append(*picked, value) })

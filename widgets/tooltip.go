@@ -10,9 +10,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
-// TooltipColumns is where a tooltip's text breaks onto the next line: its
-// text doesn't wrap by itself, so a sentence would run off the window.
-const TooltipColumns = 52
+// TooltipWidth is where a tooltip's text breaks onto the next line, before
+// scaling: its text doesn't wrap by itself, so a sentence would run off
+// the window.
+const TooltipWidth = 440
 
 // TooltipDelay is how long the mouse rests on a widget before its tooltip
 // shows.
@@ -20,7 +21,8 @@ const TooltipDelay = 600 * time.Millisecond
 
 // Tooltip is what a widget does, shown on a small card while the mouse
 // rests on it. Padding and offset follow the window's scale.
-func (kit Kit) Tooltip(face *text.Face, label string) *widget.ToolTip {
+func (kit Kit) Tooltip(label string) *widget.ToolTip {
+	face := kit.TextFace()
 	theme := kit.Theme
 	scale := kit.Scale
 	card := widget.NewContainer(
@@ -30,7 +32,7 @@ func (kit Kit) Tooltip(face *text.Face, label string) *widget.ToolTip {
 			Top: int(5 * scale), Bottom: int(5 * scale), Left: int(10 * scale), Right: int(10 * scale),
 		}))),
 	)
-	card.AddChild(widget.NewText(widget.TextOpts.Text(WrapWords(label, TooltipColumns), face, theme.Text)))
+	card.AddChild(widget.NewText(widget.TextOpts.Text(WrapWords(label, TooltipWidth*scale, *face), face, theme.Text)))
 	return widget.NewToolTip(
 		widget.ToolTipOpts.Content(card),
 		widget.ToolTipOpts.Delay(TooltipDelay),
@@ -40,17 +42,17 @@ func (kit Kit) Tooltip(face *text.Face, label string) *widget.ToolTip {
 	)
 }
 
-// WrapWords breaks text into lines of at most columns characters, between
-// words only: a word longer than that is left whole, as a broken name
-// reads worse than a ragged edge.
-func WrapWords(text string, columns int) string {
+// WrapWords breaks text into lines no wider than width drawn in face,
+// between words only: a word wider than that is left whole, as a broken
+// name reads worse than a ragged edge.
+func WrapWords(value string, width float64, face text.Face) string {
 	var lines []string
 	line := ""
-	for _, word := range strings.Fields(text) {
+	for _, word := range strings.Fields(value) {
 		switch {
 		case line == "":
 			line = word
-		case len([]rune(line))+1+len([]rune(word)) > columns:
+		case text.Advance(line+" "+word, face) > width:
 			lines = append(lines, line)
 			line = word
 		default:

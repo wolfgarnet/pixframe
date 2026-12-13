@@ -25,7 +25,8 @@ In this order:
 1. **This guide:** how the window works, how to use each part, and how
    to tell a framework feature from an app feature.
 2. **`example/main.go`:** the smallest app on the framework,
-   in under 800 lines. It shows the window, the menu and status bars,
+   in under 800 lines, its text in a proportional face. It shows the
+   window, the menu and status bars,
    help, details, a table, forms, export, a segmented switch, a
    dropdown, the colour picker, an overlay of its own, and work
    that blocks the window and can be cancelled. It does not show
@@ -182,13 +183,12 @@ The shape, from the example:
 
 ```go
 theme := look.Live(&palette)           // widgets follow a theme switch
-kit := widgets.Kit{Theme: &theme, Scale: scale, Clipboard: clipboard}
-plain, err := fonts.Face(0, 14*scale)
-face := text.Face(plain)
+face := text.Face(&text.GoTextFace{Source: source, Size: 14 * scale})
+kit := widgets.Kit{Theme: &theme, Scale: scale, Clipboard: clipboard, Text: &face}
 window := &pixframe.Window{Theme: &theme, Face: &face, Scale: scale}
 
-menus := menu.New(kit, &face, menuList)  // root grid: menu bar,
-status := status.New(kit, &face)          // content, status bar
+menus := menu.New(kit, menuList)         // root grid: menu bar,
+status := status.New(kit)                // content, status bar
 status.Notices = &window.Notices
 window.UI = &ebitenui.UI{Container: root}
 
@@ -209,11 +209,19 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
 
 **What every part shares:**
 
-- **The kit** (`widgets.Kit`): the theme, the scale and the clipboard.
-  Every part is made with it, and copies and pastes through
+- **The kit** (`widgets.Kit`): the theme, the scale, the faces and the
+  clipboard. Every part is made with it, and copies and pastes through
   `Kit.Clipboard` (`Write`, `Read`), so it is given once. A part that
   copies says "Copied “…”" in the window's notices once registered, or
   "Not copied: …" as a passing notice, never a problem that stays.
+- **Faces** (`Kit.Text`, `Kit.Mono`): the parts draw with `Text`, which
+  may be proportional. What lines up by counting characters draws with
+  `Mono`: the table, a form's typed fields, the help page's keys and the
+  colour picker. Text wraps by its width in the face, not by a count of
+  characters. Unset, both are Go Mono: `Text` at `widgets.TextSize`,
+  `Mono` at `Text`'s size. For a part in another face, make it with a
+  copy of the kit that has that face. Give `textedit/editor` the
+  monospaced face (`kit.MonoFace()`): it counts characters too.
 - **Input methods,** for tests and for driving a part from the app. The
   menu, details, table and forms take `Key(key, modifiers)` for a key
   and `Pointer(point, pressed, released, modifiers)` for the mouse; the
@@ -302,10 +310,10 @@ closed, so it can start a query or open details.
 
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
-value. `kit.Segmented(face, choices, value, onPick)` shows two to four
+value. `kit.Segmented(choices, value, onPick)` shows two to four
 short choices at once, the chosen one lit; `Step` moves it, for the
-app's ← →. A longer list is a dropdown: make one `dropdown.New(kit,
-face)` popup, `Register` it, and make each `popup.Dropdown(label,
+app's ← →. A longer list is a dropdown: make one `dropdown.New(kit)`
+popup, `Register` it, and make each `popup.Dropdown(label,
 choices, value, onPick)`; its button reads "Side: Any ▼" and opens the
 list beneath it, or above where more fits. Both call `onPick` only when
 the choice changes; `Show` sets the value for a change made elsewhere,
@@ -388,14 +396,14 @@ period from the first to the last shown) or `Numbers`. Points at one
 place add up, so the app can hand over rows as they are. `Format`
 writes values in tooltips, as money; the axes label their ticks
 themselves. `Horizontal` lays bars along; `Smooth` curves lines without
-overshooting. `chart.New(kit, face)` makes the view, `SetChart` shows a
+overshooting. `chart.New(kit)` makes the view, `SetChart` shows a
 chart, `Register` gives it the hand over its legend. The mouse gets a
 tooltip with each series' value, and a click on a legend entry hides or
 shows a series, its colour kept. Series colours suit the theme's
 background; an app with colours of its own sets `View.Colours`, and its
 theme can say them with `SeriesColours()` (see `chart.Palette`).
 
-**Show as chart:** `chart.NewDialog(kit, face, table, DialogOptions)`
+**Show as chart:** `chart.NewDialog(kit, table, DialogOptions)`
 charts a table's rows over the window, the marked ones when there are
 some, else those shown. A `chart.Setup` says how, by column name: the
 kind, the column along the bottom (a date by `Period`), the number
@@ -461,10 +469,12 @@ written whole or not at all), `notice`, `fonts`.
 - Fonts load in tests (`fonts.Face`). No window opens, but ebiten
   starts with the test binary and needs a display: run the tests with
   `xvfb-run` where there is none.
-- Go Mono is the only font, and a character it has no glyph for draws
-  as a box: it has no ✓ ✗ ▸ ▾, so use √ × ► ▼. `fonts.Missing(text)`
-  says which characters of a text are missing; run an app's labels
-  through it in a test, as pixframe's own fonts test does.
+- A character a face has no glyph for draws as a box. Go Mono, the
+  built-in face, has no ✓ ✗ ▸ ▾, so use √ × ► ▼. `fonts.Missing(text)`
+  says which characters of a text Go Mono lacks, and
+  `fonts.MissingFrom(font, text)` the same for the app's own font, given
+  as the data its face was made from; run an app's labels through them
+  in a test, as pixframe's own fonts test does.
 - Never touch the real clipboard: give the kit a `Clipboard` of the
   test's own, a type with `Write` and `Read` that keeps what was copied.
 - Background work: wait for it by calling `window.Update()` until
