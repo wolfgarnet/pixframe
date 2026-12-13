@@ -51,8 +51,18 @@ type Swatch struct {
 	Colour color.Color
 }
 
-// pickerSliders name the sliders, in their rows.
-var pickerSliders = []string{"L", "C", "H", "A"}
+// pickerSliders name the sliders, in their rows, written out: single
+// letters are cryptic to whoever doesn't know OKLCH.
+var pickerSliders = []string{"Lightness", "Chroma", "Hue", "Alpha"}
+
+// pickerLabelColumns is the width of the sliders' names, and a space.
+var pickerLabelColumns = func() int {
+	longest := 0
+	for _, name := range pickerSliders {
+		longest = max(longest, len(name))
+	}
+	return longest + 1
+}()
 
 // ColourPicker makes a picker drawing with face, calling changed on each
 // change.
@@ -188,7 +198,7 @@ const inUseLabel = "In use"
 func (picker *ColourPicker) geometry() pickerGeometry {
 	rect := picker.widget.Rect
 	padding, row := picker.padding(), picker.rowHeight()
-	left := float64(rect.Min.X) + padding + 3*picker.characterWidth
+	left := float64(rect.Min.X) + padding + float64(pickerLabelColumns)*picker.characterWidth
 	valueX := float64(rect.Max.X) - padding - 7*picker.characterWidth
 	var geometry pickerGeometry
 	geometry.valueX = valueX + picker.characterWidth
