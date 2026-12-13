@@ -289,3 +289,29 @@ func TestShowAsChart(t *testing.T) {
 	assert.True(t, example.charter.IsOpen(), "the form goes back to the chart")
 	require.NotNil(t, example.charter.Last())
 }
+
+func TestChoicesAndColour(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.view.Pick("chart")
+	assert.True(t, example.charting, "the switch shows the chart")
+	example.showTable()
+	assert.Equal(t, "table", example.view.Value(), "the switch follows the menu")
+
+	example.fruit.Pick("cherry")
+	assert.Equal(t, "cherry", example.list.SelectedEntry())
+	assert.Equal(t, "Picked: cherry", example.status.Left)
+	example.list.SetSelectedEntry("banana")
+	example.showPicked()
+	assert.Equal(t, "banana", example.fruit.Value(), "the dropdown follows the list")
+	example.fruit.Open()
+	assert.True(t, example.window.TakesKeys(), "the open list takes the keys")
+	example.popup.Close()
+
+	example.openColour()
+	assert.True(t, example.colourOpen)
+	assert.NotEmpty(t, example.colour.InUse())
+	example.colour.Set(3, 0.5)
+	assert.Contains(t, example.status.Left, "Colour: ")
+	require.NoError(t, example.window.Update())
+}

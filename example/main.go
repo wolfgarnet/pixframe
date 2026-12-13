@@ -1,7 +1,7 @@
 // Command example is the smallest app on the framework: a window in the
 // house style, with a menu bar and a status bar, a list, a button that
-// counts, an overlay, a table of sales and a chart of them, and work that
-// blocks the window. It shows how an app starts, and building it shows the
+// counts, a segmented switch, a dropdown, a colour picker, an overlay, a
+// table of sales and a chart of them, and work that blocks the window. It shows how an app starts, and building it shows the
 // framework stands alone.
 package main
 
@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	stdimage "image"
+	"image/color"
 	"log"
 	"os"
 	"slices"
@@ -26,6 +27,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/chart"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/goreview/coreframe/dropdown"
 	"github.com/wolfgarnet/goreview/coreframe/export"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/form"
@@ -83,6 +85,14 @@ type example struct {
 	about     *ebitenui.UI
 	aboutText *widget.Text
 	aboutOpen bool
+	// view switches the table and the chart; fruit picks a fruit, as the
+	// list does; colour picks a colour in a modal, open while colourOpen.
+	view       *widgets.Segmented
+	popup      *dropdown.Popup
+	fruit      *dropdown.Dropdown
+	colour     *widgets.ColourPicker
+	colourUI   *ebitenui.UI
+	colourOpen bool
 	// working delivers the work's result; block is the window waiting
 	// for it, and cancel stops it.
 	working chan string
@@ -148,6 +158,32 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		button("About", "Opens a page about the fruit picked; Escape closes it", result.openAbout),
 		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
 	)
+	// A few choices seen at once are a segmented switch; more are a
+	// dropdown.
+	result.view = kit.Segmented(&face, []widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}}, "table",
+		func(value string) {
+			if value == "chart" {
+				result.showChart(chart.Bars, false)
+				return
+			}
+			result.showTable()
+		})
+	result.popup = dropdown.New(kit, &face)
+	var fruits []widgets.Choice
+	for _, entry := range result.list.Entries() {
+		fruits = append(fruits, widgets.Choice{Label: entry.(string), Value: entry.(string)})
+	}
+	result.fruit = result.popup.Dropdown("Fruit", fruits, "apple", func(value string) {
+		// Picked in code, the list says nothing: say it here.
+		result.list.SetSelectedEntry(value)
+		result.showPicked()
+	})
+	result.fruit.SetTooltip("Picks a fruit, as the list does")
+	result.colour = kit.ColourPicker(face, func() {
+		result.status.Left = "Colour: " + result.colour.Expression()
+	})
+	buttons.AddChild(result.view.Container(), result.fruit.Button(),
+		button("Colour", "Picks a colour; the theme's colours are swatches to start from", result.openColour))
 	result.sales = table.New(kit, &face, salesColumns)
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
@@ -254,6 +290,24 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	// The details lie over the help, so a link followed from a page of
 	// keys would show; added last, they lie over everything.
+	colourPanel := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
+			widget.GridLayoutOpts.Spacing(0, int(8*scale)),
+		)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(int(560*scale), 0)),
+	)
+	colourPanel.AddChild(result.colour, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
+	result.colourUI = kit.WindowModal(colourPanel)
+	result.window.AddOverlay(coreframe.Overlay{
+		Open:   func() bool { return result.colourOpen },
+		Update: result.updateColour,
+		Draw:   func(screen *ebiten.Image) { result.colourUI.Draw(screen) },
+	})
+	result.popup.Register(result.window)
 	result.details = detail.New(kit, &face)
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
@@ -598,6 +652,7 @@ func (example *example) putChart(shown chart.Chart) {
 		example.beside.AddChild(example.sold)
 		example.charting = true
 	}
+	example.view.Show("chart")
 }
 
 // showTable shows the sales table again in place of the chart.
@@ -608,6 +663,7 @@ func (example *example) showTable() {
 		example.beside.AddChild(example.sales)
 		example.charting = false
 	}
+	example.view.Show("table")
 }
 
 // showPicked says in the status bar which fruit is picked.
@@ -617,6 +673,7 @@ func (example *example) showPicked() {
 	}
 	picked, _ := example.list.SelectedEntry().(string)
 	example.status.Left = "Picked: " + picked
+	example.fruit.Show(picked)
 }
 
 // press counts a press, and says so under the button.
@@ -639,6 +696,24 @@ func (example *example) updateAbout() {
 		return
 	}
 	example.about.Update()
+}
+
+// openColour opens the colour picker on the accent colour, the theme's
+// other colours offered to start from.
+func (example *example) openColour() {
+	theme := example.theme
+	example.colour.Begin(theme.Accent, "", nil,
+		[]color.Color{theme.Text, theme.Dim, theme.Strong, theme.Link, theme.Highlight, theme.Border, theme.HeaderBackground, theme.Background})
+	example.colourOpen = true
+}
+
+// updateColour runs while the picker is on top: Escape closes it.
+func (example *example) updateColour() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		example.colourOpen = false
+		return
+	}
+	example.colourUI.Update()
 }
 
 // startWork runs the work in the background, the window blocked until

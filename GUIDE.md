@@ -25,8 +25,9 @@ In this order:
 1. **This guide:** how the window works, how to use each part, and how
    to tell a framework feature from an app feature.
 2. **`coreframe/example/main.go`:** the smallest app on the framework,
-   in under 600 lines. It shows the window, the menu and status bars,
-   help, details, a table, forms, export, an overlay of its own, and work
+   in under 800 lines. It shows the window, the menu and status bars,
+   help, details, a table, forms, export, a segmented switch, a
+   dropdown, the colour picker, an overlay of its own, and work
    that blocks the window and can be cancelled. It does not show
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
@@ -295,6 +296,25 @@ paste, pasted text on one line, and Ctrl+Z undoes, Ctrl+Y or
 Shift+Ctrl+Z redoes.
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.
+
+**Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
+pane's or a toolbar's setting. A `widgets.Choice` is a label and a
+value. `kit.Segmented(face, choices, value, onPick)` shows two to four
+short choices at once, the chosen one lit; `Step` moves it, for the
+app's ← →. A longer list is a dropdown: make one `dropdown.New(kit,
+face)` popup, `Register` it, and make each `popup.Dropdown(label,
+choices, value, onPick)`; its button reads "Side: Any ▼" and opens the
+list beneath it, or above where more fits. Both call `onPick` only when
+the choice changes; `Show` sets the value for a change made elsewhere,
+as by an undo, without calling it.
+
+**Colour picker** (`widgets.ColourPicker`): sliders in OKLCH, the colour
+it started from beside the one picked. `Begin(colour, from, palette,
+inUse)` offers the palette's named swatches and the colours already in
+use to start again from, so matching a colour is a click; a colour in
+use that a palette entry has shows as the entry. `Expression` writes
+what was picked as a theme does, keeping the palette entry's name where
+only lightness or alpha moved.
 
 **Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
 for the format (CSV, JSON, Markdown, text), the rows (marked or all
