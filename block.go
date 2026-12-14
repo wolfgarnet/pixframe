@@ -2,6 +2,7 @@ package pixframe
 
 import (
 	"fmt"
+	stdimage "image"
 	"image/color"
 	"math"
 	"slices"
@@ -26,8 +27,9 @@ type Block struct {
 // BlockOptions say what Escape and Enter do while a block is on show, and
 // how the work goes. Each is nil for none.
 type BlockOptions struct {
-	// Cancel is what Escape does. Nil: the work can't be cancelled, as
-	// with something sent that may already have arrived.
+	// Cancel is what Escape does, and a click outside the box. Nil: the
+	// work can't be cancelled, as with something sent that may already
+	// have arrived.
 	Cancel func()
 	// Aside is what Enter does, letting the work go on behind the window.
 	Aside func()
@@ -66,13 +68,37 @@ func (window *Window) BlockedMessage() string {
 }
 
 // updateBlocked runs instead of the window's update while blocked: Escape
-// cancels the block on show and Enter sets its work aside, where it allows.
+// cancels the block on show, and so does a click outside its box, and
+// Enter sets its work aside, where it allows.
 func (window *Window) updateBlocked() {
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
 		window.CancelBlock()
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter):
 		window.AsideBlock()
+	}
+	window.ClickBlocked(stdimage.Pt(ebiten.CursorPosition()),
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+}
+
+// ClickBlocked acts on the mouse while blocked: a click outside the block's
+// box, pressed and let go there, cancels it, as Escape does. A press that
+// began before the block, or inside its box, cancels nothing.
+func (window *Window) ClickBlocked(point stdimage.Point, pressed bool, released bool) {
+	shown := window.ShownBlock()
+	if shown == nil {
+		window.pressedOutside = false
+		return
+	}
+	outside := !point.In(window.blockedLayout(shown, window.Bounds()).box)
+	if pressed {
+		window.pressedOutside = outside
+	}
+	if released {
+		if window.pressedOutside && outside {
+			window.CancelBlock()
+		}
+		window.pressedOutside = false
 	}
 }
 
@@ -142,17 +168,23 @@ func (window *Window) pollWork() {
 	}
 }
 
-// drawBlocked dims the window and says what is going on, for how long, how
-// it goes, and what Escape and Enter do, the creature looking on.
-func (window *Window) drawBlocked(screen *ebiten.Image) {
-	shown := window.ShownBlock()
-	if shown == nil || window.Face == nil || window.Theme == nil {
-		return
-	}
-	theme := window.Theme
-	bounds := screen.Bounds()
-	vector.DrawFilledRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), theme.Overlay, false)
+// blockedScreen is where the blocked screen's parts go: its box, as drawn
+// and as clicked, the sun's centre and size, and its lines of text and
+// where they start.
+type blockedScreen struct {
+	left, top, right, bottom float64
+	box                      stdimage.Rectangle
+	border                   float32
+	sunX, sunY, sun          float64
+	lines                    []string
+	textX, textTop           float64
+	lineHeight               float64
+}
 
+// blockedLayout lays out the blocked screen of a block in an area: a box
+// in the middle, the sun beside what is going on, for how long, how it
+// goes, and what Escape and Enter do.
+func (window *Window) blockedLayout(shown *Block, bounds stdimage.Rectangle) blockedScreen {
 	elapsed := time.Since(shown.Started)
 	seconds := int(elapsed.Seconds())
 	message := shown.Message + "…"
@@ -164,43 +196,105 @@ func (window *Window) drawBlocked(screen *ebiten.Image) {
 	case shown.Options.Detail != nil:
 		lines = append(lines, strings.Split(shown.Options.Detail(), "\n")...)
 	case shown.Options.Cancel != nil:
-		lines = append(lines, "Escape cancels")
+		lines = append(lines, "Escape or a click outside cancels")
 	}
-	face := *window.Face
-	metrics := face.Metrics()
-	lineHeight := math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
-	ghost := creature(elapsed)
-	textWidth := 0.0
-	for _, line := range lines {
-		textWidth = max(textWidth, text.Advance(line, face))
+	lineHeight, textWidth := 0.0, 0.0
+	if window.Face != nil {
+		face := *window.Face
+		metrics := face.Metrics()
+		lineHeight = math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
+		for _, line := range lines {
+			textWidth = max(textWidth, text.Advance(line, face))
+		}
 	}
-	ghostWidth := text.Advance(ghost[0], face)
+	// The sun is four lines high, whatever the face.
+	sunSize := 4 * lineHeight
 	padding := 16 * window.Scale
-	gap := 12 * window.Scale
-	height := lineHeight * float64(max(len(lines), len(ghost)))
-	boxWidth, boxHeight := ghostWidth+gap+textWidth+2*padding, height+2*padding
-	x := (float64(bounds.Dx()) - boxWidth) / 2
-	y := (float64(bounds.Dy()) - boxHeight) / 2
-	vector.DrawFilledRect(screen, float32(x), float32(y), float32(boxWidth), float32(boxHeight), theme.Border, false)
-	border := float32(max(1, window.Scale))
-	vector.DrawFilledRect(screen, float32(x)+border, float32(y)+border, float32(boxWidth)-2*border, float32(boxHeight)-2*border, theme.HeaderBackground, false)
+	gap := 16 * window.Scale
+	height := max(lineHeight*float64(len(lines)), sunSize)
+	boxWidth, boxHeight := sunSize+gap+textWidth+2*padding, height+2*padding
+	x := float64(bounds.Min.X) + (float64(bounds.Dx())-boxWidth)/2
+	y := float64(bounds.Min.Y) + (float64(bounds.Dy())-boxHeight)/2
+	return blockedScreen{
+		box:        stdimage.Rect(int(math.Floor(x)), int(math.Floor(y)), int(math.Ceil(x+boxWidth)), int(math.Ceil(y+boxHeight))),
+		sunX:       x + padding + sunSize/2,
+		sunY:       y + padding + height/2,
+		sun:        sunSize,
+		lines:      lines,
+		textX:      x + padding + sunSize + gap,
+		textTop:    y + padding + (height-lineHeight*float64(len(lines)))/2,
+		lineHeight: lineHeight,
+		border:     float32(max(1, window.Scale)),
+		left:       x,
+		top:        y,
+		right:      x + boxWidth,
+		bottom:     y + boxHeight,
+	}
+}
 
-	draw := func(line string, left float64, top float64, colour color.Color) {
-		options := &text.DrawOptions{}
-		options.GeoM.Translate(left, top)
-		options.ColorScale.ScaleWithColor(colour)
-		text.Draw(screen, line, face, options)
+// drawBlocked dims the window and draws the blocked screen over it.
+func (window *Window) drawBlocked(screen *ebiten.Image) {
+	shown := window.ShownBlock()
+	if shown == nil || window.Face == nil || window.Theme == nil {
+		return
 	}
-	ghostTop := y + padding + (height-lineHeight*float64(len(ghost)))/2
-	for index, line := range ghost {
-		draw(line, x+padding, ghostTop+float64(index)*lineHeight, theme.Creature)
-	}
-	textTop := y + padding + (height-lineHeight*float64(len(lines)))/2
-	for index, line := range lines {
+	theme := window.Theme
+	bounds := screen.Bounds()
+	vector.DrawFilledRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), theme.Overlay, false)
+
+	laid := window.blockedLayout(shown, bounds)
+	left, top := float32(laid.left), float32(laid.top)
+	width, height := float32(laid.right-laid.left), float32(laid.bottom-laid.top)
+	vector.DrawFilledRect(screen, left, top, width, height, theme.Border, false)
+	vector.DrawFilledRect(screen, left+laid.border, top+laid.border, width-2*laid.border, height-2*laid.border, theme.HeaderBackground, false)
+	drawSun(screen, laid.sunX, laid.sunY, laid.sun, time.Since(shown.Started), theme.Creature, theme.HeaderBackground)
+
+	face := *window.Face
+	for index, line := range laid.lines {
 		colour := theme.Text
 		if index > 0 {
 			colour = theme.Dim
 		}
-		draw(line, x+padding+ghostWidth+gap, textTop+float64(index)*lineHeight, colour)
+		options := &text.DrawOptions{}
+		options.GeoM.Translate(laid.textX, laid.textTop+float64(index)*laid.lineHeight)
+		options.ColorScale.ScaleWithColor(colour)
+		text.Draw(screen, line, face, options)
 	}
+}
+
+// drawSun draws the sun about a centre, in a square of a size: its disc,
+// its rays with round ends, and its face in the colour of what is behind
+// it, as if cut out.
+func drawSun(screen *ebiten.Image, centreX float64, centreY float64, size float64, elapsed time.Duration, colour color.Color, behind color.Color) {
+	disc, rays := sun(elapsed, size)
+	var path vector.Path
+	for _, each := range rays {
+		path.MoveTo(float32(centreX+each.fromX), float32(centreY+each.fromY))
+		path.LineTo(float32(centreX+each.toX), float32(centreY+each.toY))
+	}
+	stroke := func(path *vector.Path, width float64, colour color.Color) {
+		options := &vector.DrawPathOptions{AntiAlias: true}
+		options.ColorScale.ScaleWithColor(colour)
+		vector.StrokePath(screen, path, &vector.StrokeOptions{Width: float32(width), LineCap: vector.LineCapRound}, options)
+	}
+	stroke(&path, sunWidth*size, colour)
+	vector.FillCircle(screen, float32(centreX), float32(centreY), float32(disc), colour, true)
+
+	face := faceOf(elapsed, size)
+	eyesY := centreY + face.eyesY
+	if face.shut {
+		var lids vector.Path
+		for _, eyeX := range []float64{face.leftX, face.rightX} {
+			lids.MoveTo(float32(centreX+eyeX-sunEye*size), float32(eyesY))
+			lids.LineTo(float32(centreX+eyeX+sunEye*size), float32(eyesY))
+		}
+		stroke(&lids, sunLine*size, behind)
+	} else {
+		for _, eyeX := range []float64{face.leftX, face.rightX} {
+			vector.FillCircle(screen, float32(centreX+eyeX), float32(eyesY), float32(sunEye*size), behind, true)
+		}
+	}
+	var smile vector.Path
+	smile.Arc(float32(centreX), float32(centreY+face.smileY), float32(sunSmile*size), sunSmileFrom, sunSmileTo, vector.Clockwise)
+	stroke(&smile, sunLine*size, behind)
 }

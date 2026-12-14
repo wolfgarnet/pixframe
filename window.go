@@ -49,7 +49,10 @@ type Window struct {
 	polls   []func()
 	blocks  []*Block
 	working *work
-	effects effects
+	// pressedOutside says the mouse went down outside the blocked
+	// screen's box, so letting it go there cancels.
+	pressedOutside bool
+	effects        effects
 	// quitting ends the program at the next update.
 	quitting bool
 	// quitArmed is when Escape last found nothing to close: a second press

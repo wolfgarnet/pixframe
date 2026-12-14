@@ -57,9 +57,6 @@ func main() {
 	}
 }
 
-// workTime is how long the example's work takes.
-const workTime = 3 * time.Second
-
 // example is the app: a list of fruit on the left, and beside it buttons
 // to count, to open an overlay about the fruit picked, and to work.
 type example struct {
@@ -165,7 +162,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		button("Press", "Counts how often it is pressed", result.press),
 		result.count,
 		button("About", "Opens a page about the fruit picked; Escape closes it", result.openAbout),
-		button("Work", "Blocks the window for a few seconds; Escape cancels", result.startWork),
+		button("Work", "Blocks the window until Escape or a click outside cancels it", result.startWork),
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
@@ -770,7 +767,8 @@ func (example *example) updateColour() {
 }
 
 // startWork runs the work in the background, the window blocked until
-// it is done or Escape cancels it.
+// Escape or a click outside cancels it: work that never ends alone, to
+// watch the blocked screen by.
 func (example *example) startWork() {
 	if example.working != nil {
 		return
@@ -783,12 +781,8 @@ func (example *example) startWork() {
 		example.window.Notices.Notify("Cancelled")
 	}})
 	go func() {
-		select {
-		case <-time.After(workTime):
-			results <- "Worked"
-		case <-ctx.Done():
-			results <- "Stopped"
-		}
+		<-ctx.Done()
+		results <- "Stopped"
 	}()
 }
 

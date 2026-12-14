@@ -116,7 +116,10 @@ overlay is up; Ctrl+Q also not while a text box has the keys.
 `RunBlocked(message, task, done)` runs `task` in the background and
 `done` on the UI goroutine. For more control, `Block(message, options)`
 returns a handle that only `EndBlock(handle)` ends; `BlockOptions` give
-what Escape (cancel) and Enter (let it run aside) do. Work that needn't
+what Escape (cancel) and Enter (let it run aside) do. A click outside
+the box, pressed and let go there, cancels as Escape does; a block with
+no `Cancel` takes no clicks. A sun turns beside the message, smiling,
+blinking now and then, in the theme's `Creature` colour. Work that needn't
 stop the window runs in a goroutine and reports through a poll instead.
 
 **Notices** (`window.Notices`) are a passing message and a problem that
