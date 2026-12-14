@@ -64,3 +64,21 @@ func RoundedButtonImage(idle color.Color, hover color.Color, pressed color.Color
 		Pressed: RoundedImage(pressed, stripe, radius, width),
 	}
 }
+
+// EdgedImage is a fill with corners rounded by radius pixels inside an
+// edge width pixels wide, as a nine-slice that stretches to any size: a
+// card, a chip. The fill lies over the edge, so give an opaque one. The
+// colours are read when it is made.
+func EdgedImage(fill color.Color, edge color.Color, radius int, width int) *image.NineSlice {
+	radius = max(1, radius, width+1)
+	size := 2*radius + 1
+	made := ebiten.NewImage(size, size)
+	drawRounded(made, edge, radius)
+	inner := radius - width
+	filled := ebiten.NewImage(2*inner+1, 2*inner+1)
+	drawRounded(filled, fill, inner)
+	options := &ebiten.DrawImageOptions{}
+	options.GeoM.Translate(float64(width), float64(width))
+	made.DrawImage(filled, options)
+	return image.NewNineSlice(made, [3]int{radius, 1, radius}, [3]int{radius, 1, radius})
+}
