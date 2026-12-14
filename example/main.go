@@ -909,7 +909,7 @@ func (example *example) showCard(picked string) {
 // shown come to, following the filter. It floats, so the user can drag
 // it off what they want to read.
 func (example *example) makeTotals(kit widgets.Kit) {
-	example.totals = panel.New(kit, example.window, panel.Options{Title: "Totals", Width: 220})
+	example.totals = panel.New(kit, example.window, panel.Options{Title: "Totals", Width: 220, Resizable: true})
 	example.totalsText = widget.NewText(widget.TextOpts.Text("", kit.TextFace(), kit.Theme.Text))
 	example.totals.Content().AddChild(example.totalsText)
 	example.dock = panel.NewDock(kit, example.window, func() stdimage.Rectangle { return example.beside.GetWidget().Rect })

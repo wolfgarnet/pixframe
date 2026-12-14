@@ -95,7 +95,7 @@ func TestLinks(t *testing.T) {
 
 	// The chart's own table leaves to the window what floats over it.
 	window := &pixframe.Window{}
-	window.AddCover(func(point stdimage.Point) bool { return point == at })
+	window.AddCover(pixframe.Cover{At: func(point stdimage.Point) bool { return point == at }})
 	view.Register(window)
 	view.version++
 	assert.True(t, view.Table().Covered(at))

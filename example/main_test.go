@@ -419,6 +419,7 @@ func TestTotalsFloatOverTheTable(t *testing.T) {
 	at := example.totals.Rect()
 	assert.True(t, at.In(stdimage.Rect(200, 40, 800, 460)), "over the table: %v", at)
 	assert.True(t, example.window.Covered(at.Min.Add(stdimage.Pt(2, 2))))
+	assert.Equal(t, pixframe.CursorResizeCornerRight, example.window.CursorAt(at.Max.Sub(stdimage.Pt(2, 2))), "its corner resizes it")
 
 	example.view.Pick("chart")
 	assert.False(t, example.totals.Shown(), "the chart has no use for them")

@@ -35,6 +35,14 @@ const (
 	// CursorResize is the sideways arrows, over an edge that is dragged
 	// to resize what is left of it.
 	CursorResize
+	// CursorResizeVertical is the up and down arrows, over a bottom edge
+	// dragged.
+	CursorResizeVertical
+	// CursorResizeCornerLeft and CursorResizeCornerRight are the diagonal
+	// arrows, over a bottom corner dragged: the left one's, rising to the
+	// right, and the right one's, falling to the right.
+	CursorResizeCornerLeft
+	CursorResizeCornerRight
 )
 
 // AddOverlay adds an overlay over those added before it. The order is

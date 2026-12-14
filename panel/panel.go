@@ -16,19 +16,25 @@ import (
 )
 
 // Options are a panel's: its Title, and its Width before scaling; the
-// height follows what is in it.
+// height follows what is in it. A Resizable panel the user can size by
+// dragging its sides and bottom; its body scrolls when smaller than what
+// is in it.
 type Options struct {
-	Title string
-	Width int
+	Title     string
+	Width     int
+	Resizable bool
 }
 
 // State is how the user left a panel, for the app to keep between runs:
-// put away or not, and, when Moved, where they dragged its top-left, in
-// window units before scaling, so a change of scale keeps the place.
+// put away or not; when Moved, where they dragged its top-left; and when
+// Sized, the size they gave it. In window units before scaling, so a
+// change of scale keeps them.
 type State struct {
-	PutAway bool
-	Moved   bool
-	X, Y    int
+	PutAway       bool
+	Moved         bool
+	X, Y          int
+	Sized         bool
+	Width, Height int
 }
 
 // Sizes before scaling: the room inside a panel, between its parts, and
@@ -53,6 +59,22 @@ type Panel struct {
 	title   *widget.Container
 	heading *widget.Text
 	frame   *widget.Window
+	// edge holds the body inside the panel's edge; plain and lit are its
+	// looks, lit while an edge of a resizable panel is under the mouse.
+	edge    *widget.Container
+	plain   *image.NineSlice
+	lit     *image.NineSlice
+	lighted bool
+	// scroll and slider scroll the body of a resizable panel; body holds
+	// them, the slider only while there is something to scroll.
+	body        *widget.Container
+	scroll      *widget.ScrollContainer
+	slider      *widget.Slider
+	sliderShown bool
+	// sized says the user has sized the panel: its size is theirs, and
+	// Fit leaves it. resize is a drag of its edges.
+	sized  bool
+	resize resizeState
 	// wanted is the app's say, set by Show and Hide: whether the panel has
 	// anything to show. putAway is the user's: the panel is in its dock.
 	// On screen is wanted and not put away; a chip in the dock is wanted
@@ -105,25 +127,33 @@ func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 	)
 	panel.title.AddChild(panel.heading)
 	// An edge round the body, so it reads as apart from what is under it;
-	// the title bar's own colour sets off the top.
-	edge := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(widgets.EdgedImage(theme.HeaderBackground, theme.Border, int(radius*scale), max(1, int(scale)))),
+	// the title bar's own colour sets off the top. A resizable panel's
+	// edge is as wide as what the mouse takes it by.
+	panel.plain = widgets.EdgedImage(theme.HeaderBackground, theme.Border, int(radius*scale), max(1, int(scale)))
+	panel.lit = widgets.EdgedImage(theme.HeaderBackground, theme.Accent, int(radius*scale), max(1, int(scale)))
+	panel.edge = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(panel.plain),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(max(1, int(scale)))),
+			widget.GridLayoutOpts.Padding(panel.insets()),
 		)),
 	)
-	edge.AddChild(panel.content)
+	if options.Resizable {
+		panel.makeScrolling()
+		panel.edge.AddChild(panel.body)
+	} else {
+		panel.edge.AddChild(panel.content)
+	}
 	panel.frame = widget.NewWindow(
 		widget.WindowOpts.CloseMode(widget.NONE),
 		widget.WindowOpts.TitleBar(panel.title, panel.titleHeight()),
 		widget.WindowOpts.Draggable(),
-		widget.WindowOpts.Contents(edge),
+		widget.WindowOpts.Contents(panel.edge),
 		widget.WindowOpts.MoveHandler(func(*widget.WindowChangedEventArgs) { panel.dragged() }),
 	)
 	panel.frame.SetLocation(stdimage.Rect(0, 0, panel.Width(), panel.titleHeight()))
-	window.AddCover(panel.Covers)
+	window.AddCover(pixframe.Cover{At: panel.Covers, Cursor: panel.CursorAt})
 	window.AddPoll(panel.poll)
 	return panel
 }
@@ -147,13 +177,35 @@ func (panel *Panel) SetTitle(title string) {
 	panel.heading.Label = title
 }
 
-// Width is the panel's width in the screen's pixels.
-func (panel *Panel) Width() int { return int(float64(panel.options.Width) * panel.kit.Scale) }
+// Width is the panel's width in the screen's pixels: as the user sized
+// it, or Options.Width scaled.
+func (panel *Panel) Width() int {
+	if panel.sized {
+		return panel.frame.GetContainer().GetWidget().Rect.Dx()
+	}
+	return int(float64(panel.options.Width) * panel.kit.Scale)
+}
 
 // TextWidth is the width text in the body wraps at, in the screen's
 // pixels.
 func (panel *Panel) TextWidth() int {
-	return panel.Width() - 2*int(padding*panel.kit.Scale) - 2*max(1, int(panel.kit.Scale))
+	insets := panel.insets()
+	width := panel.Width() - 2*int(padding*panel.kit.Scale) - insets.Left - insets.Right
+	if panel.sliderShown {
+		width -= panel.sliderWidth()
+	}
+	return width
+}
+
+// insets are the room the edge takes round the body: its line, or for a
+// resizable panel, the band the mouse takes its sides and bottom by.
+func (panel *Panel) insets() *widget.Insets {
+	line := max(1, int(panel.kit.Scale))
+	if !panel.options.Resizable {
+		return widget.NewInsetsSimple(line)
+	}
+	band := panel.band()
+	return &widget.Insets{Top: line, Left: band, Right: band, Bottom: band}
 }
 
 // Show says the panel has something to show: it goes up where it was, or
@@ -261,11 +313,16 @@ func (panel *Panel) dragged() {
 
 // State is how the user has left the panel.
 func (panel *Panel) State() State {
-	state := State{PutAway: panel.putAway, Moved: panel.moved}
+	state := State{PutAway: panel.putAway, Moved: panel.moved, Sized: panel.sized}
+	scale := max(panel.kit.Scale, 1e-9)
 	if panel.moved {
-		scale := max(panel.kit.Scale, 1e-9)
 		state.X = int(math.Round(float64(panel.at.X) / scale))
 		state.Y = int(math.Round(float64(panel.at.Y) / scale))
+	}
+	if panel.sized {
+		size := panel.frame.GetContainer().GetWidget().Rect.Size()
+		state.Width = int(math.Round(float64(size.X) / scale))
+		state.Height = int(math.Round(float64(size.Y) / scale))
 	}
 	return state
 }
@@ -281,6 +338,14 @@ func (panel *Panel) Restore(state State) {
 		panel.moved = true
 		panel.moveTo(stdimage.Pt(int(math.Round(float64(state.X)*panel.kit.Scale)), int(math.Round(float64(state.Y)*panel.kit.Scale))))
 	}
+	if state.Sized && panel.options.Resizable {
+		panel.sized = true
+		size := stdimage.Pt(int(math.Round(float64(state.Width)*panel.kit.Scale)), int(math.Round(float64(state.Height)*panel.kit.Scale)))
+		at := panel.frame.GetContainer().GetWidget().Rect.Min
+		panel.frame.SetLocation(panel.limit(stdimage.Rectangle{Min: at, Max: at.Add(size)}, rightEdge|bottomEdge))
+		panel.frame.RequestRelayout()
+		panel.keepInside()
+	}
 	panel.sync()
 }
 
@@ -291,11 +356,17 @@ func (panel *Panel) changed() {
 	}
 }
 
-// Fit sizes the panel to its body, keeping its top-left where it is.
+// Fit sizes the panel to its body, keeping its top-left where it is. A
+// panel the user has sized keeps their size; its body scrolls.
 func (panel *Panel) Fit() {
+	if panel.sized {
+		panel.frame.RequestRelayout()
+		return
+	}
 	_, height := panel.content.PreferredSize()
 	at := panel.frame.GetContainer().GetWidget().Rect.Min
-	size := stdimage.Pt(panel.Width(), panel.titleHeight()+height+2*max(1, int(panel.kit.Scale)))
+	insets := panel.insets()
+	size := stdimage.Pt(panel.Width(), panel.titleHeight()+height+insets.Top+insets.Bottom)
 	panel.frame.SetLocation(stdimage.Rectangle{Min: at, Max: at.Add(size)})
 	panel.frame.RequestRelayout()
 	panel.keepInside()
@@ -320,6 +391,10 @@ func (panel *Panel) poll() {
 	panel.sync()
 	if panel.shown {
 		panel.keepInside()
+	}
+	if panel.options.Resizable {
+		panel.watchMouse()
+		panel.syncSlider()
 	}
 }
 

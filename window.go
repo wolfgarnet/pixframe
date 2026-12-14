@@ -46,7 +46,7 @@ type Window struct {
 	// overlays, as a table's links.
 	cursors []func(point stdimage.Point) Cursor
 	// covers say what floats over the window's widgets, as a panel.
-	covers  []func(point stdimage.Point) bool
+	covers  []Cover
 	openers []func(typing bool)
 	polls   []func()
 	blocks  []*Block
@@ -224,9 +224,14 @@ func (window *Window) CursorAt(point stdimage.Point) Cursor {
 		}
 		return CursorDefault
 	}
-	if window.Covered(point) {
-		// What floats there has the mouse, not what lies under it.
-		return CursorDefault
+	for _, cover := range window.covers {
+		if cover.At(point) {
+			// What floats there has the mouse, not what lies under it.
+			if cover.Cursor != nil {
+				return cover.Cursor(point)
+			}
+			return CursorDefault
+		}
 	}
 	for _, cursor := range window.cursors {
 		if shape := cursor(point); shape != CursorDefault {
@@ -239,12 +244,19 @@ func (window *Window) CursorAt(point stdimage.Point) Cursor {
 	return CursorDefault
 }
 
-// AddCover adds something floating over the window's widgets, as a panel:
-// covers says whether a point is on it. Parts that read the mouse
-// themselves leave a covered point alone (Covered), and the cursors given
-// by AddCursor aren't asked there.
-func (window *Window) AddCover(covers func(point stdimage.Point) bool) {
-	window.covers = append(window.covers, covers)
+// Cover is something floating over the window's widgets, as a panel: At
+// says whether a point is on it, and Cursor, when set, is the mouse
+// cursor there, as a resize arrow over its edge.
+type Cover struct {
+	At     func(point stdimage.Point) bool
+	Cursor func(point stdimage.Point) Cursor
+}
+
+// AddCover adds something floating over the window's widgets. Parts that
+// read the mouse themselves leave a covered point alone (Covered), and
+// the cursors given by AddCursor aren't asked there: the cover's is.
+func (window *Window) AddCover(cover Cover) {
+	window.covers = append(window.covers, cover)
 }
 
 // Covered says whether something floating over the window's widgets is
@@ -255,8 +267,8 @@ func (window *Window) Covered(point stdimage.Point) bool {
 	if window == nil {
 		return false
 	}
-	for _, covers := range window.covers {
-		if covers(point) {
+	for _, cover := range window.covers {
+		if cover.At(point) {
 			return true
 		}
 	}
@@ -272,6 +284,12 @@ func shapeName(cursor Cursor) string {
 		return input.CURSOR_POINTER
 	case CursorResize:
 		return input.CURSOR_EWRESIZE
+	case CursorResizeVertical:
+		return input.CURSOR_NSRESIZE
+	case CursorResizeCornerLeft:
+		return input.CURSOR_NESWRESIZE
+	case CursorResizeCornerRight:
+		return input.CURSOR_NWSERESIZE
 	}
 	return input.CURSOR_DEFAULT
 }

@@ -49,7 +49,7 @@ func NewDock(kit widgets.Kit, window *pixframe.Window, area func() stdimage.Rect
 		widget.WindowOpts.CloseMode(widget.NONE),
 		widget.WindowOpts.Contents(dock.row),
 	)
-	window.AddCover(dock.Covers)
+	window.AddCover(pixframe.Cover{At: dock.Covers})
 	window.AddPoll(dock.sync)
 	return dock
 }

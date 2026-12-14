@@ -558,13 +558,25 @@ inside this one. Only a place the user dragged to is kept: the app's
 before it, so an app can call `Place` whenever it knows where its
 content is.
 
+A panel made with `Options.Resizable` is sized by dragging its sides,
+its bottom and its bottom corners (the top is the title bar, which moves
+it); the edge lights under the mouse, with the resize arrows. It goes
+no smaller than its title and a line, and no larger than the window.
+Its body scrolls, with the wheel or a scrollbar, when smaller than
+what is in it. Once the user has sized it, `Fit` keeps their size, and
+`State` keeps it too (`Sized`, `Width`, `Height`), for `Restore`.
+
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
-that read the mouse themselves would react under it too. A panel adds
-itself as a cover; the table, `chart` and `live` leave a covered point
+that read the mouse themselves would react under it too. A
+`pixframe.Cover` says where something floats (`At`) and, when set, the
+mouse cursor over it (`Cursor`), which is asked there instead of those
+from `AddCursor`. A panel adds itself as a cover; the table, `chart` and `live` leave a covered point
 alone unless a drag started on them, and the cursors from `AddCursor`
 aren't asked there. A part of an app's own that reads the mouse asks
-`window.Covered(point)` the same way. For something lying over one part
+`window.Covered(point)` the same way. The cursors include
+`CursorResizeVertical` and the corners' `CursorResizeCornerLeft` and
+`CursorResizeCornerRight`, beside `CursorResize`. For something lying over one part
 only, as a strip, there are `table.Table.Covered` and
 `live.View.Covered`.
 

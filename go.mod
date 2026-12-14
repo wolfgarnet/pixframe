@@ -4,7 +4,7 @@ go 1.26.0
 
 // A fork of ebitenui, pinned by commit. A replace doesn't carry over to the
 // modules that depend on this one: each app copies this line.
-replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261214152330-5616a09c80e5
+replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261214191452-c36f4c412080
 
 require (
 	github.com/ebitenui/ebitenui v0.7.3

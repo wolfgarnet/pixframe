@@ -1,6 +1,6 @@
 # Floating panels and the dock
 
-Status: **phase 3 done**. Phases wait for confirmation.
+Status: **phase 4 done**. All phases done. Phases wait for confirmation.
 
 ## Goal
 Small windows that float over the app without blocking it: a status or
@@ -47,7 +47,7 @@ to the `pixframe.Window`, more than the plain widgets in `widgets` do.
   bar always reachable.
 - **What is under it.** Parts that read the mouse themselves (the table,
   charts, the live graph) would react under a panel. The window learns
-  what covers it: `Window.AddCover(func(point) bool)`, and
+  what covers it: `Window.AddCover(Cover)`, and
   `Window.Covered(point)`; the table, `chart` and `live` leave covered
   points alone, unless a drag started on them. Panels and docks add
   themselves. `live.View.Covered` stays, for strips, and goes through
@@ -100,7 +100,7 @@ in memory for the run, as an app would keep it in its settings.
   chips with `ChipLabel`, back where it was. The example docks Totals.
 - [x] **Phase 3 — Kept between runs.** `State`, `Restore`, `OnChange`;
   the example keeps it for the run.
-- [ ] **Phase 4 — Resizing.** `Options.Resizable`, edges and corners
+- [x] **Phase 4 — Resizing.** `Options.Resizable`, edges and corners
   dragged, the body scrolling, resize cursors, the size kept in `State`.
   The example's Totals panel is resizable.
 
@@ -126,6 +126,15 @@ in memory for the run, as an app would keep it in its settings.
   move made by the window shrinking. A panel restored as put away but
   given no dock shows, having nowhere else to be. `State()` gives the
   state at any time.
+- Phase 4: built by hand. ebitenui's `Resizeable` takes only the right
+  and bottom edges, a fixed 6 pixels, with no corners, no light and no
+  diagonal cursor. The top isn't an edge: it is the title bar, which
+  moves the panel. The bands are inside the panel's edge, which is as
+  wide as a band in a resizable panel, so a press there doesn't reach
+  the body or its scrollbar. Input is read in the panel's poll while no
+  overlay or block is up. `AddCover` takes a `pixframe.Cover` with an
+  optional `Cursor`, as `Overlay` has. The fork gained the two diagonal
+  cursor names, so `Cursor` has the corners.
 - The app gives the dock its area; the framework doesn't know tabs.
 - Places are kept in window units before scaling.
 
@@ -145,3 +154,5 @@ in memory for the run, as an app would keep it in its settings.
 - v3 (2026-12-14): phase 1 done. `Covered` added to the table too.
 - v4 (2026-12-14): phase 2 done as planned.
 - v5 (2026-12-14): phase 3 done; `Place` gives way to the user's place.
+- v6 (2026-12-14): phase 4 done, by hand; no top edge; `Cover` with a
+  cursor; the fork's diagonal cursors.
