@@ -23,6 +23,8 @@ type SeriesCounts struct {
 	Colour color.Color
 	Values []float64
 	Total  float64
+	// rest says the series is those past the colours, folded into one.
+	rest bool
 }
 
 // StretchStart is when a stretch starts.
@@ -88,4 +90,22 @@ func StepFor(span time.Duration, bucket time.Duration, stretches int) time.Durat
 	// Past a day, or with a bucket no round length divides: whole
 	// buckets, as few as cover what was wanted.
 	return max(bucket, (wanted+bucket-1)/bucket*bucket)
+}
+
+// Totals are each series' count from one time up to another, in the
+// order of Names: what a graph's title adds up. Whole buckets are
+// counted, those that hold from up to the one before to.
+func (counts *Counts) Totals(from time.Time, to time.Time) []float64 {
+	counts.mutex.Lock()
+	defer counts.mutex.Unlock()
+	current := counts.number(counts.now())
+	first := max(counts.number(from), current-counts.buckets+1)
+	last := min(counts.number(to)-1, current)
+	totals := make([]float64, len(counts.series))
+	for index, each := range counts.series {
+		for number := first; number <= last; number++ {
+			totals[index] += counts.value(each, number)
+		}
+	}
+	return totals
 }

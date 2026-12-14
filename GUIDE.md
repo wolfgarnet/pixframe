@@ -25,10 +25,10 @@ In this order:
 1. **This guide:** how the window works, how to use each part, and how
    to tell a framework feature from an app feature.
 2. **`example/main.go`:** the smallest app on the framework,
-   in under 800 lines, its text in a proportional face. It shows the
+   in about 800 lines, its text in a proportional face. It shows the
    window, the menu and status bars,
    help, details, a table, forms, export, a segmented switch, a
-   dropdown, the colour picker, an overlay of its own, and work
+   dropdown, the colour picker, a live graph, an overlay of its own, and work
    that blocks the window and can be cancelled. It does not show
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
@@ -145,7 +145,8 @@ dragged.
 
 **Threads:** everything that touches the UI runs on the UI goroutine,
 in `Update`. Background work never touches widgets; it sends its result
-on a channel that a poll reads.
+on a channel that a poll reads. One exception: recording into a
+`live.Counts`, which is safe from any goroutine.
 
 **Work that can be cancelled,** as a query, is a block, a context, a
 channel and a poll; `RunBlocked` can't cancel. From the example:
@@ -426,6 +427,38 @@ a `Setup` writes its kind, period and combine by name in JSON and YAML,
 so an app can keep it. `FromTable` does the charting without the dialog.
 `Register` the dialog after the forms it may open from.
 
+**Live graphs** (`live`): events counted as they happen, graphed with
+time along the bottom, now at the right edge, and how many fell in each
+stretch up the side. Two parts: `Counts`, the model, and `View`, the
+widget. The app keeps the `Counts` and hands it to its background work,
+which calls `Record(series, time)`, or `RecordN` with an amount, from
+any goroutine; the view reads it each `Interval` on the UI goroutine.
+
+```go
+events := live.NewCounts(live.CountsOptions{Bucket: time.Second, Keep: 6 * time.Hour})
+events.Declare("errors", nil)            // first in the legend, from the start
+graph := live.New(kit, events, live.Options{Span: time.Hour, Kind: live.Area, Title: "Requests"})
+go watch(events)                         // events.Record("errors", time.Now())
+```
+
+`Bucket` is the finest stretch counted, `Keep` how far back history
+goes: memory is `Keep / Bucket` numbers a series, twice over, so a day
+by the second is about 1.4 MB a series. An event older than `Keep` is
+dropped, one ahead of the clock counts now. The view cuts its `Span`
+into about 120 stretches of a round length (`StepFor`: 30 seconds for
+an hour) and says so up the side, "per 30 seconds"; the title gives the
+total in the span. `Lines` draws each series from zero, `Area` and
+`Bars` stack them. The stretch still counting is drawn faint, so a line
+doesn't seem to dive at its end. The scale grows at once and shrinks
+only once the counts have stayed under half its top for ten seconds,
+easing either way; `Still` moves the graph on only each `Interval`,
+rather than sliding with the clock. Series show in the order declared,
+then first recorded; past eight, the rest fold into Other. `SetSpan` and
+`SetKind` change the graph at once. `Counts.Stretches` and `Totals`
+give the numbers, for an app that shows them some other way. An app
+whose events are stored records them again at start, with their own
+times.
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, rounded buttons, tooltips,
@@ -455,6 +488,12 @@ written whole or not at all), `notice`, `fonts`.
   under a modal don't see input, and ebitenui doesn't reset the cursor.
   The window handles the cursor; anything else that must run every tick
   is a poll.
+- **A smooth fill waits for its own image.** ebiten holds back what is
+  filled with antialiasing (`vector.FillPath`, `StrokePath`, a
+  `FillRect` with antialiasing) until the very image it was drawn on is
+  used again, and a sub-image taken each frame never is: nothing shows,
+  and no test sees it. A widget that draws its own marks on a
+  sub-image, to clip them, calls `widgets.Settle` on it when done.
 - **Never block the UI goroutine** on I/O or a query. Use `RunBlocked`
   or a goroutine and a poll.
 - **A chart takes the keys as a table does,** whenever nothing else

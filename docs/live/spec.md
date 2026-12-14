@@ -1,6 +1,6 @@
 # Live graphs
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 A panel that graphs events as they happen: time along the bottom, moving
@@ -152,3 +152,24 @@ series at a rate that drifts, so the scale moves both ways.
   place is reused. `Keep` defaults to an hour, not a day: a day by the
   second is 1.4 MB a series (counts and bucket numbers), so an app asks
   for it. Folding past eight series is left to the view.
+- 2026-12-14: Phase 2 done. `View` with `Options{Span, Interval, Kind,
+  Title}`, `SetSpan`, `SetKind`, `Still`, `Colours`; kinds `Lines`,
+  `Area` and `Bars`, the last two stacked. The layout is pure and laid
+  each frame from the stretches last read, so the graph slides with the
+  clock between readings; the counts are read each `Interval`, a
+  stretch more than the span so the left edge is drawn as it slides.
+  Ticks fall on round times from local midnight, a day's ticks are
+  written as the date. `Counts.Totals` added, for the title. Differed
+  from the plan: the y label is in words ("per 30 seconds", "per
+  minute"), as the title's "in the last hour" is; the stretch still
+  counting is faint, not dashed; past eight series fold by order, not
+  by size as charts do, so a series keeps its colour as its counts
+  change; the scale's top is five at least, so a quiet graph counts
+  whole events. No `Register` yet: the graph takes no keys or mouse
+  until phase 3. In the example, a third choice, Live, on the switch
+  shows made-up shop visits in place of the table.
+- 2026-12-14: Phase 2, found in the window: no marks showed. They were
+  filled on a sub-image, to clip them to the plot, and ebiten draws a
+  smooth fill only when that very image is used again; it settles now.
+  Tests can't read pixels without a running game, so the guide's
+  pitfalls say so.

@@ -170,3 +170,14 @@ func TestRecordFromManyGoroutines(t *testing.T) {
 	require.Len(t, got.Series, 2)
 	assert.InDelta(t, 8000, got.Series[0].Total+got.Series[1].Total, 1e-9)
 }
+
+func TestTotals(t *testing.T) {
+	counts, fake := testCounts()
+	counts.Record("errors", noon.Add(-30*time.Second))
+	counts.Record("errors", noon.Add(-5*time.Second))
+	counts.RecordN("info", noon, 3)
+	fake.move(time.Second)
+	assert.Equal(t, []float64{2, 3}, counts.Totals(noon.Add(-time.Minute), fake.now().Add(time.Second)))
+	assert.Equal(t, []float64{1, 3}, counts.Totals(noon.Add(-10*time.Second), fake.now()), "to is not counted")
+	assert.Equal(t, []float64{1, 0}, counts.Totals(noon.Add(-10*time.Second), noon))
+}

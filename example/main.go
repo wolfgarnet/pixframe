@@ -1,7 +1,8 @@
 // Command example is the smallest app on the framework: a window in the
 // house style, with a menu bar and a status bar, a list, a button that
 // counts, a segmented switch, a dropdown, a colour picker, an overlay, a
-// table of sales and a chart of them, and work that blocks the window. It shows how an app starts, and building it shows the
+// table of sales and a chart of them, a live graph of made-up visits, and
+// work that blocks the window. It shows how an app starts, and building it shows the
 // framework stands alone.
 package main
 
@@ -12,6 +13,8 @@ import (
 	stdimage "image"
 	"image/color"
 	"log"
+	"math"
+	"math/rand/v2"
 	"os"
 	"slices"
 	"strings"
@@ -34,6 +37,7 @@ import (
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/menu"
 	"github.com/wolfgarnet/pixframe/status"
@@ -68,11 +72,13 @@ type example struct {
 	help    *help.Page
 	details *detail.Stack
 	sales   *table.Table
-	// sold charts the sales shown, in place of the table while charting;
-	// beside holds whichever is shown.
-	sold     *chart.View
-	charting bool
-	beside   *widget.Container
+	// sold charts the sales shown, and events graphs events as they
+	// come, each in place of the table; showing says which is shown,
+	// and beside holds it.
+	sold    *chart.View
+	events  *live.View
+	showing string
+	beside  *widget.Container
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -163,13 +169,16 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
-	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}}, "table",
+	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}}, "table",
 		func(value string) {
-			if value == "chart" {
+			switch value {
+			case "chart":
 				result.showChart(chart.Bars, false)
-				return
+			case "live":
+				result.put("live")
+			default:
+				result.showTable()
 			}
-			result.showTable()
 		})
 	result.popup = dropdown.New(kit)
 	var fruits []widgets.Choice
@@ -193,6 +202,13 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
 	result.sold = chart.New(kit)
 	result.sold.OnLink = func(link detail.Link) { result.openLink(link) }
+	// Events are counted as they come, by the second for an hour; the
+	// graph shows the last five minutes.
+	visits := live.NewCounts(live.CountsOptions{Bucket: time.Second, Keep: time.Hour})
+	visits.Declare("orders", nil)
+	result.events = live.New(kit, visits, live.Options{Span: 5 * time.Minute, Kind: live.Area, Title: "Shop visits"})
+	go makeVisits(visits)
+	result.showing = "table"
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
@@ -646,28 +662,51 @@ func (example *example) showSetup(setup chart.Setup) {
 // putChart shows a chart in place of the table.
 func (example *example) putChart(shown chart.Chart) {
 	example.sold.SetChart(shown)
-	if !example.charting {
-		// A widget hidden still takes its place, so the chart takes the
-		// table's.
-		example.beside.RemoveChild(example.sales)
-		// Taken out, it keeps its place unless told: with none, it takes
-		// no Escape and no mouse.
-		example.sales.SetLocation(stdimage.Rectangle{})
-		example.beside.AddChild(example.sold)
-		example.charting = true
-	}
-	example.view.Show("chart")
+	example.put("chart")
 }
 
-// showTable shows the sales table again in place of the chart.
-func (example *example) showTable() {
-	if example.charting {
-		example.beside.RemoveChild(example.sold)
-		example.sold.SetLocation(stdimage.Rectangle{})
-		example.beside.AddChild(example.sales)
-		example.charting = false
+// showTable shows the sales table again.
+func (example *example) showTable() { example.put("table") }
+
+// put shows the table, the chart or the live graph, by name, in the
+// others' place.
+func (example *example) put(name string) {
+	places := map[string]interface {
+		widget.PreferredSizeLocateableWidget
+		SetLocation(stdimage.Rectangle)
+	}{"table": example.sales, "chart": example.sold, "live": example.events}
+	if name != example.showing {
+		// A widget hidden still takes its place, so one takes another's.
+		shown := places[example.showing]
+		example.beside.RemoveChild(shown)
+		// Taken out, it keeps its place unless told: with none, it takes
+		// no Escape and no mouse.
+		shown.SetLocation(stdimage.Rectangle{})
+		example.beside.AddChild(places[name])
+		example.showing = name
 	}
-	example.view.Show("table")
+	example.view.Show(name)
+}
+
+// makeVisits makes up a shop's visits, as a server's log would give
+// them: from their own goroutine, busier and quieter by turns, so the
+// graph's scale moves both ways.
+func makeVisits(visits *live.Counts) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for now := range tick.C {
+		// A busy spell every two minutes.
+		busy := 1 + 3*math.Max(0, math.Sin(float64(now.Unix())*math.Pi/60))
+		for range rand.IntN(int(4 * busy)) {
+			visits.Record("views", now)
+		}
+		if rand.Float64() < 0.15*busy {
+			visits.Record("orders", now)
+		}
+		if rand.Float64() < 0.02 {
+			visits.Record("errors", now)
+		}
+	}
 }
 
 // showPicked says in the status bar which fruit is picked.
