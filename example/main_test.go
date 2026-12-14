@@ -378,3 +378,25 @@ func TestStripOverTheLiveGraph(t *testing.T) {
 	assert.True(t, example.events.Covered(strip.Min.Add(stdimage.Pt(2, 2))), "the strip has the mouse over it")
 	assert.False(t, example.events.Covered(stdimage.Pt(300, 100)), "the graph has the rest")
 }
+
+// TestATabShownAgainPicksNothing: a list shown again on its tab is
+// built again, and must not say its fruit was picked, or a click on the
+// tab would open the fruit's details.
+func TestATabShownAgainPicksNothing(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	screen := ebiten.NewImage(800, 500)
+	frame := func() {
+		require.NoError(t, example.window.Update())
+		example.window.Draw(screen)
+	}
+	frame()
+	picked := 0
+	example.list.EntrySelectedEvent.AddHandler(func(any) { picked++ })
+	for _, value := range []string{"card", "list", "plants", "list"} {
+		example.sides.Pick(value)
+		frame()
+		frame()
+	}
+	assert.Zero(t, picked)
+}
