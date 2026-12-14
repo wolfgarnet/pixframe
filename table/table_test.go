@@ -647,6 +647,9 @@ func TestCopyIcon(t *testing.T) {
 	assert.Equal(t, 1, at)
 	assert.Equal(t, 4, column)
 	assert.Equal(t, pixframe.CursorPointer, table.CursorAt(onIcon))
+	table.Covered = func(point stdimage.Point) bool { return point == onIcon }
+	assert.Equal(t, pixframe.CursorDefault, table.CursorAt(onIcon), "covered, the icon is out of reach")
+	table.Covered = nil
 
 	table.Pointer(onIcon, true, false, pixframe.Modifiers{})
 	table.Pointer(onIcon, false, true, pixframe.Modifiers{})

@@ -37,6 +37,7 @@ form/          modal forms of typed fields that check what was typed
 export/        a table's rows as JSON, CSV, Markdown or text; its dialog
 chart/         charts of typed data in the theme's colours; links
 live/          events counted as they happen, and graphed on a clock
+panel/         floating panels over the app, that don't block it
 fonts/         Go Mono in its four styles
 keys/          shortcuts by physical key, characters as typed
 dropdown/      a button that opens a list of choices beneath it

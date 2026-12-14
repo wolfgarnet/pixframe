@@ -206,6 +206,10 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 	}
 	point := stdimage.Pt(ebiten.CursorPosition())
 	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
+	if view.window.Covered(point) {
+		// Under something floating over it: as if the mouse were away.
+		point = stdimage.Pt(view.widget.Rect.Min.X-1, view.widget.Rect.Min.Y-1)
+	}
 	// A pick made by keys stays until the mouse moves or clicks.
 	if !view.keyed || point != view.mouse || released {
 		view.Pointer(point, released)

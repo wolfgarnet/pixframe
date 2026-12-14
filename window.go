@@ -45,6 +45,8 @@ type Window struct {
 	// cursors give the mouse cursor over parts of the window that are not
 	// overlays, as a table's links.
 	cursors []func(point stdimage.Point) Cursor
+	// covers say what floats over the window's widgets, as a panel.
+	covers  []func(point stdimage.Point) bool
 	openers []func(typing bool)
 	polls   []func()
 	blocks  []*Block
@@ -222,6 +224,10 @@ func (window *Window) CursorAt(point stdimage.Point) Cursor {
 		}
 		return CursorDefault
 	}
+	if window.Covered(point) {
+		// What floats there has the mouse, not what lies under it.
+		return CursorDefault
+	}
 	for _, cursor := range window.cursors {
 		if shape := cursor(point); shape != CursorDefault {
 			return shape
@@ -231,6 +237,30 @@ func (window *Window) CursorAt(point stdimage.Point) Cursor {
 		return CursorText
 	}
 	return CursorDefault
+}
+
+// AddCover adds something floating over the window's widgets, as a panel:
+// covers says whether a point is on it. Parts that read the mouse
+// themselves leave a covered point alone (Covered), and the cursors given
+// by AddCursor aren't asked there.
+func (window *Window) AddCover(covers func(point stdimage.Point) bool) {
+	window.covers = append(window.covers, covers)
+}
+
+// Covered says whether something floating over the window's widgets is
+// at a point. A part that reads the mouse itself treats a covered point
+// as outside it, unless a drag started on it. Nil-safe, for a part not
+// registered on a window.
+func (window *Window) Covered(point stdimage.Point) bool {
+	if window == nil {
+		return false
+	}
+	for _, covers := range window.covers {
+		if covers(point) {
+			return true
+		}
+	}
+	return false
 }
 
 // shapeName is ebitenui's name for a cursor.

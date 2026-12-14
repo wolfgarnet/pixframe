@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/table"
@@ -91,6 +92,14 @@ func TestLinks(t *testing.T) {
 	assert.Equal(t, 2, int(view.CursorAt(at)), "the hand over a bar with a link")
 	view.Pointer(at, true)
 	assert.Equal(t, detail.Link{Kind: "employee", ID: "17"}, opened[1], "a click opens it")
+
+	// The chart's own table leaves to the window what floats over it.
+	window := &pixframe.Window{}
+	window.AddCover(func(point stdimage.Point) bool { return point == at })
+	view.Register(window)
+	view.version++
+	assert.True(t, view.Table().Covered(at))
+	assert.False(t, view.Table().Covered(stdimage.Pt(0, 0)))
 }
 
 func TestGrid(t *testing.T) {

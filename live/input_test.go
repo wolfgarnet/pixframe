@@ -177,6 +177,11 @@ func TestLegendHidesSeries(t *testing.T) {
 	view.Covered = func(at stdimage.Point) bool { return at == point }
 	assert.Equal(t, pixframe.CursorDefault, view.CursorAt(point), "covered, the legend is out of reach")
 	view.Covered = nil
+	window := &pixframe.Window{}
+	window.AddCover(func(at stdimage.Point) bool { return at == point })
+	view.window = window
+	assert.True(t, view.covered(point), "what floats over the window covers the graph too")
+	view.window = nil
 
 	view.Pointer(point, true, false)
 	view.Pointer(point, false, true)

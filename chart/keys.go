@@ -228,6 +228,7 @@ func (view *View) Table() *table.Table {
 		columns, rows := gridOf(view.chart, view.data, view.format)
 		view.grid = table.New(view.kit, columns)
 		view.grid.SetRows(rows)
+		view.grid.Covered = view.window.Covered
 		view.grid.OnLink = func(link detail.Link) {
 			if view.OnLink != nil {
 				view.OnLink(link)

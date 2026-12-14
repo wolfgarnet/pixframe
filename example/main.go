@@ -2,8 +2,8 @@
 // house style, with a menu bar and a status bar, tabs in groups beside,
 // a list, a card and chips, a button that counts, a segmented switch, a
 // dropdown, a colour picker, an overlay, a table of sales and a chart of
-// them, a live graph of made-up visits with a strip over it, and work
-// that blocks the window. It shows how an app starts, and building it
+// them, a live graph of made-up visits with a strip over it, a panel of
+// totals floating over the table, and work that blocks the window. It shows how an app starts, and building it
 // shows the framework stands alone.
 package main
 
@@ -41,6 +41,7 @@ import (
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/menu"
+	"github.com/wolfgarnet/pixframe/panel"
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/widgets"
@@ -86,6 +87,11 @@ type example struct {
 	sides *widgets.Tabs
 	card  *widget.Container
 	kit   widgets.Kit
+	// totals floats over the table with the sums of the sales shown;
+	// totalsText says them, and totalsOf what they were last made from.
+	totals     *panel.Panel
+	totalsText *widget.Text
+	totalsOf   []int
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -350,6 +356,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
+	result.makeTotals(kit)
 	return result, nil
 }
 
@@ -713,6 +720,12 @@ func (example *example) put(name string) {
 		example.beside.AddChild(places[name])
 		example.showing = name
 	}
+	// The totals are the table's: they go with it.
+	if name == "table" {
+		example.totals.Show()
+	} else {
+		example.totals.Hide()
+	}
 	example.view.Show(name)
 }
 
@@ -882,4 +895,38 @@ func (example *example) showCard(picked string) {
 	card.AddChild(kit.CardTitle(picked, open), kit.Chips(nil, kit.Chip(facts[0], fruitColours[picked]), kit.Chip(facts[1], nil)))
 	example.card.RemoveChildren()
 	example.card.AddChild(card)
+}
+
+// makeTotals makes the panel of totals over the table: what the sales
+// shown come to, following the filter. It floats, so the user can drag
+// it off what they want to read.
+func (example *example) makeTotals(kit widgets.Kit) {
+	example.totals = panel.New(kit, example.window, panel.Options{Title: "Totals", Width: 220})
+	example.totalsText = widget.NewText(widget.TextOpts.Text("", kit.TextFace(), kit.Theme.Text))
+	example.totals.Content().AddChild(example.totalsText)
+	example.window.AddPoll(example.pollTotals)
+	example.totals.Show()
+}
+
+// pollTotals sums the sales shown when they change, and puts the panel
+// at the table's top right once the table has its place.
+func (example *example) pollTotals() {
+	shown := example.sales.Shown()
+	if example.totalsText.Label == "" || !slices.Equal(shown, example.totalsOf) {
+		example.totalsOf = slices.Clone(shown)
+		var kilos, sales float64
+		for _, index := range shown {
+			cells := example.sales.Rows()[index].Cells
+			kilos += cells[3].Number
+			sales += cells[5].Number
+		}
+		example.totalsText.Label = fmt.Sprintf("%s sales shown\n%s kilos\n%s sold",
+			chart.FormatValue(float64(len(shown))), chart.FormatValue(kilos), chart.FormatValue(sales))
+		example.totals.Fit()
+	}
+	area := example.sales.GetWidget().Rect
+	if !example.totals.Placed() && !area.Empty() {
+		margin := int(24 * example.kit.Scale)
+		example.totals.Place(stdimage.Pt(area.Max.X-example.totals.Width()-margin, area.Min.Y+2*margin))
+	}
 }

@@ -400,3 +400,28 @@ func TestATabShownAgainPicksNothing(t *testing.T) {
 	}
 	assert.Zero(t, picked)
 }
+
+func TestTotalsFloatOverTheTable(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	require.NoError(t, example.window.Update())
+	assert.True(t, example.totals.Shown(), "with the table")
+	assert.Contains(t, example.totalsText.Label, "2 000 sales shown")
+
+	example.sales.SetFilter("cherry")
+	require.NoError(t, example.window.Update())
+	assert.Contains(t, example.totalsText.Label, "500 sales shown", "the totals follow the filter")
+
+	example.sales.SetLocation(stdimage.Rect(200, 40, 800, 460))
+	example.window.Layout(800, 500)
+	require.NoError(t, example.window.Update())
+	require.True(t, example.totals.Placed(), "put at the table once it has its place")
+	at := example.totals.Rect()
+	assert.True(t, at.In(stdimage.Rect(200, 40, 800, 460)), "over the table: %v", at)
+	assert.True(t, example.window.Covered(at.Min.Add(stdimage.Pt(2, 2))))
+
+	example.view.Pick("chart")
+	assert.False(t, example.totals.Shown(), "the chart has no use for them")
+	example.showTable()
+	assert.True(t, example.totals.Shown())
+}

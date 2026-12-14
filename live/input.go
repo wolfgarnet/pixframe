@@ -214,9 +214,10 @@ func (view *View) watchMouse() {
 	view.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
 }
 
-// covered says whether something lying over the graph has a point.
+// covered says whether something lying over the graph has a point: a
+// strip of its own, or what floats over the window.
 func (view *View) covered(point stdimage.Point) bool {
-	return view.Covered != nil && view.Covered(point)
+	return view.Covered != nil && view.Covered(point) || view.window.Covered(point)
 }
 
 // Wheel acts on the wheel over the graph: up or left goes back in time,

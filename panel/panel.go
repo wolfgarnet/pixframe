@@ -1,0 +1,230 @@
+// Package panel is small windows that float over the app without
+// blocking it: a status or a preview the user wants in view while
+// working. The user drags a panel by its title bar; the app says whether
+// it has anything to show.
+package panel
+
+import (
+	stdimage "image"
+
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/widgets"
+)
+
+// Options are a panel's: its Title, and its Width before scaling; the
+// height follows what is in it.
+type Options struct {
+	Title string
+	Width int
+}
+
+// Sizes before scaling: the room inside a panel, between its parts, and
+// its title bar's.
+const (
+	padding      = 6
+	gap          = 4
+	titlePadding = 6
+	radius       = 4
+)
+
+// Panel is a small window floating over the app's widgets: a title bar the
+// mouse drags it by, and a body the app fills. It takes the clicks on it
+// before what is under it, and the window's Covered says so to the parts
+// that read the mouse themselves. While an overlay is open it waits, as
+// the rest of the window does.
+type Panel struct {
+	kit     widgets.Kit
+	window  *pixframe.Window
+	options Options
+	content *widget.Container
+	title   *widget.Container
+	heading *widget.Text
+	frame   *widget.Window
+	// wanted is the app's say, set by Show and Hide: whether the panel has
+	// anything to show. shown is whether it is in the window's UI.
+	wanted bool
+	shown  bool
+	// placed says Place or a drag has put it somewhere.
+	placed bool
+}
+
+// New makes a panel, hidden, for the window: Show puts it up. It adds
+// itself to the window as a cover, and a poll that keeps it inside the
+// window.
+func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
+	theme := kit.Theme
+	scale := kit.Scale
+	panel := &Panel{kit: kit, window: window, options: options}
+	panel.content = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(int(gap*scale)),
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(padding*scale))),
+		)),
+	)
+	panel.title = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.Raised)),
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(&widget.Insets{Left: int(titlePadding * scale), Right: int(titlePadding * scale)}),
+		)),
+	)
+	panel.heading = widget.NewText(
+		widget.TextOpts.Text(options.Title, kit.TextFace(), theme.Text),
+		widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			VerticalPosition: widget.AnchorLayoutPositionCenter,
+		})),
+	)
+	panel.title.AddChild(panel.heading)
+	// An edge round the body, so it reads as apart from what is under it;
+	// the title bar's own colour sets off the top.
+	edge := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(widgets.EdgedImage(theme.HeaderBackground, theme.Border, int(radius*scale), max(1, int(scale)))),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(max(1, int(scale)))),
+		)),
+	)
+	edge.AddChild(panel.content)
+	panel.frame = widget.NewWindow(
+		widget.WindowOpts.CloseMode(widget.NONE),
+		widget.WindowOpts.TitleBar(panel.title, panel.titleHeight()),
+		widget.WindowOpts.Draggable(),
+		widget.WindowOpts.Contents(edge),
+		widget.WindowOpts.MoveHandler(func(*widget.WindowChangedEventArgs) {
+			panel.placed = true
+			panel.keepInside()
+		}),
+	)
+	panel.frame.SetLocation(stdimage.Rect(0, 0, panel.Width(), panel.titleHeight()))
+	window.AddCover(panel.Covers)
+	window.AddPoll(panel.poll)
+	return panel
+}
+
+// titleHeight is the title bar's height: a line of text and its room.
+func (panel *Panel) titleHeight() int {
+	metrics := (*panel.kit.TextFace()).Metrics()
+	return int(metrics.HAscent+metrics.HDescent) + int(2*titlePadding*panel.kit.Scale)
+}
+
+// Content is the panel's body, for the app to fill. Call Fit after
+// changing what is in it.
+func (panel *Panel) Content() *widget.Container { return panel.content }
+
+// Title is what the title bar says.
+func (panel *Panel) Title() string { return panel.options.Title }
+
+// SetTitle changes what the title bar says.
+func (panel *Panel) SetTitle(title string) {
+	panel.options.Title = title
+	panel.heading.Label = title
+}
+
+// Width is the panel's width in the screen's pixels.
+func (panel *Panel) Width() int { return int(float64(panel.options.Width) * panel.kit.Scale) }
+
+// TextWidth is the width text in the body wraps at, in the screen's
+// pixels.
+func (panel *Panel) TextWidth() int {
+	return panel.Width() - 2*int(padding*panel.kit.Scale) - 2*max(1, int(panel.kit.Scale))
+}
+
+// Show says the panel has something to show: it goes up where it was, or
+// where Place put it.
+func (panel *Panel) Show() {
+	panel.wanted = true
+	panel.sync()
+}
+
+// Hide says the panel has nothing to show: it goes, keeping its place
+// for when it comes back.
+func (panel *Panel) Hide() {
+	panel.wanted = false
+	panel.sync()
+}
+
+// Wanted says whether the app has the panel showing.
+func (panel *Panel) Wanted() bool { return panel.wanted }
+
+// Shown says whether the panel is on screen.
+func (panel *Panel) Shown() bool { return panel.shown }
+
+// Placed says whether Place or a drag has put the panel somewhere yet.
+func (panel *Panel) Placed() bool { return panel.placed }
+
+// Place puts the panel's top-left at a point: the app's default, once it
+// knows where its content is. After that the panel stays where the user
+// drags it.
+func (panel *Panel) Place(topLeft stdimage.Point) {
+	panel.placed = true
+	size := panel.frame.GetContainer().GetWidget().Rect.Size()
+	panel.frame.SetLocation(stdimage.Rectangle{Min: topLeft, Max: topLeft.Add(size)})
+	panel.keepInside()
+}
+
+// Fit sizes the panel to its body, keeping its top-left where it is.
+func (panel *Panel) Fit() {
+	_, height := panel.content.PreferredSize()
+	at := panel.frame.GetContainer().GetWidget().Rect.Min
+	size := stdimage.Pt(panel.Width(), panel.titleHeight()+height+2*max(1, int(panel.kit.Scale)))
+	panel.frame.SetLocation(stdimage.Rectangle{Min: at, Max: at.Add(size)})
+	panel.frame.RequestRelayout()
+	panel.keepInside()
+}
+
+// Rect is where the panel is on screen; empty while it isn't.
+func (panel *Panel) Rect() stdimage.Rectangle {
+	if !panel.shown {
+		return stdimage.Rectangle{}
+	}
+	return panel.frame.GetContainer().GetWidget().Rect
+}
+
+// Covers says whether the panel is at a point: the window's cover.
+func (panel *Panel) Covers(point stdimage.Point) bool {
+	return point.In(panel.Rect())
+}
+
+// poll puts the panel up once the window has its UI, and keeps it inside
+// the window as the window changes size.
+func (panel *Panel) poll() {
+	panel.sync()
+	if panel.shown {
+		panel.keepInside()
+	}
+}
+
+// sync puts the panel in the window's UI, or takes it out, for what is
+// wanted now.
+func (panel *Panel) sync() {
+	if panel.window.UI == nil || panel.wanted == panel.shown {
+		return
+	}
+	panel.shown = panel.wanted
+	if panel.shown {
+		panel.window.UI.AddWindow(panel.frame)
+		return
+	}
+	panel.frame.Close()
+}
+
+// keepInside moves the panel back inside the window: all of it where it
+// fits, and always its title bar, so it can be dragged back.
+func (panel *Panel) keepInside() {
+	bounds := panel.window.Bounds()
+	if bounds.Empty() {
+		return
+	}
+	rect := panel.frame.GetContainer().GetWidget().Rect
+	at := rect.Min
+	at.X = min(max(at.X, bounds.Min.X), max(bounds.Max.X-rect.Dx(), bounds.Min.X))
+	at.Y = min(max(at.Y, bounds.Min.Y), max(bounds.Max.Y-rect.Dy(), bounds.Min.Y))
+	if at != rect.Min {
+		panel.frame.SetLocation(rect.Add(at.Sub(rect.Min)))
+	}
+}

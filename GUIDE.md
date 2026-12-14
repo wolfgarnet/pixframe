@@ -29,7 +29,8 @@ In this order:
    window, the menu and status bars,
    help, details, a table, forms, export, tabs in groups, a card and
    chips, a segmented switch, a dropdown, the colour picker, a live
-   graph with a strip over it, an overlay of its own, and work
+   graph with a strip over it, a floating panel of totals, an overlay
+   of its own, and work
    that blocks the window and can be cancelled. It does not show
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
@@ -520,6 +521,29 @@ the canvas went. Strips are drawn on top, but a canvas reading the
 mouse itself still sees it there: have it leave points where
 `widgets.OnStrip(over, point)` is true alone. `OverLayout` and `Pin`
 do the same for a container of an app's own.
+
+**Floating panels** (`panel`): a small window over the app that
+doesn't block it, for a status or a preview the user wants in view
+while working. `panel.New(kit, window, Options{Title, Width})`: a title
+bar the user drags it by, and a body, `Content()`, to fill; the width
+is fixed (before scaling) and `Fit` sizes the height to the body after
+a change. `Show` and `Hide` are the app's: whether the panel has
+anything to show, as with a tab or a view it belongs to; it comes back
+where it was. `Place(point)` is the app's default place, once it knows
+where its content is (`Placed` says whether it has one); from then on
+the panel stays where the user drags it, kept inside the window as the
+window shrinks. A panel waits, as the rest of the window does, while an
+overlay is open.
+
+**What floats over the window** (`Window.AddCover`, `Covered`): a panel
+takes the clicks on it before ebitenui's widgets under it, but parts
+that read the mouse themselves would react under it too. A panel adds
+itself as a cover; the table, `chart` and `live` leave a covered point
+alone unless a drag started on them, and the cursors from `AddCursor`
+aren't asked there. A part of an app's own that reads the mouse asks
+`window.Covered(point)` the same way. For something lying over one part
+only, as a strip, there are `table.Table.Covered` and
+`live.View.Covered`.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),

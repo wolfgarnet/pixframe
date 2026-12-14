@@ -11,6 +11,7 @@ package table
 import (
 	"cmp"
 	"fmt"
+	stdimage "image"
 	"math"
 	"slices"
 	"strconv"
@@ -114,6 +115,10 @@ type Table struct {
 	OnLink func(link detail.Link)
 	// OnFilterForm opens a form of filters by column, when set, as f does.
 	OnFilterForm func()
+	// Covered says whether a point is under something lying over the
+	// table that isn't the window's (Window.AddCover): the mouse there is
+	// that thing's, unless a drag started on the table.
+	Covered func(point stdimage.Point) bool
 	// window gives the table its keys only when nothing else takes them,
 	// and its notices say what was copied.
 	window *pixframe.Window

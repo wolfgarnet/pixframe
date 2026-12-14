@@ -48,7 +48,13 @@ func (table *Table) Register(window *pixframe.Window) {
 // CursorAt is the hand over what a click opens or does: a column's name,
 // a link, a group's header, and a row's mark or arrow.
 func (table *Table) CursorAt(point stdimage.Point) pixframe.Cursor {
-	if table.pointer.resizing >= 0 || table.edgeAt(point) >= 0 {
+	if table.pointer.resizing >= 0 {
+		return pixframe.CursorResize
+	}
+	if !point.In(table.widget.Rect) && table.edgeAt(point) < 0 || table.covered(point) {
+		return pixframe.CursorDefault
+	}
+	if table.edgeAt(point) >= 0 {
 		return pixframe.CursorResize
 	}
 	if !point.In(table.widget.Rect) {
@@ -481,11 +487,17 @@ func (table *Table) keepCellShown() {
 	}
 }
 
+// covered says whether something lying over the table has a point.
+func (table *Table) covered(point stdimage.Point) bool {
+	return table.Covered != nil && table.Covered(point) || table.window.Covered(point)
+}
+
 // watchMouse reads this tick's mouse.
 func (table *Table) watchMouse() {
 	point := stdimage.Pt(ebiten.CursorPosition())
 	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
-	if !point.In(table.widget.Rect) && !table.pointer.dragging && table.pointer.resizing < 0 {
+	outside := !point.In(table.widget.Rect) || table.covered(point)
+	if outside && !table.pointer.dragging && table.pointer.resizing < 0 {
 		table.pointer.point = point
 		return
 	}
