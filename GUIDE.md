@@ -27,8 +27,9 @@ In this order:
 2. **`example/main.go`:** the smallest app on the framework,
    in about 800 lines, its text in a proportional face. It shows the
    window, the menu and status bars,
-   help, details, a table, forms, export, a segmented switch, a
-   dropdown, the colour picker, a live graph, an overlay of its own, and work
+   help, details, a table, forms, export, tabs in groups, a card and
+   chips, a segmented switch, a dropdown, the colour picker, a live
+   graph with a strip over it, an overlay of its own, and work
    that blocks the window and can be cancelled. It does not show
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
@@ -482,12 +483,48 @@ total when they stack; a click on a legend entry hides or shows that
 series, and the title's total and the scale leave it out. In code:
 `ShowUntil`, `Follow`, `Paused`, `Zoom`, `ZoomAt`, `ZoomBy`, `SetHidden`, `Hidden`; `Key`,
 `Typed`, `Wheel` and `Pointer` act as the keys and the mouse do, for
-tests.
+tests. With a strip lying over the graph (below), set `Covered` to
+`widgets.OnStrip` of it, so the mouse there is the strip's.
+
+**Tabs** (`widgets.Tabs`): a row of tab buttons over one page at a
+time. `kit.Tabs(onShow)`, then `Add(widgets.Tab{Label, Value, Group,
+Page})`; the first added is shown. Only the page shown is in the tree,
+so a hidden one takes no room and no Tab. Give tabs a `Group` when
+there are many: a row of groups goes above, the tab row shows only the
+shown group's, and a group's button goes back to the tab last shown in
+it. A tab in no group shows whatever group is shown. `Pick` shows a tab
+as a click does and tells `onShow`; `Show` doesn't tell, for a tab
+shown some other way; `Step` moves through every tab, across groups,
+for the app's Ctrl+Tab. `Group` and `Shown` say what is in view.
+
+**Cards and chips** (`widgets`): ways to set something off in a pane.
+`kit.Card()` is one thing shown whole, a column on the raised surface
+with an edge; start it with `kit.CardTitle(title, action)`, where the
+action is a `kit.FlatButton(label, tip, onClick)` (no surface until
+the mouse is on it) or nil. `kit.Chip(label, colour)` is one short fact
+as a pill, led by a swatch when colour isn't nil, dim when it is.
+`kit.Chips(relayout, chips...)` lays them along, wrapping onto more
+lines, with `widgets.NewFlowLayout(spacing, relayout)`, which any
+container can use. A flow is as tall as its lines at the width it was
+last given, which it learns only when laid out: `relayout` is called
+when that width changes, so give it the window root's
+`RequestRelayout` where a wrap would need more room, or nil.
+
+**Strips over a canvas** (`widgets.Strip`, `widgets.Over`): a small
+row of controls lying over a drawn view, as a chart or a graph, pinned
+to a corner: for how the view is shown, which changes the view and not
+what is in it. `kit.Over(canvas, kit.Strip(widgets.BottomLeft,
+controls...))` lets the canvas fill the area and keeps the strip in
+its corner, a margin in, through every resize; put the `Over` where
+the canvas went. Strips are drawn on top, but a canvas reading the
+mouse itself still sees it there: have it leave points where
+`widgets.OnStrip(over, point)` is true alone. `OverLayout` and `Pin`
+do the same for a container of an app's own.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
-`widgets` (house-style lists, buttons, rounded buttons, tooltips,
-resizable panes), `markdown` (Markdown as coloured text), `palette`
+`widgets` (house-style lists, buttons, rounded buttons, edged
+surfaces, tooltips, resizable panes), `markdown` (Markdown as coloured text), `palette`
 (fuzzy matching), `textedit` (multi-line text), `atomicfile` (files
 written whole or not at all), `notice`, `fonts`.
 

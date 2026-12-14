@@ -41,7 +41,8 @@ fonts/         Go Mono in its four styles
 keys/          shortcuts by physical key, characters as typed
 dropdown/      a button that opens a list of choices beneath it
 widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
-               segmented switch, colour picker
+               segmented switch, colour picker, tabs, cards and chips,
+               a flow layout, strips over a canvas
 textedit/      multi-line text: the model, and its widget in editor/
 example/       the smallest app on the framework; built by its test
 docs/          living specs

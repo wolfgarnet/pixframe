@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebitenui/ebitenui/event"
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +17,7 @@ import (
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
 )
 
@@ -300,7 +303,7 @@ func TestChoicesAndColour(t *testing.T) {
 
 	example.view.Pick("live")
 	assert.Equal(t, "live", example.showing, "the switch shows the live graph")
-	assert.Contains(t, example.beside.Children(), example.events)
+	assert.Contains(t, example.beside.Children(), example.overEvents)
 	assert.NotContains(t, example.beside.Children(), example.sales)
 	require.NoError(t, example.window.Update())
 	// The test lays nothing out: give the graph its place by hand.
@@ -316,7 +319,7 @@ func TestChoicesAndColour(t *testing.T) {
 	assert.False(t, paused)
 	example.showTable()
 	assert.Equal(t, "table", example.view.Value())
-	assert.NotContains(t, example.beside.Children(), example.events)
+	assert.NotContains(t, example.beside.Children(), example.overEvents)
 
 	example.fruit.Pick("cherry")
 	assert.Equal(t, "cherry", example.list.SelectedEntry())
@@ -334,4 +337,44 @@ func TestChoicesAndColour(t *testing.T) {
 	example.colour.Set(3, 0.5)
 	assert.Contains(t, example.status.Left, "Colour: ")
 	require.NoError(t, example.window.Update())
+}
+
+func TestSideTabsAndCard(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	assert.Equal(t, "list", example.sides.Value(), "the list at the start")
+	assert.Equal(t, "Fruit", example.sides.Group())
+
+	example.list.SetSelectedEntry("cherry")
+	example.showPicked()
+	example.sides.Pick("card")
+	require.Len(t, example.card.Children(), 1, "one card, for the fruit picked")
+	card := example.card.Children()[0].(*widget.Container)
+	require.Len(t, card.Children(), 2, "its title, then its chips")
+	title := card.Children()[0].(*widget.Container)
+	open := title.Children()[1].(*widget.Button)
+	open.Click()
+	event.ExecuteDeferred() // ebitenui fires a click's handlers later
+	assert.Equal(t, 1, example.details.Depth(), "Open shows the fruit's details")
+
+	example.sides.Pick("plants")
+	assert.Equal(t, "Garden", example.sides.Group())
+	assert.False(t, example.sides.Shown("card"), "the other group's tabs are out of the row")
+	require.NoError(t, example.window.Update())
+}
+
+func TestStripOverTheLiveGraph(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.view.Pick("live")
+	assert.Contains(t, example.beside.Children(), example.overEvents, "the graph comes with its strip")
+	example.kinds.Pick("bars")
+	assert.Equal(t, live.Bars, example.events.Kind())
+
+	example.overEvents.SetLocation(stdimage.Rect(0, 0, 600, 400))
+	example.overEvents.Render(ebiten.NewImage(10, 10)) // a container lays out as it draws
+	strip := example.overEvents.Children()[1].GetWidget().Rect
+	assert.False(t, strip.Empty())
+	assert.True(t, example.events.Covered(strip.Min.Add(stdimage.Pt(2, 2))), "the strip has the mouse over it")
+	assert.False(t, example.events.Covered(stdimage.Pt(300, 100)), "the graph has the rest")
 }

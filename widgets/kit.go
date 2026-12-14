@@ -1,6 +1,7 @@
 // Package widgets are the window's widgets in its house style: lists,
 // sliders, buttons, tooltips, a modal over the window, columns and panes
-// resized by dragging, and the text cursor over text boxes. They are
+// resized by dragging, tabs, cards and chips, a layout that wraps, strips
+// of controls over a canvas, and the text cursor over text boxes. They are
 // ebitenui's widgets, styled from a look.Theme.
 package widgets
 

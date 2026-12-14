@@ -1,9 +1,10 @@
 // Command example is the smallest app on the framework: a window in the
-// house style, with a menu bar and a status bar, a list, a button that
-// counts, a segmented switch, a dropdown, a colour picker, an overlay, a
-// table of sales and a chart of them, a live graph of made-up visits, and
-// work that blocks the window. It shows how an app starts, and building it shows the
-// framework stands alone.
+// house style, with a menu bar and a status bar, tabs in groups beside,
+// a list, a card and chips, a button that counts, a segmented switch, a
+// dropdown, a colour picker, an overlay, a table of sales and a chart of
+// them, a live graph of made-up visits with a strip over it, and work
+// that blocks the window. It shows how an app starts, and building it
+// shows the framework stands alone.
 package main
 
 import (
@@ -76,6 +77,15 @@ type example struct {
 	events  *live.View
 	showing string
 	beside  *widget.Container
+	// overEvents is the live graph with a strip over it, and kinds the
+	// strip's switch of how it draws.
+	overEvents *widget.Container
+	kinds      *widgets.Segmented
+	// sides are the side pane's tabs, in groups; card shows the fruit
+	// picked on one of them.
+	sides *widgets.Tabs
+	card  *widget.Container
+	kit   widgets.Kit
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -120,14 +130,14 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	face := text.Face(&text.GoTextFace{Source: source, Size: 14 * scale})
 	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard, Text: &face}
 	result.window = &pixframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
+	result.kit = kit
 
 	result.list = kit.List(int(200*scale),
 		func(entry any) string { return entry.(string) },
 		func(entry any) {
 			result.showPicked()
 			// The list says so a tick later when the example picks a
-			// fruit itself, and again as it is built; only a click or
-			// Enter opens the details.
+			// fruit itself; only a click or Enter opens the details.
 			if pickedByHand() {
 				result.openLink(detail.Link{Kind: "fruit", ID: entry.(string)})
 			}
@@ -152,7 +162,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 	)))
-	side.AddChild(result.list)
+	result.sides = result.sideTabs(kit)
+	side.AddChild(result.sides.Container())
 	result.count = widget.NewText(widget.TextOpts.Text("Pressed 0 times", &face, result.theme.Dim))
 	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
@@ -205,6 +216,16 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	visits.Declare("orders", nil)
 	result.events = live.New(kit, visits, live.Options{Span: 5 * time.Minute, Kind: live.Area, Title: "Shop visits"})
 	go makeVisits(visits)
+	// How the graph draws changes the view, not what is counted: a strip
+	// over the graph, in its corner of old times, rather than a button
+	// above it.
+	result.kinds = kit.Segmented([]widgets.Choice{{Label: "Lines", Value: "lines"}, {Label: "Area", Value: "area"}, {Label: "Bars", Value: "bars"}}, "area",
+		func(value string) {
+			result.events.SetKind(map[string]live.Kind{"lines": live.Lines, "area": live.Area, "bars": live.Bars}[value])
+		})
+	result.kinds.SetTooltip("bars", "Each stretch of time as a bar")
+	result.overEvents = kit.Over(result.events, kit.Strip(widgets.BottomLeft, result.kinds.Container()))
+	result.events.Covered = func(point stdimage.Point) bool { return widgets.OnStrip(result.overEvents, point) }
 	result.showing = "table"
 	beside := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
@@ -681,7 +702,7 @@ func (example *example) put(name string) {
 	places := map[string]interface {
 		widget.PreferredSizeLocateableWidget
 		SetLocation(stdimage.Rectangle)
-	}{"table": example.sales, "chart": example.sold, "live": example.events}
+	}{"table": example.sales, "chart": example.sold, "live": example.overEvents}
 	if name != example.showing {
 		// A widget hidden still takes its place, so one takes another's.
 		shown := places[example.showing]
@@ -724,6 +745,7 @@ func (example *example) showPicked() {
 	picked, _ := example.list.SelectedEntry().(string)
 	example.status.Left = "Picked: " + picked
 	example.fruit.Show(picked)
+	example.showCard(picked)
 }
 
 // press counts a press, and says so under the button.
@@ -800,4 +822,64 @@ func (example *example) pollWork() {
 		example.count.Label = result
 	default:
 	}
+}
+
+// sideTabs are the side pane's pages, in two groups: the fruit, as a list
+// or the one picked as a card, and the plants they grow on, as chips that
+// wrap as the pane is dragged narrower.
+func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
+	tabs := kit.Tabs(nil)
+	example.card = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+	)))
+	plants := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+	)))
+	var chips []widget.PreferredSizeLocateableWidget
+	seen := map[string]bool{}
+	for _, name := range []string{"apple", "banana", "cherry", "damson"} {
+		if plant := fruitFacts[name][1]; !seen[plant] {
+			seen[plant] = true
+			chips = append(chips, kit.Chip(plant, nil))
+		}
+	}
+	// Wrapped onto more lines, the chips need more height: the whole
+	// window is laid out again for it.
+	plants.AddChild(kit.Chips(func() {
+		if example.window.UI != nil {
+			example.window.UI.Container.RequestRelayout()
+		}
+	}, chips...))
+	tabs.Add(widgets.Tab{Label: "List", Value: "list", Group: "Fruit", Page: example.list})
+	tabs.Add(widgets.Tab{Label: "Card", Value: "card", Group: "Fruit", Page: example.card})
+	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: plants})
+	tabs.SetTooltip("card", "The fruit picked, as a card")
+	return tabs
+}
+
+// fruitColours are the colours of the fruit's chips.
+var fruitColours = map[string]color.Color{
+	"apple":  color.RGBA{R: 200, G: 40, B: 40, A: 255},
+	"banana": color.RGBA{R: 230, G: 200, B: 50, A: 255},
+	"cherry": color.RGBA{R: 140, G: 20, B: 40, A: 255},
+	"damson": color.RGBA{R: 90, G: 50, B: 120, A: 255},
+}
+
+// showCard puts the fruit picked on the card: its name, a button to open
+// its details, and its colour and plant as chips.
+func (example *example) showCard(picked string) {
+	if example.card == nil || picked == "" {
+		return
+	}
+	kit := example.kit
+	open := kit.FlatButton("Open", "Opens its details", func() {
+		example.openLink(detail.Link{Kind: "fruit", ID: picked})
+	})
+	card := kit.Card()
+	facts := fruitFacts[picked]
+	card.AddChild(kit.CardTitle(picked, open), kit.Chips(nil, kit.Chip(facts[0], fruitColours[picked]), kit.Chip(facts[1], nil)))
+	example.card.RemoveChildren()
+	example.card.AddChild(card)
 }
