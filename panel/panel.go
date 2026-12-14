@@ -6,6 +6,7 @@ package panel
 
 import (
 	stdimage "image"
+	"math"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -19,6 +20,15 @@ import (
 type Options struct {
 	Title string
 	Width int
+}
+
+// State is how the user left a panel, for the app to keep between runs:
+// put away or not, and, when Moved, where they dragged its top-left, in
+// window units before scaling, so a change of scale keeps the place.
+type State struct {
+	PutAway bool
+	Moved   bool
+	X, Y    int
 }
 
 // Sizes before scaling: the room inside a panel, between its parts, and
@@ -54,8 +64,16 @@ type Panel struct {
 	// what its chip says there, when not only the title.
 	dock      *Dock
 	chipLabel func() string
-	// placed says Place or a drag has put it somewhere.
+	// placed says Place, a drag or Restore has put it somewhere; moved
+	// that the user did, so the place is theirs and not the app's
+	// default. at is where it was last put, so a drag that ends where it
+	// began moves nothing.
 	placed bool
+	moved  bool
+	at     stdimage.Point
+	// OnChange, when set, is told the panel's State when the user puts it
+	// away, brings it back or ends a drag: for the app to keep.
+	OnChange func(state State)
 }
 
 // New makes a panel, hidden, for the window: Show puts it up. It adds
@@ -102,10 +120,7 @@ func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 		widget.WindowOpts.TitleBar(panel.title, panel.titleHeight()),
 		widget.WindowOpts.Draggable(),
 		widget.WindowOpts.Contents(edge),
-		widget.WindowOpts.MoveHandler(func(*widget.WindowChangedEventArgs) {
-			panel.placed = true
-			panel.keepInside()
-		}),
+		widget.WindowOpts.MoveHandler(func(*widget.WindowChangedEventArgs) { panel.dragged() }),
 	)
 	panel.frame.SetLocation(stdimage.Rect(0, 0, panel.Width(), panel.titleHeight()))
 	window.AddCover(panel.Covers)
@@ -181,6 +196,7 @@ func (panel *Panel) SetPutAway(away bool) {
 	}
 	panel.putAway = away
 	panel.sync()
+	panel.changed()
 }
 
 // PutAway says whether the user has the panel in its dock.
@@ -211,13 +227,68 @@ func (panel *Panel) Shown() bool { return panel.shown }
 func (panel *Panel) Placed() bool { return panel.placed }
 
 // Place puts the panel's top-left at a point: the app's default, once it
-// knows where its content is. After that the panel stays where the user
-// drags it.
+// knows where its content is. A place the user dragged it to, now or in
+// a run before (Restore), goes first: Place leaves it.
 func (panel *Panel) Place(topLeft stdimage.Point) {
+	if panel.moved {
+		return
+	}
 	panel.placed = true
+	panel.moveTo(topLeft)
+}
+
+// moveTo puts the panel's top-left at a point, inside the window.
+func (panel *Panel) moveTo(topLeft stdimage.Point) {
 	size := panel.frame.GetContainer().GetWidget().Rect.Size()
 	panel.frame.SetLocation(stdimage.Rectangle{Min: topLeft, Max: topLeft.Add(size)})
 	panel.keepInside()
+	panel.at = panel.frame.GetContainer().GetWidget().Rect.Min
+}
+
+// dragged is a drag of the title bar ended: a place moved to is the
+// user's, and the app is told.
+func (panel *Panel) dragged() {
+	panel.keepInside()
+	now := panel.frame.GetContainer().GetWidget().Rect.Min
+	if now == panel.at {
+		return
+	}
+	panel.at = now
+	panel.placed = true
+	panel.moved = true
+	panel.changed()
+}
+
+// State is how the user has left the panel.
+func (panel *Panel) State() State {
+	state := State{PutAway: panel.putAway, Moved: panel.moved}
+	if panel.moved {
+		scale := max(panel.kit.Scale, 1e-9)
+		state.X = int(math.Round(float64(panel.at.X) / scale))
+		state.Y = int(math.Round(float64(panel.at.Y) / scale))
+	}
+	return state
+}
+
+// Restore puts the panel as the user left it, from a State the app kept:
+// put away or not, and, when Moved, where they dragged it, kept inside
+// the window. Call it before the panel is first shown. It tells
+// OnChange nothing.
+func (panel *Panel) Restore(state State) {
+	panel.putAway = state.PutAway
+	if state.Moved {
+		panel.placed = true
+		panel.moved = true
+		panel.moveTo(stdimage.Pt(int(math.Round(float64(state.X)*panel.kit.Scale)), int(math.Round(float64(state.Y)*panel.kit.Scale))))
+	}
+	panel.sync()
+}
+
+// changed tells OnChange the panel's state.
+func (panel *Panel) changed() {
+	if panel.OnChange != nil {
+		panel.OnChange(panel.State())
+	}
 }
 
 // Fit sizes the panel to its body, keeping its top-left where it is.
@@ -259,7 +330,9 @@ func (panel *Panel) sync() {
 	if panel.dock != nil {
 		panel.dock.sync()
 	}
-	onScreen := panel.wanted && !panel.putAway
+	// Put away with no dock, as restored before SetDock, it shows: it has
+	// nowhere else to be.
+	onScreen := panel.wanted && !(panel.putAway && panel.dock != nil)
 	if panel.window.UI == nil || onScreen == panel.shown {
 		return
 	}
@@ -284,5 +357,9 @@ func (panel *Panel) keepInside() {
 	at.Y = min(max(at.Y, bounds.Min.Y), max(bounds.Max.Y-rect.Dy(), bounds.Min.Y))
 	if at != rect.Min {
 		panel.frame.SetLocation(rect.Add(at.Sub(rect.Min)))
+		if panel.at == rect.Min {
+			// Moved by the window, not the user: a drag ends from here.
+			panel.at = at
+		}
 	}
 }

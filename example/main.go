@@ -97,6 +97,9 @@ type example struct {
 	// they are put away in dock, along the bottom of the right side.
 	soldShown float64
 	dock      *panel.Dock
+	// totalsLeft is how the user left the totals: an app keeps it in its
+	// settings and gives it to Restore at the next start.
+	totalsLeft panel.State
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -913,6 +916,8 @@ func (example *example) makeTotals(kit widgets.Kit) {
 	example.totals.SetDock(example.dock)
 	// Put away, the totals still say what was sold.
 	example.totals.SetChipLabel(func() string { return "Totals · " + chart.FormatValue(example.soldShown) + " sold" })
+	example.totals.Restore(example.totalsLeft)
+	example.totals.OnChange = func(state panel.State) { example.totalsLeft = state }
 	example.window.AddPoll(example.pollTotals)
 	example.totals.Show()
 }

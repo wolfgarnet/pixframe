@@ -425,6 +425,7 @@ func TestTotalsFloatOverTheTable(t *testing.T) {
 	example.showTable()
 	assert.True(t, example.totals.Shown())
 	example.totals.SetPutAway(true)
+	assert.True(t, example.totalsLeft.PutAway, "kept, as an app keeps it in its settings")
 	require.Len(t, example.dock.Chips(), 1)
 	assert.Contains(t, example.dock.Chips()[0].Text().Label, "Totals · ", "put away, it still says what was sold")
 	assert.Contains(t, example.dock.Chips()[0].Text().Label, " sold")

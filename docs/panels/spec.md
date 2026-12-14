@@ -1,6 +1,6 @@
 # Floating panels and the dock
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. Phases wait for confirmation.
 
 ## Goal
 Small windows that float over the app without blocking it: a status or
@@ -98,7 +98,7 @@ in memory for the run, as an app would keep it in its settings.
   table. Tests, `GUIDE.md`.
 - [x] **Phase 2 — The dock.** `Dock`, `SetDock`, the "–" button,
   chips with `ChipLabel`, back where it was. The example docks Totals.
-- [ ] **Phase 3 — Kept between runs.** `State`, `Restore`, `OnChange`;
+- [x] **Phase 3 — Kept between runs.** `State`, `Restore`, `OnChange`;
   the example keeps it for the run.
 - [ ] **Phase 4 — Resizing.** `Options.Resizable`, edges and corners
   dragged, the body scrolling, resize cursors, the size kept in `State`.
@@ -120,6 +120,12 @@ in memory for the run, as an app would keep it in its settings.
   its panel never show together. Panels and chips are in the order
   `SetDock` was called. In code: `SetPutAway`, `PutAway`, `ChipLabel`,
   `Dock.Docked`, `Dock.Chips`, `Dock.Rect`.
+- Phase 3: `Place` is ignored once the user has a place (dragged or
+  restored), so the app needn't ask first. A drag that ends where it
+  began, as a click on the title or its "–", tells nothing; nor does a
+  move made by the window shrinking. A panel restored as put away but
+  given no dock shows, having nowhere else to be. `State()` gives the
+  state at any time.
 - The app gives the dock its area; the framework doesn't know tabs.
 - Places are kept in window units before scaling.
 
@@ -138,3 +144,4 @@ in memory for the run, as an app would keep it in its settings.
   Later. Storing stays the app's: the framework knows no app's files.
 - v3 (2026-12-14): phase 1 done. `Covered` added to the table too.
 - v4 (2026-12-14): phase 2 done as planned.
+- v5 (2026-12-14): phase 3 done; `Place` gives way to the user's place.

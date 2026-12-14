@@ -547,6 +547,17 @@ has no chip either, and shown again comes back as the user left it,
 put away or not. `SetPutAway` and `PutAway` do the same in code. A
 panel with no dock is never put away.
 
+To keep panels as the user left them between runs, set `OnChange`: it
+gets a `panel.State` (put away or not, and where the user dragged it)
+when they put it away, bring it back or end a drag. Keep it in the
+app's settings, and give it to `Restore` before the panel is first
+shown at the next start. Places are in window units before scaling, so
+a change of scale keeps them; one kept from a larger window is moved
+inside this one. Only a place the user dragged to is kept: the app's
+`Place` stays its default, and a place restored or dragged to goes
+before it, so an app can call `Place` whenever it knows where its
+content is.
+
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
 that read the mouse themselves would react under it too. A panel adds
