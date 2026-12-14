@@ -77,6 +77,10 @@ type View struct {
 	// IgnoreKeys leaves the keys to others: for a graph shown beside a
 	// table, which takes the same keys.
 	IgnoreKeys bool
+	// Covered says whether a point is under something lying over the
+	// graph, as a strip of controls (widgets.OnStrip): the mouse there is
+	// that thing's, unless a drag started on the graph.
+	Covered func(point stdimage.Point) bool
 
 	counts  *Counts
 	options Options

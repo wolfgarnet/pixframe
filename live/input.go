@@ -52,7 +52,7 @@ func (view *View) Escape() bool {
 
 // CursorAt is the hand over a legend entry, which a click hides or shows.
 func (view *View) CursorAt(point stdimage.Point) pixframe.Cursor {
-	if !point.In(view.widget.Rect) {
+	if !point.In(view.widget.Rect) || view.covered(point) {
 		return pixframe.CursorDefault
 	}
 	if view.legendAt(point) >= 0 {
@@ -202,12 +202,21 @@ func (view *View) move(by time.Duration) {
 // watchMouse reads this tick's mouse.
 func (view *View) watchMouse() {
 	point := stdimage.Pt(ebiten.CursorPosition())
+	if view.covered(point) && !view.pointer.pressed {
+		view.pointer.inside = false
+		return
+	}
 	if point.In(view.widget.Rect) {
 		if horizontal, vertical := ebiten.Wheel(); horizontal != 0 || vertical != 0 {
 			view.Wheel(horizontal, vertical, pixframe.HeldModifiers().Control)
 		}
 	}
 	view.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+}
+
+// covered says whether something lying over the graph has a point.
+func (view *View) covered(point stdimage.Point) bool {
+	return view.Covered != nil && view.Covered(point)
 }
 
 // Wheel acts on the wheel over the graph: up or left goes back in time,

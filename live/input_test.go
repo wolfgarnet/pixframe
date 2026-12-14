@@ -174,6 +174,9 @@ func TestLegendHidesSeries(t *testing.T) {
 	views := laid.legend[0].area
 	point := stdimage.Pt(int(views.left)+2, int(views.top)+2)
 	assert.Equal(t, pixframe.CursorPointer, view.CursorAt(point))
+	view.Covered = func(at stdimage.Point) bool { return at == point }
+	assert.Equal(t, pixframe.CursorDefault, view.CursorAt(point), "covered, the legend is out of reach")
+	view.Covered = nil
 
 	view.Pointer(point, true, false)
 	view.Pointer(point, false, true)
