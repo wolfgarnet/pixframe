@@ -66,8 +66,10 @@ In this order:
   fixes, such as backgrounds that follow a theme switch.
 - When bumping the pin, read `git log <old>..<new>` and the specs'
   revision histories first. Bump ebitenui's `replace` too when
-  pixframe's changed. The API is young and changes when an
-  app needs it to.
+  pixframe's changed: `git diff <old>..<new> -- go.mod` shows it. Copy
+  it even when the app still builds with the old one: a fix in the fork
+  changes nothing pixframe names, so the old one builds and keeps the
+  bug. The API is young and changes when an app needs it to.
 - **Moving from coreframe,** the framework's name while it lived inside
   goreview: require `github.com/wolfgarnet/pixframe` in place of
   goreview, change every import from `goreview/coreframe/...` to
