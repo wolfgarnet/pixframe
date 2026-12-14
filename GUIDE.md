@@ -140,7 +140,8 @@ effect is drawn.
 
 **The mouse cursor** is set by place: an overlay's `Cursor` and
 `TextBox`, and `AddCursor` for the window under them. Give the hand to
-what a click opens or runs.
+what a click opens or runs, and `CursorResize` to an edge that is
+dragged.
 
 **Threads:** everything that touches the UI runs on the UI goroutine,
 in `Update`. Background work never touches widgets; it sends its result
@@ -282,6 +283,13 @@ place on screen takes no Escape. Every other row of a group is faintly shaded, t
 mouse lit, the cursor's row has an accent stripe down its left edge, a
 group header is a bar with a stripe and a line above, and a link is
 underlined only under the mouse; all in the theme's own colours.
+
+A column's edge in the names drags it wider or narrower, a character at
+a time; the edge lights up under the mouse. A width set so outlasts
+`SetRows`. `ColumnWidth(column)` gives a width in characters and whether
+it was set by hand, and `SetColumnWidth(column, characters)` sets one,
+or with 0 gives back the width the texts ask for: an app that keeps
+widths between runs saves the one and restores with the other.
 
 Marks are kept by a row's place in the rows given, and `SetRows` drops
 them, with open rows and "only marked". An app that runs a query again

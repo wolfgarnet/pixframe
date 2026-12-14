@@ -766,3 +766,54 @@ func TestOpenRowWrapsLongValues(t *testing.T) {
 	table.tick()
 	assert.Greater(t, len(pieces("Note")), len(wide), "narrower, it wraps again")
 }
+
+// A column's edge in the names drags it wider or narrower by characters,
+// sorts nothing, and the width outlasts new rows until set back.
+func TestDragAColumnsEdge(t *testing.T) {
+	table, _, _ := testTable(t)
+	before, manual := table.ColumnWidth(0)
+	require.False(t, manual)
+	_, end := table.columnSpan(0)
+	edge := stdimage.Pt(int(table.gutter()+end), int(table.lineHeight()/2))
+	require.Equal(t, 0, table.edgeAt(edge))
+	assert.Equal(t, pixframe.CursorResize, table.CursorAt(edge))
+	assert.Equal(t, -1, table.edgeAt(stdimage.Pt(edge.X, edge.Y+int(table.slotHeight()))), "only in the names")
+
+	step := int(table.character())
+	table.Pointer(edge, true, false, pixframe.Modifiers{})
+	table.Pointer(stdimage.Pt(edge.X+5*step, edge.Y+100), false, false, pixframe.Modifiers{})
+	assert.Equal(t, pixframe.CursorResize, table.CursorAt(stdimage.Pt(edge.X+5*step, edge.Y+100)), "while dragged, off the edge")
+	table.Pointer(stdimage.Pt(edge.X+5*step, edge.Y+100), false, true, pixframe.Modifiers{})
+	width, manual := table.ColumnWidth(0)
+	assert.Equal(t, before+5, width)
+	assert.True(t, manual)
+	column, _ := table.Sorting()
+	assert.Equal(t, -1, column, "a drag sorts nothing")
+
+	_, end = table.columnSpan(0)
+	edge = stdimage.Pt(int(table.gutter()+end), edge.Y)
+	table.Pointer(edge, true, false, pixframe.Modifiers{})
+	table.Pointer(stdimage.Pt(edge.X-100*step, edge.Y), false, true, pixframe.Modifiers{})
+	width, _ = table.ColumnWidth(0)
+	assert.Equal(t, minWidth, width, "no narrower than a few characters")
+
+	table.SetRows(table.Rows())
+	width, _ = table.ColumnWidth(0)
+	assert.Equal(t, minWidth, width, "kept through new rows")
+	table.SetColumnWidth(0, 0)
+	width, manual = table.ColumnWidth(0)
+	assert.Equal(t, before, width)
+	assert.False(t, manual)
+}
+
+// Narrowing columns brings a table scrolled sideways back into range.
+func TestResizeKeepsTheScrollInRange(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.SetLocation(stdimage.Rect(0, 0, 300, 400))
+	table.scroll(0, 10000)
+	require.Positive(t, table.left)
+	for column := range testColumns {
+		table.SetColumnWidth(column, minWidth)
+	}
+	assert.Zero(t, table.left)
+}

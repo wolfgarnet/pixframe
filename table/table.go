@@ -168,6 +168,9 @@ type Table struct {
 	// decimals the most decimals a column's values have, for its sums.
 	widths   []int
 	decimals []int
+	// resized are the widths in characters the columns were dragged to,
+	// by column; they outlast new rows, as the user chose them.
+	resized map[int]int
 	// wrappedAt is the characters an open row's values were wrapped to, so
 	// they wrap again when the table's width changes.
 	wrappedAt int
@@ -225,9 +228,10 @@ func New(kit widgets.Kit, columns []Column) *Table {
 		columnFilters: map[int]ColumnFilter{},
 		expanded:      map[int][]detail.Field{},
 		marked:        map[int]bool{},
+		resized:       map[int]int{},
 		cell:          -1,
 		anchor:        -1,
-		pointer:       pointerState{pressedLine: -1, pressedColumn: -1},
+		pointer:       pointerState{pressedLine: -1, pressedColumn: -1, resizing: -1},
 	}
 	table.rebuild()
 	return table
@@ -276,6 +280,36 @@ func (table *Table) Wrapped() bool { return table.wrap }
 // maxWidth is the most characters a column is given; longer texts are cut,
 // and show whole when the row is copied or expanded.
 const maxWidth = 48
+
+// minWidth is the fewest characters a column can be dragged to.
+const minWidth = 3
+
+// SetColumnWidth gives a column a width in characters, as dragging its
+// edge does, or with 0 the width its texts ask for again. An app that
+// keeps widths between runs reads them with ColumnWidth.
+func (table *Table) SetColumnWidth(column int, characters int) {
+	if column < 0 || column >= len(table.columns) {
+		return
+	}
+	if characters <= 0 {
+		delete(table.resized, column)
+	} else {
+		table.resized[column] = max(minWidth, characters)
+	}
+	table.keepLeftInRange()
+}
+
+// ColumnWidth is a column's width in characters, and whether it was set
+// by hand rather than from its texts.
+func (table *Table) ColumnWidth(column int) (int, bool) {
+	if characters, ok := table.resized[column]; ok {
+		return characters, true
+	}
+	if column < len(table.widths) {
+		return table.widths[column], false
+	}
+	return len([]rune(table.columns[column].Name)) + 2, false
+}
 
 // Columns are the table's columns.
 func (table *Table) Columns() []Column { return table.columns }

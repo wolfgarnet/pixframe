@@ -496,6 +496,7 @@ var keySections = []help.Section{
 		{Key: "enter", Does: "open the link picked, the row's details, or a group"},
 		{Key: "click", Does: "pick a cell, or in the margin the whole row; open a link, a group, or ►"},
 		{Key: "s, click a name", Does: "sort by the column picked: up, down, then not"},
+		{Key: "drag a name's edge", Does: "make the column wider or narrower"},
 		{Key: "g", Does: "group by the column picked, or ungroup"},
 		{Key: "+ -", Does: "open and close every group"},
 		{Key: "/", Does: "filter: rows containing the text, or name:text for one column"},

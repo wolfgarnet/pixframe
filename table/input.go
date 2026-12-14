@@ -28,6 +28,11 @@ type pointerState struct {
 	dragging bool
 	dragMark bool
 	dragLine int
+	// resizing is the column whose edge is dragged, -1 for none; from is
+	// where the drag started, and width the column's characters then.
+	resizing int
+	from     int
+	width    int
 }
 
 // Register gives the table its keys while nothing else takes them; while
@@ -43,6 +48,9 @@ func (table *Table) Register(window *pixframe.Window) {
 // CursorAt is the hand over what a click opens or does: a column's name,
 // a link, a group's header, and a row's mark or arrow.
 func (table *Table) CursorAt(point stdimage.Point) pixframe.Cursor {
+	if table.pointer.resizing >= 0 || table.edgeAt(point) >= 0 {
+		return pixframe.CursorResize
+	}
 	if !point.In(table.widget.Rect) {
 		return pixframe.CursorDefault
 	}
@@ -477,7 +485,7 @@ func (table *Table) keepCellShown() {
 func (table *Table) watchMouse() {
 	point := stdimage.Pt(ebiten.CursorPosition())
 	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
-	if !point.In(table.widget.Rect) && !table.pointer.dragging {
+	if !point.In(table.widget.Rect) && !table.pointer.dragging && table.pointer.resizing < 0 {
 		table.pointer.point = point
 		return
 	}
@@ -496,7 +504,18 @@ func (table *Table) scroll(rows int, pixels float64) {
 	if table.wrap {
 		return
 	}
-	table.left = max(0, min(table.left+pixels, table.contentWidth()-(float64(table.widget.Rect.Dx())-table.gutter())))
+	table.left += pixels
+	table.keepLeftInRange()
+}
+
+// keepLeftInRange keeps the columns scrolled no further than shows the
+// last one's end.
+func (table *Table) keepLeftInRange() {
+	if table.wrap {
+		table.left = 0
+		return
+	}
+	table.left = max(0, min(table.left, table.contentWidth()-(float64(table.widget.Rect.Dx())-table.gutter())))
 }
 
 // Pointer acts on the mouse: a click on a column's name sorts by it, a
@@ -507,8 +526,26 @@ func (table *Table) scroll(rows int, pixels float64) {
 // marks the row, and dragged on marks those passed; Shift+click marks
 // from the anchor to the row, and Ctrl+click marks or unmarks a row
 // anywhere on it, dragged on those passed too, or a group on its header.
+// A press on the edge right of a column's name drags it wider or
+// narrower, a character at a time.
 func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	table.pointer.point = point
+	if table.pointer.resizing >= 0 {
+		moved := int(math.Round(float64(point.X-table.pointer.from) / table.character()))
+		table.SetColumnWidth(table.pointer.resizing, max(minWidth, table.pointer.width+moved))
+		if released {
+			table.pointer.resizing = -1
+		}
+		return
+	}
+	if pressed {
+		if edge := table.edgeAt(point); edge >= 0 {
+			table.pointer.resizing, table.pointer.from = edge, point.X
+			table.pointer.width, _ = table.ColumnWidth(edge)
+			table.pointer.pressedLine, table.pointer.header = -1, false
+			return
+		}
+	}
 	if table.pointer.dragging {
 		if at := table.lineAt(point.Y); at >= 0 {
 			table.markLines(table.pointer.dragLine, at, table.pointer.dragMark)

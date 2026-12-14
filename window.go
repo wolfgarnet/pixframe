@@ -237,6 +237,8 @@ func shapeName(cursor Cursor) string {
 		return input.CURSOR_TEXT
 	case CursorPointer:
 		return input.CURSOR_POINTER
+	case CursorResize:
+		return input.CURSOR_EWRESIZE
 	}
 	return input.CURSOR_DEFAULT
 }

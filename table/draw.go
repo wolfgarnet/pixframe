@@ -38,11 +38,30 @@ func (table *Table) inMarkGutter(x int) bool {
 
 // columnWidth is a column's width, its padding included.
 func (table *Table) columnWidth(column int) float64 {
-	width := len([]rune(table.columns[column].Name)) + 2
-	if column < len(table.widths) {
-		width = table.widths[column]
-	}
+	width, _ := table.ColumnWidth(column)
 	return float64(width)*table.character() + 2*table.padding()
+}
+
+// edgeAt is the column whose right edge is at a point in the names, to
+// drag to resize it, or -1. The edge is a few pixels either side of the
+// line, in the band the point's height is in.
+func (table *Table) edgeAt(point stdimage.Point) int {
+	if !point.In(table.widget.Rect) || !table.inHeader(point) {
+		return -1
+	}
+	position := float64(point.X-table.widget.Rect.Min.X) - table.gutter()
+	if position < 0 {
+		return -1
+	}
+	position += table.left
+	band := int(math.Floor(float64(point.Y-table.widget.Rect.Min.Y) / table.lineHeight()))
+	reach := max(3, 4*table.kit.Scale)
+	for index := len(table.columns) - 1; index >= 0; index-- {
+		if placed, _, end := table.columnPlace(index); placed == band && math.Abs(position-end) <= reach {
+			return index
+		}
+	}
+	return -1
 }
 
 // columnSpan is where a column starts and ends in its band, from the
@@ -163,6 +182,18 @@ func (table *Table) Render(screen *ebiten.Image) {
 			colour = theme.Strong
 		}
 		table.drawCell(columns, index, name, float64(rect.Min.Y), colour, false)
+	}
+	// The edge under the mouse, or being dragged, is lit, so it is seen
+	// to be one.
+	edge := table.pointer.resizing
+	if edge < 0 {
+		edge = table.edgeAt(table.pointer.point)
+	}
+	if edge >= 0 {
+		placed, _, end := table.columnPlace(edge)
+		x := int(left+end-table.left) - divider
+		top := rect.Min.Y + int(float64(placed)*table.lineHeight())
+		fill(columns, stdimage.Rect(x, top, x+2*divider, top+int(table.lineHeight())), theme.Accent)
 	}
 
 	// Shades of the theme's own colours, faint over the window's: every

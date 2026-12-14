@@ -32,6 +32,9 @@ const (
 	CursorText
 	// CursorPointer is the hand, over what a click opens or runs.
 	CursorPointer
+	// CursorResize is the sideways arrows, over an edge that is dragged
+	// to resize what is left of it.
+	CursorResize
 )
 
 // AddOverlay adds an overlay over those added before it. The order is
