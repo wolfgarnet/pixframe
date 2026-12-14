@@ -3,7 +3,8 @@
 // a list, a card and chips, a button that counts, a segmented switch, a
 // dropdown, a colour picker, an overlay, a table of sales and a chart of
 // them, a live graph of made-up visits with a strip over it, a panel of
-// totals floating over the table, and work that blocks the window. It shows how an app starts, and building it
+// totals floating over the table and put away in a dock, and work that
+// blocks the window. It shows how an app starts, and building it
 // shows the framework stands alone.
 package main
 
@@ -92,6 +93,10 @@ type example struct {
 	totals     *panel.Panel
 	totalsText *widget.Text
 	totalsOf   []int
+	// soldShown is what the sales shown sold, for the totals' chip when
+	// they are put away in dock, along the bottom of the right side.
+	soldShown float64
+	dock      *panel.Dock
 	// allSales are every sale; the table shows those found.
 	allSales []table.Row
 	finder   *form.Modal
@@ -904,6 +909,10 @@ func (example *example) makeTotals(kit widgets.Kit) {
 	example.totals = panel.New(kit, example.window, panel.Options{Title: "Totals", Width: 220})
 	example.totalsText = widget.NewText(widget.TextOpts.Text("", kit.TextFace(), kit.Theme.Text))
 	example.totals.Content().AddChild(example.totalsText)
+	example.dock = panel.NewDock(kit, example.window, func() stdimage.Rectangle { return example.beside.GetWidget().Rect })
+	example.totals.SetDock(example.dock)
+	// Put away, the totals still say what was sold.
+	example.totals.SetChipLabel(func() string { return "Totals · " + chart.FormatValue(example.soldShown) + " sold" })
 	example.window.AddPoll(example.pollTotals)
 	example.totals.Show()
 }
@@ -920,6 +929,7 @@ func (example *example) pollTotals() {
 			kilos += cells[3].Number
 			sales += cells[5].Number
 		}
+		example.soldShown = sales
 		example.totalsText.Label = fmt.Sprintf("%s sales shown\n%s kilos\n%s sold",
 			chart.FormatValue(float64(len(shown))), chart.FormatValue(kilos), chart.FormatValue(sales))
 		example.totals.Fit()

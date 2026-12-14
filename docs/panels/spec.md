@@ -1,6 +1,6 @@
 # Floating panels and the dock
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 Small windows that float over the app without blocking it: a status or
@@ -96,7 +96,7 @@ in memory for the run, as an app would keep it in its settings.
   `Window.AddCover`/`Covered`; the table, `chart` and `live` leave
   covered points alone. The example's Totals panel, shown with the
   table. Tests, `GUIDE.md`.
-- [ ] **Phase 2 — The dock.** `Dock`, `SetDock`, the "–" button,
+- [x] **Phase 2 — The dock.** `Dock`, `SetDock`, the "–" button,
   chips with `ChipLabel`, back where it was. The example docks Totals.
 - [ ] **Phase 3 — Kept between runs.** `State`, `Restore`, `OnChange`;
   the example keeps it for the run.
@@ -113,6 +113,13 @@ in memory for the run, as an app would keep it in its settings.
 - Phase 1: `table.Table` gained `Covered`, as `live.View` has, so the
   chart's own table, made without a window, gets the window's covers
   from the chart.
+- Phase 2: the dock is an ebitenui `Window` with no title bar, pinned by
+  a poll each tick, and covering what is under it. Its chips are made
+  again only when their labels or panels change. A panel tells its dock
+  at once when shown, hidden, put away or brought back, so a chip and
+  its panel never show together. Panels and chips are in the order
+  `SetDock` was called. In code: `SetPutAway`, `PutAway`, `ChipLabel`,
+  `Dock.Docked`, `Dock.Chips`, `Dock.Rect`.
 - The app gives the dock its area; the framework doesn't know tabs.
 - Places are kept in window units before scaling.
 
@@ -130,3 +137,4 @@ in memory for the run, as an app would keep it in its settings.
 - v2 (2026-12-14): phase 4, resizing, added; docking into panes moved to
   Later. Storing stays the app's: the framework knows no app's files.
 - v3 (2026-12-14): phase 1 done. `Covered` added to the table too.
+- v4 (2026-12-14): phase 2 done as planned.

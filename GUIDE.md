@@ -535,6 +535,18 @@ the panel stays where the user drags it, kept inside the window as the
 window shrinks. A panel waits, as the rest of the window does, while an
 overlay is open.
 
+The user can put a panel away. `panel.NewDock(kit, window, area)` is a
+strip of chips at the bottom-left of an area the app gives as a func,
+as its content's or a tab page's rectangle; it shows only while it
+holds a chip. `SetDock(dock)` gives a panel a "–" in its title bar that
+puts it in the dock; its chip reads "▲ Title", or what
+`SetChipLabel(func() string)` gives, as "Check · 2 problems", so a
+panel put away still says how things stand. A click on the chip brings
+it back where it was. `Show` and `Hide` stay the app's: a panel hidden
+has no chip either, and shown again comes back as the user left it,
+put away or not. `SetPutAway` and `PutAway` do the same in code. A
+panel with no dock is never put away.
+
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
 that read the mouse themselves would react under it too. A panel adds

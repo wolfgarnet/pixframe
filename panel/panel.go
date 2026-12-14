@@ -44,9 +44,16 @@ type Panel struct {
 	heading *widget.Text
 	frame   *widget.Window
 	// wanted is the app's say, set by Show and Hide: whether the panel has
-	// anything to show. shown is whether it is in the window's UI.
-	wanted bool
-	shown  bool
+	// anything to show. putAway is the user's: the panel is in its dock.
+	// On screen is wanted and not put away; a chip in the dock is wanted
+	// and put away. shown is whether it is in the window's UI.
+	wanted  bool
+	putAway bool
+	shown   bool
+	// dock is where the panel is put away, nil for nowhere; chipLabel
+	// what its chip says there, when not only the title.
+	dock      *Dock
+	chipLabel func() string
 	// placed says Place or a drag has put it somewhere.
 	placed bool
 }
@@ -135,17 +142,63 @@ func (panel *Panel) TextWidth() int {
 }
 
 // Show says the panel has something to show: it goes up where it was, or
-// where Place put it.
+// where Place put it; or, put away, its chip goes in the dock.
 func (panel *Panel) Show() {
 	panel.wanted = true
 	panel.sync()
 }
 
-// Hide says the panel has nothing to show: it goes, keeping its place
-// for when it comes back.
+// Hide says the panel has nothing to show: it goes, and its chip from the
+// dock, keeping its place for when it comes back.
 func (panel *Panel) Hide() {
 	panel.wanted = false
 	panel.sync()
+}
+
+// SetDock gives the panel a dock to be put away in, and its title bar
+// the "–" that does it. A panel with no dock is never put away.
+func (panel *Panel) SetDock(dock *Dock) {
+	if panel.dock != nil || dock == nil {
+		return
+	}
+	panel.dock = dock
+	dock.panels = append(dock.panels, panel)
+	away := panel.kit.FlatButton("–", "Puts this away in the dock below; its chip there brings it back", func() {
+		panel.SetPutAway(true)
+	})
+	away.GetWidget().LayoutData = widget.AnchorLayoutData{
+		HorizontalPosition: widget.AnchorLayoutPositionEnd,
+		VerticalPosition:   widget.AnchorLayoutPositionCenter,
+	}
+	panel.title.AddChild(away)
+}
+
+// SetPutAway puts the panel in its dock, or brings it back where it was.
+// With no dock, it stays as it is.
+func (panel *Panel) SetPutAway(away bool) {
+	if panel.dock == nil || away == panel.putAway {
+		return
+	}
+	panel.putAway = away
+	panel.sync()
+}
+
+// PutAway says whether the user has the panel in its dock.
+func (panel *Panel) PutAway() bool { return panel.putAway }
+
+// SetChipLabel has the panel's chip say what label gives, as "Check ·
+// fine", so a panel put away still says how things stand. "" falls back
+// to the title.
+func (panel *Panel) SetChipLabel(label func() string) { panel.chipLabel = label }
+
+// ChipLabel is what the panel's chip in the dock says.
+func (panel *Panel) ChipLabel() string {
+	if panel.chipLabel != nil {
+		if label := panel.chipLabel(); label != "" {
+			return label
+		}
+	}
+	return panel.options.Title
 }
 
 // Wanted says whether the app has the panel showing.
@@ -200,12 +253,17 @@ func (panel *Panel) poll() {
 }
 
 // sync puts the panel in the window's UI, or takes it out, for what is
-// wanted now.
+// wanted now, and has the dock catch up at once, so a chip and its panel
+// never show together.
 func (panel *Panel) sync() {
-	if panel.window.UI == nil || panel.wanted == panel.shown {
+	if panel.dock != nil {
+		panel.dock.sync()
+	}
+	onScreen := panel.wanted && !panel.putAway
+	if panel.window.UI == nil || onScreen == panel.shown {
 		return
 	}
-	panel.shown = panel.wanted
+	panel.shown = onScreen
 	if panel.shown {
 		panel.window.UI.AddWindow(panel.frame)
 		return

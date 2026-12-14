@@ -424,4 +424,12 @@ func TestTotalsFloatOverTheTable(t *testing.T) {
 	assert.False(t, example.totals.Shown(), "the chart has no use for them")
 	example.showTable()
 	assert.True(t, example.totals.Shown())
+	example.totals.SetPutAway(true)
+	require.Len(t, example.dock.Chips(), 1)
+	assert.Contains(t, example.dock.Chips()[0].Text().Label, "Totals · ", "put away, it still says what was sold")
+	assert.Contains(t, example.dock.Chips()[0].Text().Label, " sold")
+	example.view.Pick("chart")
+	assert.Empty(t, example.dock.Chips(), "with the table gone, its chip goes too")
+	example.showTable()
+	assert.Len(t, example.dock.Chips(), 1)
 }
