@@ -1,6 +1,6 @@
 # Live graphs
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. All phases done. Phases wait for confirmation.
 
 ## Goal
 A panel that graphs events as they happen: time along the bottom, moving
@@ -173,3 +173,41 @@ series at a rate that drifts, so the scale moves both ways.
   smooth fill only when that very image is used again; it settles now.
   Tests can't read pixels without a running game, so the guide's
   pitfalls say so.
+- 2026-12-14: Phase 3 done. `+`/`-` and Ctrl+wheel step through
+  `Options.Spans` (by default a minute to a day, those `Keep` holds,
+  and `Span`), keeping the right edge; between two spans, a step goes
+  to the nearer one that way. `←`/`→` move a tenth of the span, a
+  wheel notch a twentieth, a drag as far as it went; a click without
+  moving three pixels doesn't pause. Home goes to the oldest kept,
+  End and Escape follow, and reaching now follows by itself. Paused,
+  the title gives the times ("from 11:49 to 11:59", with the day for
+  six hours and more, with seconds under five minutes) and "Paused ·
+  End follows" shows at the right in the accent colour; it is read
+  each Interval at its own end and moves up as history goes past
+  `Keep`. The tooltip gives the stretch's times, "still counting" for
+  the last, each series' count and, stacked, their total; lines get a
+  dot at the stretch, bars a shaded band. A legend click hides a
+  series by name, so it stays hidden as series come and fold. Differed
+  from the plan: a change the user makes (span, kind, series hidden)
+  moves the scale at once, as waiting ten seconds after hiding the
+  largest series looked broken; `Counts.Totals` gives totals by name,
+  not a slice in `Names`' order, which a series recorded between two
+  calls could have put out of step.
+- 2026-12-14: Phase 3, after a look: zoom keeps the time under the
+  mouse where it is, not the right edge, while the mouse is on the
+  plot (`ZoomAt`); off it, the right edge stays. Zooming in left of
+  now so pauses the graph, and zooming out to now follows again.
+- 2026-12-14: Zoom, after another look: it didn't feel as if it zoomed
+  about the mouse. Two reasons: a live graph zoomed out can't keep the
+  mouse's time without its right edge passing now, and the spans are
+  three to five times apart, so the graph is drawn anew rather than
+  growing about a point. Ctrl+wheel now zooms smoothly (`ZoomBy`), a
+  factor of 1.2 a notch, a touchpad's fraction of a notch by as much,
+  to whole seconds, from the shortest span to the longest; `+` and `-`
+  still step through the spans. Past now, zoom stops at now and
+  follows (chosen over showing the empty future, or pausing). The
+  title says a span zoomed to rounded: seconds under two minutes,
+  minutes under two hours, hours under two days.
+- 2026-12-14: Zoom checked in the window with a log of each step: the
+  time under the mouse held to the second. What looked like zooming at
+  the left was the wheel without Control, which moves through time.

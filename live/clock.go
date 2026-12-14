@@ -84,3 +84,20 @@ func lengthWords(length time.Duration) string {
 	}
 	return length.String()
 }
+
+// spanWords says a span in words, rounded when it is not a whole number
+// of a unit, as one zoomed by the wheel is: "8 minutes" for 8m20s. To
+// seconds under two minutes, minutes under two hours, hours under two
+// days, else days.
+func spanWords(span time.Duration) string {
+	unit := 24 * time.Hour
+	switch {
+	case span < 2*time.Minute:
+		unit = time.Second
+	case span < 2*time.Hour:
+		unit = time.Minute
+	case span < 48*time.Hour:
+		unit = time.Hour
+	}
+	return lengthWords(max(unit, span.Round(unit)))
+}

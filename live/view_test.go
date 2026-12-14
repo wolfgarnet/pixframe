@@ -167,9 +167,9 @@ func TestFold(t *testing.T) {
 
 func TestPeak(t *testing.T) {
 	data := testScene(Lines).data
-	assert.InDelta(t, 5, peak(data, Lines, noon.Add(-50*time.Second)), 1e-9)
-	assert.InDelta(t, 6, peak(data, Area, noon.Add(-50*time.Second)), 1e-9)
-	assert.InDelta(t, 1, peak(data, Lines, noon), 1e-9, "only the stretches that end after the span starts")
+	assert.InDelta(t, 5, peak(data, Lines, noon.Add(-50*time.Second), nil), 1e-9)
+	assert.InDelta(t, 6, peak(data, Area, noon.Add(-50*time.Second), nil), 1e-9)
+	assert.InDelta(t, 1, peak(data, Lines, noon, nil), 1e-9, "only the stretches that end after the span starts")
 }
 
 // testView is a graph of counts on a clock at noon, still, so the scale

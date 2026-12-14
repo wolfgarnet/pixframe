@@ -177,7 +177,7 @@ func TestTotals(t *testing.T) {
 	counts.Record("errors", noon.Add(-5*time.Second))
 	counts.RecordN("info", noon, 3)
 	fake.move(time.Second)
-	assert.Equal(t, []float64{2, 3}, counts.Totals(noon.Add(-time.Minute), fake.now().Add(time.Second)))
-	assert.Equal(t, []float64{1, 3}, counts.Totals(noon.Add(-10*time.Second), fake.now()), "to is not counted")
-	assert.Equal(t, []float64{1, 0}, counts.Totals(noon.Add(-10*time.Second), noon))
+	assert.Equal(t, map[string]float64{"errors": 2, "info": 3}, counts.Totals(noon.Add(-time.Minute), fake.now().Add(time.Second)))
+	assert.Equal(t, map[string]float64{"errors": 1, "info": 3}, counts.Totals(noon.Add(-10*time.Second), fake.now()), "to is not counted")
+	assert.Equal(t, map[string]float64{"errors": 1, "info": 0}, counts.Totals(noon.Add(-10*time.Second), noon))
 }

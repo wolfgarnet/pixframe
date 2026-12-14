@@ -263,6 +263,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.sold.Register(result.window)
+	result.events.Register(result.window)
 	result.finder = form.New(kit)
 	result.finder.Register(result.window)
 	home, err := os.UserHomeDir()
@@ -534,6 +535,15 @@ var keySections = []help.Section{
 		{Key: "click a name", Does: "in the legend: hide or show it"},
 		{Key: "t", Does: "the chart's numbers as a table, to sort, copy or export; t again, the chart"},
 		{Key: "esc", Does: "from the numbers back to the chart; a pick made by keys goes"},
+	}},
+	{Name: "Live", Keys: []help.Key{
+		{Key: "Live on the switch", Does: "made-up shop visits as they come, in place of the table"},
+		{Key: "+ -", Does: "a shorter or longer span of time, about the mouse"},
+		{Key: "ctrl+wheel", Does: "zoom in or out smoothly, about the mouse"},
+		{Key: "← →, wheel, drag", Does: "look back and forth: the graph pauses"},
+		{Key: "home", Does: "the oldest kept"},
+		{Key: "end, esc", Does: "follow the clock again"},
+		{Key: "click a name", Does: "in the legend: hide or show it"},
 	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},

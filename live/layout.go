@@ -45,11 +45,18 @@ type label struct {
 	align text.Align
 }
 
-// legendEntry is a series' swatch and name.
+// legendEntry is a series' swatch and name, and the whole entry, which a
+// click hides or shows the series by.
 type legendEntry struct {
 	series int
+	area   box
 	swatch box
 	name   label
+	hidden bool
+}
+
+func (area box) contains(x float64, y float64) bool {
+	return x >= area.left && x < area.right && y >= area.top && y < area.bottom
 }
 
 // point is a place on the plot.
@@ -87,13 +94,21 @@ type layout struct {
 	lines       []line
 	bars        []bar
 	message     string
+	// status says the graph is paused, at the right of the title's line.
+	status *label
+	// hovered is the stretch the mouse is over, -1 for none, and cross
+	// where a line down through it goes: at its point, or a bar's middle.
+	hovered int
+	cross   float64
 }
 
 // scene is what a layout is worked out from.
 type scene struct {
-	data  Stretches
-	kind  Kind
-	title string
+	data Stretches
+	// hidden say which series are hidden, in their order.
+	hidden []bool
+	kind   Kind
+	title  string
 	// yLabel says what a value is: "per 30 seconds".
 	yLabel string
 	// end is the time at the right edge, span the time shown, top the
@@ -101,25 +116,32 @@ type scene struct {
 	end  time.Time
 	span time.Duration
 	top  float64
-	// message, when set, is said over the plot, as "No events yet".
+	// message, when set, is said over the plot, as "No events yet";
+	// status, when set, at the right of the title's line.
 	message string
+	status  string
+	// mouse is where the mouse is, nil when off the graph.
+	mouse *point
 }
 
 // lay works out the graph's layout in an area.
 func lay(input scene, area box, measure metrics) layout {
 	scale := measure.scale
 	inner := area.grown(-padding * scale)
-	var result layout
+	result := layout{hovered: -1}
 	if inner.width() <= 0 || inner.height() <= 0 {
 		return result
 	}
 	top := inner.top
-	if input.title != "" {
+	if input.status != "" {
+		result.status = &label{text: input.status, x: inner.right, y: top, align: text.AlignEnd}
+	}
+	if input.title != "" || input.status != "" {
 		result.title = &label{text: input.title, x: inner.left, y: top}
 		top += measure.line * 1.3
 	}
 	if len(input.data.Series) >= 2 {
-		result.legend, top = layLegend(input.data.Series, inner, top, measure)
+		result.legend, top = layLegend(input.data.Series, input.hidden, inner, top, measure)
 	}
 	if input.yLabel != "" {
 		result.yLabel = &label{text: input.yLabel, x: inner.left, y: top}
@@ -138,7 +160,7 @@ func lay(input scene, area box, measure metrics) layout {
 	result.plot = box{inner.left + labelWidth + gap, top + measure.line/2, inner.right, plotBottom}
 	plot := result.plot
 	if plot.width() <= gap || plot.height() <= gap {
-		return layout{title: result.title, legend: result.legend, message: "Too small to show"}
+		return layout{title: result.title, status: result.status, legend: result.legend, message: "Too small to show", hovered: -1}
 	}
 	valueAt := func(value float64) float64 { return plot.bottom - value/input.top*plot.height() }
 	for index, tick := range values.Ticks() {
@@ -169,12 +191,47 @@ func lay(input scene, area box, measure metrics) layout {
 
 	result.message = input.message
 	result.placeMarks(input, timeAt, valueAt, scale)
+	if input.mouse != nil && input.message == "" {
+		result.hover(input, *input.mouse, timeAt)
+	}
 	return result
+}
+
+// hover finds the stretch under the mouse, while it is on the plot.
+func (result *layout) hover(input scene, mouse point, timeAt func(time.Time) float64) {
+	plot := result.plot
+	data := input.data
+	if !plot.contains(mouse.x, mouse.y) || data.Count == 0 || data.Step <= 0 {
+		return
+	}
+	at := input.end.Add(-time.Duration((plot.right - mouse.x) / plot.width() * float64(input.span)))
+	index := int(floorDivide(int64(at.Sub(data.Start)), int64(data.Step)))
+	if index < 0 || index >= data.Count {
+		return
+	}
+	result.hovered = index
+	if input.kind == Bars {
+		from := data.StretchStart(index)
+		result.cross = (timeAt(from) + timeAt(minTime(from.Add(data.Step), input.end))) / 2
+		return
+	}
+	result.cross = stretchX(data, index, input.end, timeAt)
+}
+
+// stretchX is where a stretch's point goes along the plot: its middle,
+// but for the stretch still counting, where the clock is, so a line runs
+// to now.
+func stretchX(data Stretches, index int, end time.Time, timeAt func(time.Time) float64) float64 {
+	middle := data.StretchStart(index).Add(data.Step / 2)
+	if index == data.Count-1 && data.Filling {
+		return timeAt(minTime(middle, end))
+	}
+	return timeAt(middle)
 }
 
 // layLegend flows the series' names along under the title, as many lines
 // as they take. It gives the entries and where the graph goes on below.
-func layLegend(series []SeriesCounts, inner box, top float64, measure metrics) ([]legendEntry, float64) {
+func layLegend(series []SeriesCounts, hidden []bool, inner box, top float64, measure metrics) ([]legendEntry, float64) {
 	scale := measure.scale
 	swatch := math.Round(measure.line * 0.55)
 	x, y := inner.left, top
@@ -187,8 +244,10 @@ func layLegend(series []SeriesCounts, inner box, top float64, measure metrics) (
 		middle := y + measure.line/2
 		entries = append(entries, legendEntry{
 			series: index,
+			area:   box{x, y, x + width, y + measure.line},
 			swatch: box{x, middle - swatch/2, x + swatch, middle + swatch/2},
 			name:   label{text: each.Name, x: x + swatch + 6*scale, y: y},
+			hidden: index < len(hidden) && hidden[index],
 		})
 		x += width + legendGap*scale
 	}
@@ -205,26 +264,23 @@ func (result *layout) placeMarks(input scene, timeAt func(time.Time) float64, va
 		return
 	}
 	last := data.Count - 1
-	stretchX := func(index int) float64 {
-		middle := data.StretchStart(index).Add(data.Step / 2)
-		if index == last && data.Filling {
-			return timeAt(minTime(middle, input.end))
-		}
-		return timeAt(middle)
-	}
+	pointX := func(index int) float64 { return stretchX(data, index, input.end, timeAt) }
 	base := make([]float64, data.Count)
 	for series, each := range data.Series {
+		if series < len(input.hidden) && input.hidden[series] {
+			continue
+		}
 		switch input.kind {
 		case Lines:
 			points := make([]point, data.Count)
 			for index, value := range each.Values {
-				points[index] = point{stretchX(index), valueAt(value)}
+				points[index] = point{pointX(index), valueAt(value)}
 			}
 			result.lines = append(result.lines, line{series: series, points: points, filling: data.Filling})
 		case Area:
 			upper, lower := make([]point, data.Count), make([]point, data.Count)
 			for index, value := range each.Values {
-				x := stretchX(index)
+				x := pointX(index)
 				lower[index] = point{x, valueAt(base[index])}
 				base[index] += value
 				upper[index] = point{x, valueAt(base[index])}

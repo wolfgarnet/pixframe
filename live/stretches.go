@@ -92,20 +92,22 @@ func StepFor(span time.Duration, bucket time.Duration, stretches int) time.Durat
 	return max(bucket, (wanted+bucket-1)/bucket*bucket)
 }
 
-// Totals are each series' count from one time up to another, in the
-// order of Names: what a graph's title adds up. Whole buckets are
-// counted, those that hold from up to the one before to.
-func (counts *Counts) Totals(from time.Time, to time.Time) []float64 {
+// Totals are each series' count from one time up to another, by name:
+// what a graph's title adds up. Whole buckets are counted, those that
+// hold from up to the one before to.
+func (counts *Counts) Totals(from time.Time, to time.Time) map[string]float64 {
 	counts.mutex.Lock()
 	defer counts.mutex.Unlock()
 	current := counts.number(counts.now())
 	first := max(counts.number(from), current-counts.buckets+1)
 	last := min(counts.number(to)-1, current)
-	totals := make([]float64, len(counts.series))
-	for index, each := range counts.series {
+	totals := make(map[string]float64, len(counts.series))
+	for _, each := range counts.series {
+		total := 0.0
 		for number := first; number <= last; number++ {
-			totals[index] += counts.value(each, number)
+			total += counts.value(each, number)
 		}
+		totals[each.name] = total
 	}
 	return totals
 }

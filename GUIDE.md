@@ -454,10 +454,32 @@ only once the counts have stayed under half its top for ten seconds,
 easing either way; `Still` moves the graph on only each `Interval`,
 rather than sliding with the clock. Series show in the order declared,
 then first recorded; past eight, the rest fold into Other. `SetSpan` and
-`SetKind` change the graph at once. `Counts.Stretches` and `Totals`
-give the numbers, for an app that shows them some other way. An app
-whose events are stored records them again at start, with their own
-times.
+`SetKind` change the graph at once, its scale with them.
+`Counts.Stretches` and `Totals` (by series name) give the numbers, for
+an app that shows them some other way. An app whose events are stored
+records them again at start, with their own times.
+
+`Register` the graph: Escape then follows the clock again, and the
+hand shows over its legend. The user moves it: `+` and `-` step
+through `Options.Spans` (a minute to a day, those the counts keep,
+when the app gives none), and Ctrl+wheel zooms smoothly between the
+shortest and the longest, a fifth a notch, a touchpad by as much as it
+moves. Either keeps the time under the mouse where it is, or with the
+mouse off the plot, the right edge. Zooming in left of now pauses the
+graph; zooming out past now stops at now and follows the clock again,
+so on a live graph it keeps the right edge. A span zoomed to is said
+rounded in the title, "in the last 8 minutes". `←` and `→`, the wheel, or a drag sideways look back and
+forth: the graph pauses there, its title gives the times it shows, and
+"Paused · End follows" shows at the right; counting goes on behind.
+`Home` goes to the oldest kept, `End` or Escape follows again, and
+reaching now follows by itself. A paused graph is kept within what the
+counts keep, moving up as old counts go. The mouse on the plot shows a
+tooltip with the stretch's times and each series' count, and their
+total when they stack; a click on a legend entry hides or shows that
+series, and the title's total and the scale leave it out. In code:
+`ShowUntil`, `Follow`, `Paused`, `Zoom`, `ZoomAt`, `ZoomBy`, `SetHidden`, `Hidden`; `Key`,
+`Typed`, `Wheel` and `Pointer` act as the keys and the mouse do, for
+tests.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
@@ -498,6 +520,9 @@ written whole or not at all), `notice`, `fonts`.
   or a goroutine and a poll.
 - **A chart takes the keys as a table does,** whenever nothing else
   does: the arrows, Enter and `t`. Showing a chart beside a table, set
+  `View.IgnoreKeys`, or both act on the arrows.
+- **A live graph takes keys too,** whenever nothing else does: `←`,
+  `→`, Home, End, `+` and `-`. Showing one beside a table, set
   `View.IgnoreKeys`, or both act on the arrows.
 - **One table per window.** A table has no focus: it takes the keys
   whenever no overlay or text box does. Two tables would both act, and

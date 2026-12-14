@@ -9,13 +9,17 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // Sizes before scaling, and strengths, as chart's.
 const (
-	lineWidth = 2
+	lineWidth     = 2
+	hoverRadius   = 4.5
+	tooltipRadius = 6
+	tooltipPad    = 8
 	// areaStrength is how strongly an area is filled; the stretch still
 	// counting is drawn at fillingStrength of its colour.
 	areaStrength    = 0.35
@@ -41,13 +45,10 @@ func (view *View) Render(screen *ebiten.Image) {
 	if laid.title != nil {
 		view.drawText(canvas, *laid.title, theme.Text)
 	}
-	for _, entry := range laid.legend {
-		radius := 2 * view.kit.Scale
-		view.path.Reset()
-		roundedBox(&view.path, entry.swatch, radius)
-		view.fill(canvas, view.seriesColour(entry.series))
-		view.drawText(canvas, entry.name, theme.Text)
+	if laid.status != nil {
+		view.drawText(canvas, *laid.status, theme.Accent)
 	}
+	view.drawLegend(canvas, &laid)
 	if laid.yLabel != nil {
 		view.drawText(canvas, *laid.yLabel, theme.Dim)
 	}
@@ -59,6 +60,7 @@ func (view *View) Render(screen *ebiten.Image) {
 		return
 	}
 	view.drawGrid(canvas, &laid)
+	view.drawHoverBand(canvas, &laid)
 	// Marks are kept to the plot, as the oldest stretch slides out past
 	// its left edge; a line's width above it, so a line at the top shows
 	// whole.
@@ -90,6 +92,168 @@ func (view *View) Render(screen *ebiten.Image) {
 	}
 	if laid.message != "" {
 		view.drawMessage(canvas, stdimage.Rect(int(plot.left), int(plot.top), int(plot.right), int(plot.bottom)), laid.message)
+	}
+	view.drawHoverPoints(canvas, &laid)
+	view.drawTooltip(canvas, &laid)
+}
+
+// drawLegend draws each series' swatch and name: a hidden series' swatch
+// as an outline and its name dim, the one under the mouse strong.
+func (view *View) drawLegend(canvas *ebiten.Image, laid *layout) {
+	theme := view.kit.Theme
+	for _, entry := range laid.legend {
+		colour := view.seriesColour(entry.series)
+		view.path.Reset()
+		roundedBox(&view.path, entry.swatch, 2*view.kit.Scale)
+		name := theme.Text
+		if entry.hidden {
+			view.strokeWidth(canvas, colour, max(1, view.kit.Scale))
+			name = theme.Dim
+		} else {
+			view.fill(canvas, colour)
+		}
+		if view.pointer.inside && entry.area.contains(float64(view.pointer.at.X), float64(view.pointer.at.Y)) {
+			name = theme.Strong
+		}
+		view.drawText(canvas, entry.name, name)
+	}
+}
+
+// drawHoverBand shades the stretch under the mouse behind bars, or draws
+// a line down through it for lines and areas.
+func (view *View) drawHoverBand(canvas *ebiten.Image, laid *layout) {
+	if laid.hovered < 0 {
+		return
+	}
+	theme := view.kit.Theme
+	plot := laid.plot
+	if view.options.Kind == Bars {
+		data := view.data
+		width := plot.width() * float64(data.Step) / float64(view.options.Span)
+		left := max(plot.left, laid.cross-width/2)
+		right := min(plot.right, laid.cross+width/2)
+		vector.FillRect(canvas, float32(left), float32(plot.top), float32(right-left), float32(plot.height()), tint(theme.ListFocused, theme.Background, 0.6), false)
+		return
+	}
+	width := float32(max(1, math.Round(view.kit.Scale)))
+	vector.FillRect(canvas, float32(math.Round(laid.cross)), float32(plot.top), width, float32(plot.height()), tint(theme.Dim, theme.Background, 0.5), false)
+}
+
+// drawHoverPoints marks each line's point at the stretch under the mouse,
+// a ring of the background setting it off the line.
+func (view *View) drawHoverPoints(canvas *ebiten.Image, laid *layout) {
+	if laid.hovered < 0 {
+		return
+	}
+	scale := view.kit.Scale
+	for _, placed := range laid.lines {
+		if laid.hovered >= len(placed.points) {
+			continue
+		}
+		at := placed.points[laid.hovered]
+		vector.FillCircle(canvas, float32(at.x), float32(at.y), float32((hoverRadius+lineWidth)*scale), view.kit.Theme.Background, true)
+		vector.FillCircle(canvas, float32(at.x), float32(at.y), float32(hoverRadius*scale), view.seriesColour(placed.series), true)
+	}
+}
+
+// tooltipRow is a line of the tooltip: a series' colour, name and count.
+type tooltipRow struct {
+	colour color.Color
+	name   string
+	value  string
+}
+
+// tooltip is what the tooltip says about the stretch under the mouse:
+// when it was, and each series' count then, with their total when they
+// stack.
+func (view *View) tooltip(laid *layout) (string, []tooltipRow) {
+	index := laid.hovered
+	data := view.data
+	if index < 0 || index >= data.Count {
+		return "", nil
+	}
+	from := data.StretchStart(index)
+	layout := "15:04:05"
+	if from.Format("2006-01-02") != view.end(view.counts.Now()).Format("2006-01-02") {
+		layout = "Jan 2 15:04:05"
+	}
+	title := from.Format(layout) + " – " + from.Add(data.Step).Format("15:04:05")
+	if index == data.Count-1 && data.Filling {
+		title += ", still counting"
+	}
+	var rows []tooltipRow
+	total, shown := 0.0, 0
+	for series, each := range data.Series {
+		if view.hidden[each.Name] {
+			continue
+		}
+		total += each.Values[index]
+		shown++
+		rows = append(rows, tooltipRow{colour: view.seriesColour(series), name: each.Name, value: chart.FormatValue(each.Values[index])})
+	}
+	if view.options.Kind != Lines && shown > 1 {
+		rows = append(rows, tooltipRow{name: "Total", value: chart.FormatValue(total)})
+	}
+	return title, rows
+}
+
+// drawTooltip draws the tooltip as a card beside the mouse, kept inside
+// the graph.
+func (view *View) drawTooltip(canvas *ebiten.Image, laid *layout) {
+	title, rows := view.tooltip(laid)
+	if title == "" {
+		return
+	}
+	theme := view.kit.Theme
+	scale := view.kit.Scale
+	line := view.lineHeight()
+	measure := func(value string) float64 { return text.Advance(value, *view.face) }
+	swatch := math.Round(line * 0.45)
+	nameWidth, valueWidth := 0.0, 0.0
+	for _, row := range rows {
+		nameWidth = max(nameWidth, measure(row.name))
+		valueWidth = max(valueWidth, measure(row.value))
+	}
+	pad := tooltipPad * scale
+	width := max(measure(title), swatch+6*scale+nameWidth+3*pad+valueWidth) + 2*pad
+	height := float64(len(rows)+1)*line + 2*pad - line*0.25
+	rect := view.widget.Rect
+	fromX, fromY := float64(view.pointer.at.X), float64(view.pointer.at.Y)
+	x, y := fromX+16*scale, fromY+16*scale
+	if x+width > float64(rect.Max.X) {
+		x = fromX - 16*scale - width
+	}
+	if y+height > float64(rect.Max.Y) {
+		y = float64(rect.Max.Y) - height
+	}
+	x, y = max(x, float64(rect.Min.X)), max(y, float64(rect.Min.Y))
+	card := box{x, y, x + width, y + height}
+	radius := tooltipRadius * scale
+	view.path.Reset()
+	roundedBox(&view.path, card, radius)
+	view.fill(canvas, theme.Border)
+	border := max(1, math.Round(scale))
+	view.path.Reset()
+	roundedBox(&view.path, card.grown(-border), radius-border)
+	view.fill(canvas, theme.TooltipBackground)
+
+	top := y + pad - line*0.25
+	view.drawText(canvas, label{text: title, x: x + pad, y: top}, theme.Strong)
+	for _, row := range rows {
+		top += line
+		nameX := x + pad
+		ink := theme.Text
+		if row.colour != nil {
+			middle := top + line/2
+			view.path.Reset()
+			roundedBox(&view.path, box{nameX, middle - swatch/2, nameX + swatch, middle + swatch/2}, 2*scale)
+			view.fill(canvas, row.colour)
+		} else {
+			ink = theme.Strong
+		}
+		nameX += swatch + 6*scale
+		view.drawText(canvas, label{text: row.name, x: nameX, y: top}, ink)
+		view.drawText(canvas, label{text: row.value, x: x + width - pad, y: top, align: text.AlignEnd}, ink)
 	}
 }
 
@@ -196,10 +360,14 @@ func (view *View) fill(canvas *ebiten.Image, colour color.Color) {
 }
 
 func (view *View) stroke(canvas *ebiten.Image, colour color.Color) {
+	view.strokeWidth(canvas, colour, lineWidth*view.kit.Scale)
+}
+
+func (view *View) strokeWidth(canvas *ebiten.Image, colour color.Color, width float64) {
 	options := &vector.DrawPathOptions{AntiAlias: true}
 	options.ColorScale.ScaleWithColor(colour)
 	vector.StrokePath(canvas, &view.path, &vector.StrokeOptions{
-		Width: float32(lineWidth * view.kit.Scale), LineCap: vector.LineCapRound, LineJoin: vector.LineJoinRound,
+		Width: float32(width), LineCap: vector.LineCapRound, LineJoin: vector.LineJoinRound,
 	}, options)
 }
 
