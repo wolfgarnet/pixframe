@@ -346,6 +346,9 @@ paste, pasted text on one line, and Ctrl+Z undoes, Ctrl+Y or
 Shift+Ctrl+Z redoes.
 `Open(form, submit)`: submit gets checked `Values` after the form has
 closed, so it can start a query or open details.
+A text field's `Browse` picks its value elsewhere, as a file: ctrl+o or
+a click on the "…" at its end calls it with the field's text, and what
+it puts back replaces the text. The form waits under what it opens.
 
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
@@ -371,8 +374,28 @@ for the format (CSV, JSON, Markdown, text), the rows (marked or all
 shown), the columns (all at first, then the last pick) and where to (the
 kit's clipboard or a file), and reports through `Options.Done`. `SetLast`
 gives it a last answer to start from, as one kept from an earlier run,
-and `Options.Answered` reports each answer. `Write`
-and `WriteColumns` do it without the dialog.
+and `Options.Answered` reports each answer. With `Options.Files`, the
+File field browses for where to save. `Write` and `WriteColumns` do it
+without the dialog.
+
+**Files** (`files`): a dialog to open a file, save one, or pick a
+folder, drawn in the theme, not the desktop's. Make one `files.New(kit)`
+and `Register` it after any form that opens it, so it shows over the
+form. `Open(Request{Kind, Title, Folder, Name, Extensions}, chosen)`:
+`PickFile`, `SaveFile` (a name field under the list) or `PickFolder`
+(only folders); `chosen` gets a clean absolute path, and nothing when
+cancelled. `Extensions` list only those files, and a name saved without
+one gets the first. Folders come first, then files, by name; hidden ones
+show with ctrl+h. Above the list, a row of places (home, the folder it
+started in, the app's `Places`; alt+1 to 9) and the folder's path, whose
+parts go there with a click. Enter goes into a folder or takes a file,
+Backspace or alt+↑ goes up, a letter jumps to a name, ctrl+l types a
+path, a double click opens; picking a folder, ctrl+Enter or Choose takes
+the folder shown. Saving, typing goes to the name, ↑ ↓ still move in
+the list, Tab takes the marked file's name, a folder's name goes into
+it, and saving over a file asks first. A folder that can't be read says
+why and the dialog stays. `Read`, `Resolve` and `Size` are the parts
+it uses.
 
 **Column filters** (`table.ColumnFilter`, `filter`): `SetColumnFilter`
 filters by one column, as well as by the text filter: values left out,

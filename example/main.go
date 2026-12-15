@@ -36,6 +36,7 @@ import (
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
+	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/keys"
@@ -107,6 +108,7 @@ type example struct {
 	allSales []table.Row
 	finder   *form.Modal
 	exporter *export.Dialog
+	picker   *files.Dialog
 	// charter shows the sales shown, or marked, as a chart over the window.
 	charter *chart.Dialog
 	// lastFind is what was asked last, so Find starts from it.
@@ -305,11 +307,16 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	if err != nil {
 		home = "."
 	}
+	// Over the forms, as Export's File field opens it.
+	result.picker = files.New(kit)
+	result.picker.Places = []files.Place{{Name: "Temporary", Path: os.TempDir()}}
+	result.picker.Register(result.window)
 	// The export asks in the same modal as Find; one form shows at a time.
 	result.exporter = export.NewDialog(kit, result.finder, result.sales, export.Options{
 		Title:     "Export sales",
 		Name:      "sales",
 		Directory: home,
+		Files:     result.picker,
 		Done: func(message string, err error) {
 			// A failed export can be tried again: a passing notice, as a
 			// problem would stay and hide every notice after it.
@@ -614,6 +621,7 @@ func (example *example) menuList() []menu.Menu {
 		{Name: "&File", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Press", Run: example.press}),
 			menu.Action(pixframe.Action{Name: "Work", Run: example.startWork}),
+			menu.Action(pixframe.Action{Name: "Pick a folder…", Run: example.pickFolder}),
 			menu.Separator,
 			menu.Action(pixframe.Action{Name: "Quit", Key: "ctrl+q", Run: example.window.Quit}),
 		}},
@@ -668,6 +676,13 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
 		}},
 	}
+}
+
+// pickFolder asks for a folder and says which was picked.
+func (example *example) pickFolder() {
+	example.picker.Open(files.Request{Kind: files.PickFolder}, func(path string) {
+		example.window.Notices.Notify("Picked " + path)
+	})
 }
 
 // showChart shows the sales the table shows as a chart of a kind, in

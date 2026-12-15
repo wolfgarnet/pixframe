@@ -37,6 +37,11 @@ const (
 // what is wrong, or "". Description says what the field is for, in a
 // sentence or two; it shows under the fields while the field has focus. A
 // Required field's label is marked with a star before anything is typed.
+//
+// Browse, on a field that is typed in, picks its value elsewhere, as a
+// file from a dialog: the form calls it on ctrl+o, or a click on the "…"
+// at the field's end, with the field's text; put sets the text. The form
+// waits meanwhile under what Browse opens.
 type Field struct {
 	Name        string
 	Label       string
@@ -48,6 +53,7 @@ type Field struct {
 	Picker      Picker
 	Required    bool
 	Check       func(value string) string
+	Browse      func(current string, put func(value string))
 }
 
 // picks says whether a field is picked from its Choices rather than typed.

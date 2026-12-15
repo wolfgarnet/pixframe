@@ -501,3 +501,44 @@ func TestRequiredFieldsAreMarked(t *testing.T) {
 	modal.Open(required, func(Values) {})
 	assert.NotContains(t, modal.hint(), "*")
 }
+
+func TestBrowse(t *testing.T) {
+	modal := testModal(t)
+	var asked []string
+	var putBack func(value string)
+	browse := func(current string, put func(value string)) {
+		asked = append(asked, current)
+		putBack = put
+	}
+	var got Values
+	modal.Open(Form{Fields: []Field{
+		{Name: "file", Label: "File", Kind: Text, Value: "a.csv", Browse: browse},
+		{Name: "team", Label: "Team", Kind: Choice, Choices: []string{"blue"}, Browse: browse},
+	}}, func(values Values) { got = values })
+	assert.Contains(t, modal.hint(), "ctrl+o: browse")
+
+	modal.Key(ebiten.KeyO, pixframe.Modifiers{Control: true})
+	require.Equal(t, []string{"a.csv"}, asked, "ctrl+o browses with the field's text")
+	putBack("/tmp/b.csv")
+	assert.Equal(t, "/tmp/b.csv", modal.Text(0))
+
+	layout := modal.layOut()
+	button := modal.browseBox(0, layout.fields[0])
+	require.False(t, button.Empty())
+	assert.Equal(t, pixframe.CursorPointer, modal.CursorAt(button.Min.Add(stdimage.Pt(2, 2))))
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	clickAt(modal, button.Min.Add(stdimage.Pt(2, 2)))
+	assert.Equal(t, 0, modal.Focused(), "a click on the button focuses its field")
+	assert.Equal(t, []string{"a.csv", "/tmp/b.csv"}, asked)
+
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyO, pixframe.Modifiers{Control: true})
+	assert.Len(t, asked, 2, "a choice doesn't browse")
+	assert.True(t, modal.browseBox(1, layout.fields[1]).Empty())
+	modal.draw(ebiten.NewImage(1000, 800))
+
+	modal.Submit()
+	assert.Equal(t, "/tmp/b.csv", got["file"])
+	putBack("/late.csv")
+	assert.False(t, modal.IsOpen(), "a path put back after the form closed goes nowhere")
+}

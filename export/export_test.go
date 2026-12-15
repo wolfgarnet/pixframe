@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/look"
@@ -209,4 +210,34 @@ func TestWriteUsesTheOutText(t *testing.T) {
 			assert.NotContains(t, string(data), "1234", "a masked number")
 		})
 	}
+}
+
+func TestTheFileFieldBrowses(t *testing.T) {
+	dialog, modal, _, _, reports := testDialog(t)
+	dialog.Open()
+	assert.Nil(t, dialog.browse(), "no files dialog: nothing to browse with")
+	modal.Close()
+
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	picker := files.New(widgets.Kit{Theme: &theme, Scale: 1, Text: &face})
+	dialog.Options.Files = picker
+	dialog.Open()
+	for range 4 {
+		modal.Key(ebiten.KeyTab, pixframe.Modifiers{}) // to the file
+	}
+	modal.Key(ebiten.KeyO, pixframe.Modifiers{Control: true})
+	require.True(t, picker.IsOpen())
+	assert.Equal(t, dialog.Options.Directory, picker.Folder(), "it starts in the directory")
+	assert.Equal(t, "people", picker.Field())
+	picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	assert.False(t, picker.IsOpen())
+	assert.Equal(t, filepath.Join(dialog.Options.Directory, "people"), modal.Text(4))
+
+	modal.Key(ebiten.KeyArrowUp, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyArrowRight, pixframe.Modifiers{}) // to a file
+	require.True(t, modal.Submit())
+	assert.Equal(t, "Wrote 3 rows as CSV to "+filepath.Join(dialog.Options.Directory, "people.csv"), (*reports)[0])
 }

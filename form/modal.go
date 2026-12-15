@@ -103,6 +103,9 @@ func (modal *Modal) CursorAt(point stdimage.Point) pixframe.Cursor {
 		if point.In(box) && modal.form.Fields[index].Kind == Choice {
 			return pixframe.CursorPointer
 		}
+		if point.In(modal.browseBox(index, box)) {
+			return pixframe.CursorPointer
+		}
 	}
 	return pixframe.CursorDefault
 }
@@ -481,6 +484,10 @@ func (modal *Modal) shortcut(key ebiten.Key, modifiers pixframe.Modifiers) bool 
 	if modal.ListOpen() || len(modal.edits) == 0 {
 		return true
 	}
+	if key == ebiten.KeyO {
+		modal.Browse(modal.focus)
+		return true
+	}
 	if modal.form.Fields[modal.focus].picks() {
 		if key == ebiten.KeyV {
 			modal.typeText(oneLine(modal.kit.Paste()))
@@ -557,7 +564,7 @@ func (modal *Modal) update() {
 	}
 	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab,
-		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY} {
+		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY, ebiten.KeyO} {
 		if inpututil.IsKeyJustPressed(key) {
 			modal.Key(key, modifiers)
 			if !modal.IsOpen() {
@@ -650,6 +657,11 @@ func (modal *Modal) click(point stdimage.Point, extend bool) {
 		if !point.In(box) {
 			continue
 		}
+		if point.In(modal.browseBox(index, box)) {
+			modal.moveFocus(index - modal.focus)
+			modal.Browse(index)
+			return
+		}
 		if index != modal.focus {
 			modal.moveFocus(index - modal.focus)
 			modal.lastClick = -doubleClickTicks
@@ -717,6 +729,41 @@ func (modal *Modal) inField(point stdimage.Point) bool {
 		}
 	}
 	return false
+}
+
+// browses says whether a field picks its value with Browse.
+func (modal *Modal) browses(index int) bool {
+	field := modal.form.Fields[index]
+	return field.Browse != nil && !field.picks()
+}
+
+// Browse calls a field's Browse, if it has one, with its text; what it
+// puts back replaces the text, while the same form is open.
+func (modal *Modal) Browse(index int) {
+	if !modal.IsOpen() || index < 0 || index >= len(modal.edits) || !modal.browses(index) {
+		return
+	}
+	form := modal.form
+	modal.form.Fields[index].Browse(modal.Text(index), func(value string) {
+		if modal.form != form {
+			return
+		}
+		modal.edits[index].SetText(value)
+		modal.edits[index].Move(textedit.TextEnd, false)
+		modal.problems[index] = ""
+	})
+}
+
+// browseMark is on the button at the end of a field that browses.
+const browseMark = "…"
+
+// browseBox is the button at the end of a field that browses, or empty.
+func (modal *Modal) browseBox(index int, box stdimage.Rectangle) stdimage.Rectangle {
+	if !modal.browses(index) {
+		return stdimage.Rectangle{}
+	}
+	width := int(text.Advance(browseMark, *modal.face) + 2*modal.inset())
+	return stdimage.Rect(box.Max.X-width, box.Min.Y, box.Max.X, box.Max.Y)
 }
 
 // geometry -----------------------------------------------------------
@@ -888,6 +935,9 @@ func (modal *Modal) label(field Field) string {
 // when a field has one.
 func (modal *Modal) hint() string {
 	hint := "Enter: " + strings.ToLower(modal.submitName()) + " · Tab: next field · Esc: cancel"
+	if len(modal.edits) > 0 && modal.browses(modal.focus) {
+		hint += " · ctrl+o: browse"
+	}
 	for _, field := range modal.form.Fields {
 		if field.Required {
 			return hint + " · *: needed"
@@ -905,7 +955,11 @@ func (modal *Modal) submitName() string {
 
 // scrolled is the first character shown in a field, so its caret shows.
 func (modal *Modal) scrolled(index int, box stdimage.Rectangle) int {
-	columns := max(1, int((float64(box.Dx())-2*modal.inset())/modal.character()))
+	room := float64(box.Dx()) - 2*modal.inset()
+	if browse := modal.browseBox(index, box); !browse.Empty() {
+		room -= float64(browse.Dx())
+	}
+	columns := max(1, int(room/modal.character()))
 	return max(0, modal.caretColumn(index)-columns+1)
 }
 
@@ -974,6 +1028,10 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 				fill(canvas, stdimage.Rect(int(left), int(top+2*modal.scale()), int(right), int(top+modal.lineHeight()-2*modal.scale())), theme.Selection)
 			}
 			modal.drawTextIn(canvas, string([]rune(value)[start:]), *modal.mono, textLeft, top, theme.Text)
+		}
+		if browse := modal.browseBox(index, box); !browse.Empty() {
+			fill(screen, browse, theme.Raised)
+			modal.drawText(screen, browseMark, float64(browse.Min.X)+modal.inset(), top, theme.Text)
 		}
 		if index == modal.focus && !field.picks() {
 			x := textLeft + float64(modal.caretColumn(index)-modal.scrolled(index, box))*modal.character()

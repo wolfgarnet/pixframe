@@ -448,3 +448,26 @@ func TestAppleIcon(t *testing.T) {
 	assert.Greater(t, leafGreen, red/2, "with a green leaf")
 	assert.Len(t, pixframe.IconSizes(icon), 7, "every size up to its own")
 }
+
+// Export's File field browses, over the form, and a folder is picked from the File menu.
+func TestFilesDialog(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.exporter.Open()
+	for range 4 {
+		example.finder.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	}
+	example.finder.Key(ebiten.KeyO, pixframe.Modifiers{Control: true})
+	require.True(t, example.picker.IsOpen())
+	assert.Equal(t, "sales", example.picker.Field())
+	assert.True(t, example.finder.IsOpen(), "the form waits under it")
+	example.picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	assert.Contains(t, example.finder.Text(4), "sales", "the path goes in the field")
+	example.finder.Close()
+
+	example.pickFolder()
+	require.True(t, example.picker.IsOpen())
+	folder := example.picker.Folder()
+	example.picker.Key(ebiten.KeyEnter, pixframe.Modifiers{Control: true})
+	assert.Equal(t, "Picked "+folder, example.window.Notices.Notice())
+}

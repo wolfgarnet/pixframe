@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wolfgarnet/pixframe/atomicfile"
+	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/widgets"
@@ -25,13 +26,15 @@ const (
 // its extension, Directory where a file goes unless a full path is given.
 // Done says how it went, for the status bar. Answered is given each
 // answer the form is submitted with, so an app can keep it for its next
-// run and give it back with SetLast.
+// run and give it back with SetLast. Files, when set, is the dialog the
+// File field browses with, to save a file; registered over the form.
 type Options struct {
 	Title     string
 	Name      string
 	Directory string
 	Done      func(message string, err error)
 	Answered  func(values form.Values)
+	Files     *files.Dialog
 }
 
 // Dialog asks how to export a table, and remembers the answer for next
@@ -100,10 +103,26 @@ func (dialog *Dialog) Open() {
 			{Name: "columns", Label: "Columns", Kind: form.Checklist, Choices: names, Value: form.JoinPicked(picked...), Required: true,
 				Description: "Space or a click opens the list; there, space or a click picks a column or leaves it out."},
 			{Name: "to", Label: "To", Kind: form.Choice, Picker: form.Stepper, Choices: []string{clipboard, file}, Value: last["to"]},
-			{Name: "file", Label: "File", Kind: form.Text, Value: last["file"],
+			{Name: "file", Label: "File", Kind: form.Text, Value: last["file"], Browse: dialog.browse(),
 				Hint: strings.TrimSuffix(dialog.Path(Text, ""), Text.Extension()) + ".…"},
 		},
 	}, dialog.export)
+}
+
+// browse is the File field's Browse: the files dialog, saving, in the
+// folder of the file typed, or the directory; nil without a dialog.
+func (dialog *Dialog) browse() func(current string, put func(value string)) {
+	if dialog.Options.Files == nil {
+		return nil
+	}
+	return func(current string, put func(value string)) {
+		folder, name := dialog.directory(), dialog.Options.Name
+		if typed := strings.TrimSpace(current); typed != "" {
+			path := files.Resolve(dialog.directory(), typed)
+			folder, name = filepath.Dir(path), filepath.Base(path)
+		}
+		dialog.Options.Files.Open(files.Request{Kind: files.SaveFile, Title: "Export to", Folder: folder, Name: name}, put)
+	}
 }
 
 // directory is where a file goes unless a full path is given.
