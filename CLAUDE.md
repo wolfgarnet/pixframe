@@ -20,7 +20,7 @@ The tests start ebiten and need a display; use `xvfb-run` without one.
 
 ```
 pixframe       Window: the loop, overlays, Escape, polls, blocks, effects;
-               Action, Modifiers, Cursor
+               Action, Modifiers, Cursor, the app's icon
 atomicfile/    files written whole or not at all
 clip/          clipboard
 palette/       fuzzy matching for a command line

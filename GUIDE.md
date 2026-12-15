@@ -207,8 +207,28 @@ sales.Register(window)                   // a table
 forms.Register(window)
 details.Register(window)
 
-ebiten.RunGame(window)
+pixframe.SetIcon(icon)                   // the app's icon, not a gear
+ebiten.RunGameWithOptions(window, &ebiten.RunGameOptions{X11ClassName: "myapp"})
 ```
+
+**The app's icon.** `pixframe.SetIcon(image)` gives the window its icon
+in the taskbar, the dock and the window switcher; without one, Linux
+shows a gear. Give one square image of 256 pixels or more, as a PNG
+embedded with `//go:embed` and read with `png.Decode`: the sizes
+desktops ask for are made from it (`pixframe.IconSizes`). macOS has no
+window icons: there the app bundle's icon shows.
+
+On Linux the window's X11 class, `X11ClassName`, is how a desktop matches
+the window to its launcher; left out, every ebiten app is
+"Ebitengine-Application" and they share one place in the dock. Name it
+after the app. GNOME takes the dock's icon only from a launcher, never
+from the window, and shows a gear without one; KDE prefers the
+launcher's too. Install a `myapp.desktop` in
+`~/.local/share/applications` with `StartupWMClass=myapp` and `Icon=` an
+icon file's path, and the window shows that icon, pinned or not. A
+program started by a snap is counted as the snap's, whatever its class:
+with Go from the snap, `go run` shows a gear, and the built binary run
+on its own shows the icon.
 
 Build the whole app in a constructor that returns it without running
 it, and takes the clipboard, as `newExample` does: `main` gives it

@@ -435,3 +435,16 @@ func TestTotalsFloatOverTheTable(t *testing.T) {
 	example.showTable()
 	assert.Len(t, example.dock.Chips(), 1)
 }
+
+func TestAppleIcon(t *testing.T) {
+	icon := appleIcon()
+	assert.Equal(t, iconSize, icon.Bounds().Dx())
+	_, _, _, corner := icon.At(2, 2).RGBA()
+	assert.Zero(t, corner, "clear round the apple")
+	red, green, _, middle := icon.At(150, 170).RGBA()
+	assert.Equal(t, uint32(0xffff), middle, "the body is solid")
+	assert.Greater(t, red, green, "and red")
+	_, leafGreen, _, _ := icon.At(172, 58).RGBA()
+	assert.Greater(t, leafGreen, red/2, "with a green leaf")
+	assert.Len(t, pixframe.IconSizes(icon), 7, "every size up to its own")
+}

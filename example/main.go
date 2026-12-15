@@ -55,7 +55,10 @@ func main() {
 	}
 	ebiten.SetWindowSize(800, 500)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	if err := ebiten.RunGame(example.window); err != nil {
+	pixframe.SetIcon(appleIcon())
+	// The class is what a Linux desktop matches the window to its
+	// launcher by: without one, every ebiten app shares one.
+	if err := ebiten.RunGameWithOptions(example.window, &ebiten.RunGameOptions{X11ClassName: "pixframe-example"}); err != nil {
 		log.Fatal(err)
 	}
 }
