@@ -19,8 +19,9 @@ The tests start ebiten and need a display; use `xvfb-run` without one.
 ## Layout
 
 ```
-pixframe       Window: the loop, overlays, Escape, polls, blocks, effects;
-               Action, Modifiers, Cursor, the app's icon
+pixframe       Window: the loop, overlays, Escape, polls, blocks, effects,
+               the title, unsaved work asked about before quitting, its
+               questions; Action, Modifiers, Cursor, the app's icon
 atomicfile/    files written whole or not at all
 clip/          clipboard
 palette/       fuzzy matching for a command line
@@ -35,7 +36,8 @@ table/         typed rows: sort, filter, groups with sums, marks, links
 filter/        a column's filter: values to pick, ranges, text
 form/          modal forms of typed fields that check what was typed
 export/        a table's rows as JSON, CSV, Markdown or text; its dialog
-files/         dialogs to open a file, save one, or pick a folder
+files/         dialogs to open a file, save one, or pick a folder; the
+               recent files
 chart/         charts of typed data in the theme's colours; links
 live/          events counted as they happen, and graphed on a clock
 panel/         floating panels over the app, that don't block it
@@ -44,7 +46,7 @@ keys/          shortcuts by physical key, characters as typed
 dropdown/      a button that opens a list of choices beneath it
 widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                segmented switch, colour picker, tabs, cards and chips,
-               a flow layout, strips over a canvas
+               a flow layout, strips over a canvas, a question
 textedit/      multi-line text: the model, and its widget in editor/
 example/       the smallest app on the framework; built by its test
 docs/          living specs

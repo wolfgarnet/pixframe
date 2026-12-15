@@ -1,6 +1,6 @@
 # Files: dialogs, unsaved work, recent files
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. All phases done.
 
 ## Goal
 An app that works on files lets the user pick them, not type them: a
@@ -83,9 +83,10 @@ guard and the title go in the window, next to quitting.
 - **Before replacing work.** `Window.ConfirmUnsaved(title, button, proceed)`
   runs proceed at once when nothing is unsaved, and asks otherwise, in
   the same words: for opening another file over one being edited.
-- **The question** is a small overlay of its own, `widgets.Ask`: a title,
-  text, and two buttons, Enter for the first and Escape for "Stay".
-  Others can use it.
+- **The question** is `widgets.Ask`: a title, text, and two buttons,
+  Enter for yes and Escape for no. The window shows it with
+  `Window.Ask`, over every overlay. A `Risky` question, as quitting
+  unsaved, takes Enter as no: yes is its button or its first letter.
 
 ### Recent files (phase 2)
 - `files.Recent` keeps paths, newest first, the same one once, at most
@@ -109,7 +110,7 @@ guard and the title go in the window, next to quitting.
   one, picking a folder; the list, places, path, keys, mouse, hidden
   files, replace asked. `form` `Browse`; export browses. The example's
   folder pick. Tests, `GUIDE.md`.
-- [ ] **Phase 2 — Unsaved work and recent files.** `SetTitle` and its
+- [x] **Phase 2 — Unsaved work and recent files.** `SetTitle` and its
   mark, `Unsaved`, quitting asks (keys, `Quit`, the close button),
   `QuitNow`, `ConfirmUnsaved`, `widgets.Ask`; `files.Recent` and its
   menu items. The example's Notes tab. Tests, `GUIDE.md`.
@@ -130,13 +131,28 @@ guard and the title go in the window, next to quitting.
   example adds the temporary folder as a place of its own. In code:
   `Read`, `Listing`, `Resolve`, `Size`, `Go`, `Up`, `Mark`, `SetHidden`,
   `Enter`, `Choose`, `Activate`; the form's `Modal.Browse`.
+- Phase 2: the question can't be an overlay an app registers, as
+  `widgets` doesn't know the window: the window keeps it, as `Ask`, and
+  `TopOverlay` gives it first, so it takes the input and the cursor over
+  any overlay. Enter on a risky question answers no, so a reflex Enter
+  after ctrl+q loses nothing (the plan had Enter for the first button).
+  The close button is taken (`SetWindowClosingHandled`) only once
+  `Unsaved` is set, and asks even over an overlay; keys ask only where
+  they quit before, with no overlay up. `QuitNow` ends even under an
+  overlay. In code: `Title`, `UnsavedMark`, `Asking`, `Answer`.
+  The example's notes are in the side pane, under Garden; ctrl+s saves
+  them, also while writing, and a click outside gives the keys back.
+  The editor (`textedit/editor`) now adds a line on Enter when it has no
+  `Submit`; before, Enter did nothing there.
 
 ## Open questions
 - Should quitting with unsaved work offer "Save and quit" too? It would
-  need the app's save, which may itself ask for a name. Planned without:
+  need the app's save, which may itself ask for a name. Built without:
   "Quit" or "Stay".
 
 ## Revision history
 - v1 (2026-12-15): planned, from Pixel Master Pro's editor.
 - v2 (2026-12-15): places as a row, decided. Phase 1 done; Choose takes
   the folder shown.
+- v3 (2026-12-15): phase 2 done; the window keeps the question, and a
+  risky one takes Enter as no.

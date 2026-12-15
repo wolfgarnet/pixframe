@@ -46,6 +46,7 @@ import (
 	"github.com/wolfgarnet/pixframe/panel"
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/textedit/editor"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -109,6 +110,12 @@ type example struct {
 	finder   *form.Modal
 	exporter *export.Dialog
 	picker   *files.Dialog
+	// notes are written in the Notes tab and kept in notesPath; notesSaved
+	// is what the file holds, and recent the files opened or saved.
+	notes      *editor.Editor
+	notesPath  string
+	notesSaved string
+	recent     files.Recent
 	// charter shows the sales shown, or marked, as a chart over the window.
 	charter *chart.Dialog
 	// lastFind is what was asked last, so Find starts from it.
@@ -348,6 +355,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			result.exporter.Open()
 		case keys.ControlPressed(ebiten.KeyG):
 			result.charter.Open()
+		case keys.ControlPressed(ebiten.KeyS):
+			result.saveNotes()
 		}
 	})
 	// The details lie over the help, so a link followed from a page of
@@ -542,7 +551,8 @@ var keySections = []help.Section{
 		{Key: "alt+letter, F10", Does: "open a menu"},
 		{Key: "alt", Does: "light the menu bar; then a menu's letter opens it"},
 		{Key: "esc esc", Does: "quit"},
-		{Key: "ctrl+q", Does: "quit"},
+		{Key: "ctrl+q", Does: "quit; with unsaved notes, it asks first"},
+		{Key: "ctrl+s", Does: "save the notes"},
 	}},
 	{Name: "Fruit", Keys: []help.Key{
 		{Key: "click", Does: "show a fruit's details; links open more, on top"},
@@ -619,6 +629,12 @@ func (example *example) menuList() []menu.Menu {
 	}
 	return []menu.Menu{
 		{Name: "&File", Items: []menu.Item{
+			menu.Action(pixframe.Action{Name: "New notes", Run: example.newNotes}),
+			menu.Action(pixframe.Action{Name: "Open notes…", Run: example.openNotes}),
+			{Name: "Open recent", Items: example.recent.Items(example.openRecent)},
+			menu.Action(pixframe.Action{Name: "Save notes", Key: "ctrl+s", Run: example.saveNotes}),
+			menu.Action(pixframe.Action{Name: "Save notes as…", Run: example.saveNotesAs}),
+			menu.Separator,
 			menu.Action(pixframe.Action{Name: "Press", Run: example.press}),
 			menu.Action(pixframe.Action{Name: "Work", Run: example.startWork}),
 			menu.Action(pixframe.Action{Name: "Pick a folder…", Run: example.pickFolder}),
@@ -894,6 +910,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	tabs.Add(widgets.Tab{Label: "List", Value: "list", Group: "Fruit", Page: example.list})
 	tabs.Add(widgets.Tab{Label: "Card", Value: "card", Group: "Fruit", Page: example.card})
 	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: plants})
+	tabs.Add(widgets.Tab{Label: "Notes", Value: "notes", Group: "Garden", Page: example.makeNotes(kit)})
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }

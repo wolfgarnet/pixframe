@@ -52,8 +52,12 @@ func (window *Window) AddOverlay(overlay Overlay) {
 	window.overlays = append(window.overlays, overlay)
 }
 
-// TopOverlay is the highest overlay open, or nil.
+// TopOverlay is the highest overlay open, or nil. The window's own
+// question (Ask) is over them all.
 func (window *Window) TopOverlay() *Overlay {
+	if window.askOverlay != nil && window.askOverlay.Open() {
+		return window.askOverlay
+	}
 	for index := len(window.overlays) - 1; index >= 0; index-- {
 		if window.overlays[index].Open() {
 			return &window.overlays[index]
@@ -68,5 +72,8 @@ func (window *Window) drawOverlays(screen *ebiten.Image) {
 		if overlay.Open() {
 			overlay.Draw(screen)
 		}
+	}
+	if window.askOverlay != nil && window.askOverlay.Open() {
+		window.askOverlay.Draw(screen)
 	}
 }

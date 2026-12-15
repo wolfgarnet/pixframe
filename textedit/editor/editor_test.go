@@ -136,3 +136,11 @@ func TestIntercept(t *testing.T) {
 	editor.Key(ebiten.KeyBackspace, false, false)
 	assert.Equal(t, "b", editor.GetText(), "other keys still edit")
 }
+
+func TestEnterAddsALineWithoutSubmit(t *testing.T) {
+	editor := newEditor(t, Options{})
+	editor.Text().Type("one")
+	assert.True(t, editor.Key(ebiten.KeyEnter, false, false))
+	editor.Text().Type("two")
+	assert.Equal(t, "one\ntwo", editor.GetText())
+}

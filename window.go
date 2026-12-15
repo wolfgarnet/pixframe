@@ -38,6 +38,11 @@ type Window struct {
 	OnUpdate func(typing bool)
 	// Notices are the window's notice and problem. The app draws them.
 	Notices notice.Board
+	// Unsaved names what holds work not saved, as the user calls it
+	// ("Notes", "report.csv"); none when all is saved. While it names
+	// something the title is marked, and quitting, by a key or the close
+	// button, asks first. Nil: nothing is ever unsaved.
+	Unsaved func() []string
 
 	overlays  []Overlay
 	escapes   []func() bool
@@ -62,6 +67,19 @@ type Window struct {
 	quitArmed time.Time
 	// size is the screen in pixels, as Layout last gave it.
 	size stdimage.Point
+	// quitNow ends the program at the next update, unsaved or not.
+	quitNow bool
+	// closingHandled says the window takes the close button itself.
+	closingHandled bool
+	// ask is the window's own question, as before quitting, and
+	// askOverlay shows it over the overlays.
+	ask        *widgets.Ask
+	askOverlay *Overlay
+	// title is the name given to SetTitle, shownTitle the title last given
+	// to the window, and titleTick counts to the next look at it.
+	title      string
+	shownTitle string
+	titleTick  int
 }
 
 // AddPoll adds a poll: it takes what background work finished, on the
@@ -91,7 +109,8 @@ func (window *Window) AddOpener(opener func(typing bool)) {
 	window.openers = append(window.openers, opener)
 }
 
-// Quit ends the program at the next update.
+// Quit ends the program at the next update, once it has asked while
+// something is unsaved (see Unsaved).
 func (window *Window) Quit() {
 	window.quitting = true
 }
@@ -124,6 +143,10 @@ func (window *Window) Update() error {
 		poll()
 	}
 	window.pollWork()
+	if window.quitNow || window.watchClosing() {
+		return ebiten.Termination
+	}
+	window.updateTitle()
 	if blocked || window.ShownBlock() != nil {
 		// The window takes no input, so nothing done meanwhile lands
 		// when the work is done.
@@ -140,13 +163,19 @@ func (window *Window) Update() error {
 		// The window waits, but the polls ran.
 		top.Update()
 		window.updateTextCursor()
+		if window.quitNow {
+			return ebiten.Termination
+		}
 		return nil
 	}
 	typing := window.TakesKeys()
 	if window.quitting || !typing && keys.ControlPressed(ebiten.KeyQ) {
-		return ebiten.Termination
+		if window.leave() {
+			return ebiten.Termination
+		}
+		return nil
 	}
-	if window.handleEscape() {
+	if window.handleEscape() && window.leave() {
 		return ebiten.Termination
 	}
 	if window.OnUpdate != nil {

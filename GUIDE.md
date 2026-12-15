@@ -116,6 +116,23 @@ registration. With nothing left to close, Escape twice quits.
 **Quitting:** Ctrl+Q and `Quit()` take effect only while no block or
 overlay is up; Ctrl+Q also not while a text box has the keys.
 
+**Unsaved work and the title:** `window.Unsaved` names what holds work
+not saved, as the user calls it ("Notes", "report.csv"), and nothing
+when all is saved. While it names something, the title set with
+`SetTitle(name)` shows `UnsavedMark` ("• ") before the name, and
+quitting asks first, "Quit without saving?", naming what would be lost:
+Ctrl+Q, Escape twice, `Quit()` and the window's close button alike. Enter
+there stays; q or the Quit button quits. `QuitNow()` quits without
+asking. `ConfirmUnsaved(title, button, proceed)` asks the same before
+what replaces work, as opening another file over one being edited, and
+runs `proceed` at once when nothing is unsaved. Name the window with
+`SetTitle`, not ebiten's, so the mark follows.
+
+**Questions:** `window.Ask(widgets.Question{Title, Text, Yes, No},
+yes)` asks over everything but a block and runs `yes` if the answer is
+yes: Enter or the first letter of Yes, or Escape or that of No for no. A
+`Risky` question, whose yes loses something, takes Enter as no.
+
 **Blocks** stop all input while work runs that must finish first.
 `RunBlocked(message, task, done)` runs `task` in the background and
 `done` on the UI goroutine. For more control, `Block(message, options)`
@@ -207,6 +224,8 @@ sales.Register(window)                   // a table
 forms.Register(window)
 details.Register(window)
 
+window.Unsaved = app.unsaved             // asked before quitting
+window.SetTitle("myapp — " + fileName)   // marked while unsaved
 pixframe.SetIcon(icon)                   // the app's icon, not a gear
 ebiten.RunGameWithOptions(window, &ebiten.RunGameOptions{X11ClassName: "myapp"})
 ```
@@ -266,7 +285,9 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   and cursor, as it needs.
 
 `textedit/editor`, the framework's older multi-line editor, still takes `Copy` and `Paste` funcs and
-`Key(key, shift, control)`.
+`Key(key, shift, control)`. Enter calls its `Submit` and Shift+Enter adds
+a line; with no `Submit`, Enter adds a line too. Left to itself it is as
+narrow as it can be: stretch it in its layout.
 
 **Actions and menus** (`pixframe.Action`, `menu`): an action is a name,
 a key to show and a func. Menus hold actions, submenus and separators;
@@ -396,6 +417,12 @@ the list, Tab takes the marked file's name, a folder's name goes into
 it, and saving over a file asks first. A folder that can't be read says
 why and the dialog stays. `Read`, `Resolve` and `Size` are the parts
 it uses.
+`files.Recent` keeps the files opened or saved, newest first, each once,
+at most `Limit` (8). `Add` a file when it is opened or saved, `Remove`
+one that couldn't be opened. `Items(open)` are the menu items of an
+"Open recent" submenu, files gone left out; set the menus again when the
+list changes. `State` and `Restore` keep it between runs, with the app's
+settings.
 
 **Column filters** (`table.ColumnFilter`, `filter`): `SetColumnFilter`
 filters by one column, as well as by the text filter: values left out,

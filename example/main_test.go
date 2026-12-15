@@ -471,3 +471,64 @@ func TestFilesDialog(t *testing.T) {
 	example.picker.Key(ebiten.KeyEnter, pixframe.Modifiers{Control: true})
 	assert.Equal(t, "Picked "+folder, example.window.Notices.Notice())
 }
+
+// The notes mark the title while unsaved, ask before quitting or opening
+// over them, and are saved and opened again from the recent files.
+func TestNotes(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	assert.Equal(t, "pixframe example", example.window.Title())
+	example.notes.SetText("buy apples")
+	assert.Equal(t, pixframe.UnsavedMark+"pixframe example", example.window.Title())
+
+	example.window.Quit()
+	require.NoError(t, example.window.Update())
+	require.NotNil(t, example.window.Asking(), "quitting asks")
+	assert.Equal(t, "Notes has changes that are not saved. Quitting now loses them.", example.window.Asking().Text)
+	example.window.Answer(false)
+
+	path := filepath.Join(t.TempDir(), "list")
+	example.saveNotes()
+	require.True(t, example.picker.IsOpen(), "no file yet: it asks where")
+	example.picker.Go(filepath.Dir(path))
+	example.picker.Key(ebiten.KeyA, pixframe.Modifiers{Control: true})
+	for _, character := range "list" {
+		example.picker.Typed(character)
+	}
+	example.picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	data, err := os.ReadFile(path + ".txt")
+	require.NoError(t, err)
+	assert.Equal(t, "buy apples", string(data))
+	assert.Equal(t, "pixframe example — list.txt", example.window.Title())
+	assert.Equal(t, []string{path + ".txt"}, example.recent.Paths())
+
+	example.newNotes()
+	assert.Nil(t, example.window.Asking(), "saved: nothing to ask")
+	assert.Empty(t, example.notes.GetText())
+	example.notes.SetText("pears")
+	example.openRecent(path + ".txt")
+	require.NotNil(t, example.window.Asking(), "opening over unsaved notes asks")
+	example.window.Answer(true)
+	assert.Equal(t, "buy apples", example.notes.GetText())
+	assert.Equal(t, "pixframe example — list.txt", example.window.Title())
+
+	require.NoError(t, os.Remove(path+".txt"))
+	example.loadNotes(path + ".txt")
+	assert.Empty(t, example.recent.Paths(), "a file that can't be read leaves the recent files")
+	assert.Contains(t, example.window.Notices.Notice(), "Not opened")
+}
+
+// The notes are as wide as their page, so a line wraps at its edge, not
+// every few characters.
+func TestNotesFillTheirPage(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.sides.Show("notes")
+	example.window.Layout(1200, 800)
+	screen := ebiten.NewImage(1200, 800)
+	example.window.UI.Update()
+	example.window.Draw(screen)
+	assert.Greater(t, example.notes.GetWidget().Rect.Dx(), 150)
+	example.notes.Text().Type("a line that fits")
+	assert.Len(t, example.notes.Text().Rows(), 1)
+}

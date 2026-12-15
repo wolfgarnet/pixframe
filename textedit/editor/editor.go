@@ -51,7 +51,8 @@ type Options struct {
 	MaxLines int
 	// TabWidth is the columns between tab stops.
 	TabWidth int
-	// Submit is called on Enter without Shift, with the text.
+	// Submit is called on Enter without Shift, with the text. Without
+	// it, Enter adds a line, as Shift+Enter does.
 	Submit func(text string)
 	// Copy puts text on the clipboard; Paste reads it. Without them the
 	// clipboard keys do nothing.
@@ -326,9 +327,9 @@ func (editor *Editor) Key(key ebiten.Key, shift bool, control bool) bool {
 			edited.Delete()
 		}
 	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
-		if shift {
+		if shift || editor.options.Submit == nil {
 			edited.Type("\n")
-		} else if editor.options.Submit != nil {
+		} else {
 			editor.options.Submit(edited.String())
 			return true
 		}
