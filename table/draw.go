@@ -429,7 +429,38 @@ func (table *Table) footer() string {
 	if names := table.filteredColumns(); len(names) > 0 {
 		parts = append(parts, "Filtered by "+strings.Join(names, ", ")+" (f changes, Escape clears)")
 	}
+	if sums := table.sumsText(); sums != "" {
+		parts = append(parts, sums)
+	}
 	return strings.Join(parts, "  ·  ")
+}
+
+// sumsText totals each Sum column over the marked rows shown, or over every
+// row shown when none is marked, so a filter and marks pick what is added
+// up. It is empty for a table with no Sum column or nothing to add.
+func (table *Table) sumsText() string {
+	rows, label := table.Marked(), "Sum of marked: "
+	if len(rows) == 0 {
+		rows, label = table.shown, "Sum: "
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	var sums []string
+	for index, column := range table.columns {
+		if !column.Sum || !column.Kind.numeric() {
+			continue
+		}
+		total := 0.0
+		for _, row := range rows {
+			total += table.cellOf(row, index).Number
+		}
+		sums = append(sums, column.Name+" "+table.sumText(index, total))
+	}
+	if len(sums) == 0 {
+		return ""
+	}
+	return label + strings.Join(sums, ", ")
 }
 
 // cut shortens a value to characters, ending it with … when cut.

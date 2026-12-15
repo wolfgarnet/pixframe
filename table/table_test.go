@@ -361,10 +361,13 @@ func TestEscapeClearsTheMarks(t *testing.T) {
 
 func TestFooter(t *testing.T) {
 	table, _, _ := testTable(t)
-	assert.Equal(t, "4 rows", table.footer())
+	assert.Equal(t, "4 rows  ·  Sum: Hours 31.75", table.footer())
 	table.SetFilter("red")
+	assert.Equal(t, "2 of 4 rows  ·  Filter: red (Escape clears)  ·  Sum: Hours 22.00", table.footer(), "the rows shown")
 	table.Mark(1, true)
-	assert.Equal(t, "2 of 4 rows  ·  1 marked  ·  Filter: red (Escape clears)", table.footer())
+	assert.Equal(t, "2 of 4 rows  ·  1 marked  ·  Filter: red (Escape clears)  ·  Sum of marked: Hours 10.00", table.footer())
+	table.SetFilter("nobody")
+	assert.Equal(t, "0 of 4 rows  ·  1 marked  ·  Filter: nobody (Escape clears)", table.footer(), "nothing to add up")
 }
 
 func TestCut(t *testing.T) {

@@ -76,7 +76,7 @@ func TestColumnFiltersTogether(t *testing.T) {
 	assert.Equal(t, []string{"Dan"}, shownNames(table))
 	table.SetFilter("ada")
 	assert.Empty(t, shownNames(table))
-	assert.Equal(t, "0 of 4 rows  ·  Filter: ada (Escape clears)  ·  Filtered by Team, Hours (f changes, Escape clears)", table.footer())
+	assert.Equal(t, "0 of 4 rows  ·  Filter: ada (Escape clears)  ·  Filtered by Team, Hours (f changes, Escape clears)", table.footer(), "nothing to add up")
 
 	table.SetRows(table.Rows())
 	table.SetFilter("")

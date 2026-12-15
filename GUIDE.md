@@ -300,7 +300,7 @@ a number or time to sort and add by. `DecimalCell(shown, value)` keeps
 the app's own decimal type out of the framework: the app writes the
 text, the framework sorts by the float. A column with `Link` makes its
 cells links (`LinkID` when the shown text is shortened); `Sum` totals it
-per group. `Row.Detail` gives the fields a row shows when opened, asked
+per group and in the footer. `Row.Detail` gives the fields a row shows when opened, asked
 only then; a long value, or one with line breaks, takes as many lines as
 it needs at the table's width; the cursor or the mouse on any of them
 lights them all, ↑ and ↓ step over them as one, and Ctrl+C copies it
@@ -310,7 +310,10 @@ the filter, then the column filters, then the marks; a table with no
 place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the
 mouse lit, the cursor's row has an accent stripe down its left edge, a
 group header is a bar with a stripe and a line above, and a link is
-underlined only under the mouse; all in the theme's own colours.
+underlined only under the mouse; all in the theme's own colours. The
+footer counts the rows and, for each `Sum` column, totals the marked rows
+shown, or every row shown when none is marked, so the filters and marks
+pick what is added up.
 
 A column's edge in the names drags it wider or narrower, a character at
 a time; the edge lights up under the mouse. A width set so outlasts
