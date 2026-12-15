@@ -110,6 +110,8 @@ type example struct {
 	finder   *form.Modal
 	exporter *export.Dialog
 	picker   *files.Dialog
+	// side is the side pane: the fruit and the garden in tabs.
+	side *widgets.SidePane
 	// notes are written in the Notes tab and kept in notesPath; notesSaved
 	// is what the file holds, and recent the files opened or saved.
 	notes      *editor.Editor
@@ -184,12 +186,15 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		)
 	}
 
-	side := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(1),
-		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-	)))
+	// The side pane: its title and count, an action, the tabs as its body
+	// and a line at its foot.
+	side := kit.SidePane("Market")
+	side.SetCount(fmt.Sprintf("%d fruit", len(result.list.Entries())))
+	side.AddAction("About", "A page about the fruit picked", result.openAbout)
 	result.sides = result.sideTabs(kit)
-	side.AddChild(result.sides.Container())
+	side.SetBody(result.sides.Container())
+	side.SetFooter(widget.NewText(widget.TextOpts.Text("Drag the edge to make it wider", kit.TextFace(), result.theme.Dim)))
+	result.side = side
 	result.count = widget.NewText(widget.TextOpts.Text("Pressed 0 times", &face, result.theme.Dim))
 	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
@@ -267,7 +272,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 			widget.GridLayoutOpts.Spacing(int(6*scale), 0),
 		)),
 	)
-	content.AddChild(widgets.NewSideWidth(side, int(200*scale), int(6*scale), scale, &result.theme), beside)
+	content.AddChild(widgets.NewSideWidth(side.Container(), int(220*scale), int(6*scale), scale, &result.theme), beside)
 
 	result.help = help.New(kit, keySections)
 	result.menus = menu.New(kit, result.menuList())
@@ -888,10 +893,23 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
 	)))
-	plants := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
-	)))
+	// The garden in sections: the plants the fruit grow on, as chips, and
+	// how they are grown, in property rows. The column scrolls when the
+	// pane is too short for it.
+	plants := kit.Column()
+	growing := kit.Section("Plants")
+	growing.SetTooltip("What the fruit grow on")
+	care := kit.Section("Care")
+	water := kit.Segmented([]widgets.Choice{{Label: "Low", Value: "low"}, {Label: "Some", Value: "some"}, {Label: "Lots", Value: "lots"}}, "some",
+		func(value string) { example.status.Left = "Water: " + value })
+	watering := kit.PropertyRow("Water", water.Container())
+	watering.SetTooltip("How much the plants are watered")
+	care.Body().AddChild(
+		kit.PropertyRow("Season", kit.PropertyValue("Spring to autumn")).Container(),
+		watering.Container(),
+		kit.PropertyRow("Sun", kit.PropertyValue("Full sun")).Container(),
+	)
+	plants.AddChild(growing.Container(), care.Container())
 	var chips []widget.PreferredSizeLocateableWidget
 	seen := map[string]bool{}
 	for _, name := range []string{"apple", "banana", "cherry", "damson"} {
@@ -902,14 +920,23 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	}
 	// Wrapped onto more lines, the chips need more height: the whole
 	// window is laid out again for it.
-	plants.AddChild(kit.Chips(func() {
+	growing.SetCount(fmt.Sprintf("%d", len(chips)))
+	growing.Body().AddChild(kit.Chips(func() {
 		if example.window.UI != nil {
 			example.window.UI.Container.RequestRelayout()
 		}
 	}, chips...))
 	tabs.Add(widgets.Tab{Label: "List", Value: "list", Group: "Fruit", Page: example.list})
 	tabs.Add(widgets.Tab{Label: "Card", Value: "card", Group: "Fruit", Page: example.card})
-	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: plants})
+	page := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+		)),
+	)
+	page.AddChild(kit.Scroll(plants))
+	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: page})
 	tabs.Add(widgets.Tab{Label: "Notes", Value: "notes", Group: "Garden", Page: example.makeNotes(kit)})
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs

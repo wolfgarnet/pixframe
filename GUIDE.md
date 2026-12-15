@@ -587,6 +587,25 @@ last given, which it learns only when laid out: `relayout` is called
 when that width changes, so give it the window root's
 `RequestRelayout` where a wrap would need more room, or nil.
 
+**Side panes** (`widgets.SidePane`, `Section`, `PropertyRow`): the frame
+of a tool's left column, so every pane reads as part of one window.
+`kit.SidePane(title)` has a header with the title, `SetCount` beside it
+(dim) and `AddAction(label, tip, run)` flat buttons at its right; then
+the body, given the height the frame leaves, and `SetFooter` at its foot
+(nil takes it away). `SetBody` takes any widget, as tabs or a list that
+scroll themselves; `ScrollingBody()` makes the body a column that
+scrolls and gives it back to fill. In it, `kit.Section(title)` is a
+heading that folds its `Body()`, in capitals with a marker, `SetCount`
+at its right and `OnFold` to keep folds; folded, it takes only its
+heading's height. `kit.PropertyRow(name, control)` is a setting: its
+name dim in a column `PropertyNameWidth` wide, so the controls of rows
+line up, and the control beside it; `kit.PropertyValue(text)` is a
+value that only says. `kit.Column()` stacks widgets with the pane's
+gap, and `kit.Scroll(column)` scrolls one anywhere: by the wheel, or by
+the bar at its right, shown only when the column is longer than its
+room. A scroll asks for little height, so put it where a grid or a
+pane stretches it.
+
 **Strips over a canvas** (`widgets.Strip`, `widgets.Over`): a small
 row of controls lying over a drawn view, as a chart or a graph, pinned
 to a corner: for how the view is shown, which changes the view and not

@@ -532,3 +532,17 @@ func TestNotesFillTheirPage(t *testing.T) {
 	example.notes.Text().Type("a line that fits")
 	assert.Len(t, example.notes.Text().Rows(), 1)
 }
+
+// The side pane has a title, a count and an About action; the garden is
+// in sections of property rows.
+func TestSidePane(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	assert.Equal(t, "Market", example.side.Title())
+	assert.Equal(t, "4 fruit", example.side.Count())
+	require.Len(t, example.side.Actions(), 1)
+	example.side.Actions()[0].Click()
+	event.ExecuteDeferred()
+	assert.True(t, example.aboutOpen, "About opens the page about the fruit")
+	assert.NotNil(t, example.side.Footer())
+}
