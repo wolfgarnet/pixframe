@@ -359,7 +359,8 @@ the columns filtered by. `filter.NewDialog(formModal, table)` asks for
 them in a form built from the columns: a checklist of a text column's
 values when it has at most `MostChoices`, a range such as `100..500` or
 `2026-01-01..` for a number, date or time column, and text to look for
-in the rest. A time counts to its day in its `Time`'s own location, so
+in the rest. Text is looked for ignoring case, and `*` in it matches any
+text, in the text filter too (`table.Contains`). A time counts to its day in its `Time`'s own location, so
 give a time cell's `Time` in the zone it is shown in. A value left out stays left out when it is gone from the
 rows and comes back. Set `Table.OnFilterForm` to the dialog's `Open` and
 f opens it.

@@ -9,7 +9,7 @@ import (
 // ColumnFilter keeps the rows whose cell in one column passes every part
 // of it that is set. Exclude leaves out the cells with one of its texts,
 // so a text that turns up later shows. Contains keeps the cells whose text
-// holds it, ignoring case. Least and Most bound a number column's values,
+// holds it, ignoring case, * matching any text (see the Contains function). Least and Most bound a number column's values,
 // and FirstDay and LastDay a date or time column's days, both inclusive;
 // nil or the zero time is open.
 type ColumnFilter struct {
@@ -33,7 +33,7 @@ func (filter ColumnFilter) passes(kind Kind, cell Cell) bool {
 	if slices.Contains(filter.Exclude, cell.Text) {
 		return false
 	}
-	if filter.Contains != "" && !strings.Contains(strings.ToLower(cell.Text), strings.ToLower(filter.Contains)) {
+	if filter.Contains != "" && !Contains(cell.Text, filter.Contains) {
 		return false
 	}
 	if filter.Least != nil || filter.Most != nil {
@@ -95,6 +95,21 @@ func (table *Table) passesColumns(row int) bool {
 		if column < len(table.columns) && !filter.passes(table.columns[column].Kind, table.cellOf(row, column)) {
 			return false
 		}
+	}
+	return true
+}
+
+// Contains says whether text contains pattern, ignoring case, where * in
+// the pattern matches any text: "leave*accrual" finds both words in that
+// order anywhere in the text.
+func Contains(text string, pattern string) bool {
+	rest := strings.ToLower(text)
+	for _, part := range strings.Split(strings.ToLower(pattern), "*") {
+		index := strings.Index(rest, part)
+		if index < 0 {
+			return false
+		}
+		rest = rest[index+len(part):]
 	}
 	return true
 }

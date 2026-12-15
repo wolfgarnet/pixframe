@@ -346,8 +346,9 @@ func (table *Table) SortBy(column int, descending bool) {
 // Sorting is the column sorted by, -1 for none, and whether descending.
 func (table *Table) Sorting() (int, bool) { return table.sortColumn, table.descending }
 
-// SetFilter keeps the rows that contain text, ignoring case. "name:text"
-// looks in the column of that name only, its spaces left out.
+// SetFilter keeps the rows that contain text, ignoring case, where * in it
+// matches any text (see Contains). "name:text" looks in the column of that
+// name only, its spaces left out.
 func (table *Table) SetFilter(filter string) {
 	table.filter = filter
 	table.rebuild()
@@ -407,7 +408,7 @@ func (table *Table) passes(row Row, column int, filter string) bool {
 		return true
 	}
 	for index, cell := range row.Cells {
-		if (column < 0 || column == index) && strings.Contains(strings.ToLower(cell.Text), filter) {
+		if (column < 0 || column == index) && Contains(cell.Text, filter) {
 			return true
 		}
 	}

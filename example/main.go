@@ -549,7 +549,7 @@ var keySections = []help.Section{
 		{Key: "drag a name's edge", Does: "make the column wider or narrower"},
 		{Key: "g", Does: "group by the column picked, or ungroup"},
 		{Key: "+ -", Does: "open and close every group"},
-		{Key: "/", Does: "filter: rows containing the text, or name:text for one column"},
+		{Key: "/", Does: "filter: rows containing the text, * for any text, or name:text for one column"},
 		{Key: "space", Does: "mark the row and move on; on a group's header, mark the group"},
 		{Key: "click ●, drag", Does: "mark the row, and those dragged over"},
 		{Key: "shift+click, shift+↑ ↓", Does: "mark from the last row clicked or marked"},

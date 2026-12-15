@@ -27,6 +27,7 @@ func TestColumnFilter(t *testing.T) {
 	}{
 		{"values left out", 1, ColumnFilter{Exclude: []string{"Blue"}}, []string{"Ada", "Dan"}},
 		{"contains, ignoring case", 0, ColumnFilter{Contains: "AN"}, []string{"Dan"}},
+		{"contains, * for any text", 0, ColumnFilter{Contains: "d*N"}, []string{"Dan"}},
 		{"at least", 2, ColumnFilter{Least: number(7.5)}, []string{"carl", "Ada", "Dan"}},
 		{"at most", 2, ColumnFilter{Most: number(7.5)}, []string{"carl", "bea"}},
 		{"days, both ends included", 3, ColumnFilter{FirstDay: day(2), LastDay: day(3)}, []string{"carl", "bea"}},
@@ -39,6 +40,29 @@ func TestColumnFilter(t *testing.T) {
 			table.SetColumnFilter(test.column, test.filter)
 			assert.Equal(t, test.shown, shownNames(table))
 			assert.Equal(t, test.filter, table.ColumnFilter(test.column))
+		})
+	}
+}
+
+// Contains looks for the text anywhere, ignoring case; * matches any text, parts in their order.
+func TestContains(t *testing.T) {
+	const text = "Leave Earned DenmarkVacationAccrual"
+	tests := []struct {
+		pattern string
+		matches bool
+	}{
+		{"vacation", true},
+		{"VACATION", true},
+		{"leave*accrual", true},
+		{"*vacation*", true},
+		{"earned*leave", false},
+		{"liability", false},
+		{"*", true},
+		{"", true},
+	}
+	for _, test := range tests {
+		t.Run(test.pattern, func(t *testing.T) {
+			assert.Equal(t, test.matches, Contains(text, test.pattern))
 		})
 	}
 }

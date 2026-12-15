@@ -125,7 +125,8 @@ func (dialog *Dialog) field(column int) form.Field {
 		field.Check = func(value string) string { _, _, problem := parseNumbers(value); return problem }
 	default:
 		field.Value = current.Contains
-		field.Hint = "text the value contains"
+		field.Hint = "text the value contains, * for any text"
+		field.Description = "The text to look for, ignoring case; * matches any text, so leave*accrual finds both words in that order."
 	}
 	return field
 }

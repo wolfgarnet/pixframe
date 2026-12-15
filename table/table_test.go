@@ -174,6 +174,8 @@ func TestFilter(t *testing.T) {
 		{"a", []string{"carl", "Ada", "bea", "Dan"}},
 		{"team:blue", []string{"carl", "bea"}},
 		{"name:e", []string{"bea"}},
+		{"name:c*l", []string{"carl"}},
+		{"d*n", []string{"Dan"}},
 		{"nowhere:x", nil},
 	}
 	for _, test := range tests {
