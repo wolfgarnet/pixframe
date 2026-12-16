@@ -54,8 +54,10 @@ func (sheet *Sheet) Activate() {
 		sheet.flip(index)
 	case Choice, Checklist:
 		sheet.openList(index)
+	case Colour:
+		sheet.openColour(index)
 	default:
-		sheet.openField(index, sheet.entries[index].Value, true)
+		sheet.openField(index, marked.effective(), true)
 	}
 }
 
@@ -72,7 +74,7 @@ func (sheet *Sheet) fold(group *entry, open bool) {
 // flip turns a toggle from yes to no, or from no (or empty) to yes.
 func (sheet *Sheet) flip(index int) {
 	value := Yes
-	if sheet.entries[index].Value == Yes {
+	if sheet.entries[index].effective() == Yes {
 		value = No
 	}
 	sheet.setValue(index, value)
@@ -143,7 +145,7 @@ func (sheet *Sheet) openList(index int) {
 	sheet.markRow(index)
 	entry := sheet.entries[index]
 	sheet.dropped = index
-	sheet.option = max(0, slices.Index(entry.Choices, entry.Value))
+	sheet.option = max(0, slices.Index(entry.Choices, entry.effective()))
 }
 
 // closeList closes the open list.
@@ -204,6 +206,8 @@ func (sheet *Sheet) nextTyped(from int, direction int) int {
 // says whether it closed something.
 func (sheet *Sheet) Escape() bool {
 	switch {
+	case sheet.picking >= 0:
+		sheet.cancelColour()
 	case sheet.dropped >= 0:
 		sheet.closeList()
 	case sheet.editing >= 0:
@@ -253,7 +257,7 @@ func (sheet *Sheet) Typed(character rune) {
 			if next := nextByLetter(entry.Choices, slices.Index(entry.Choices, entry.Value), character); next >= 0 {
 				sheet.setValue(sheet.marked, entry.Choices[next])
 			}
-		case entry.typed() && character != ' ':
+		case (entry.typed() || entry.Kind == Colour) && character != ' ':
 			sheet.openField(sheet.marked, string(character), false)
 		}
 	}
@@ -351,6 +355,13 @@ func (sheet *Sheet) rowKey(key ebiten.Key, modifiers pixframe.Modifiers) {
 		marked = sheet.entries[sheet.marked]
 	}
 	switch key {
+	case ebiten.KeyArrowLeft, ebiten.KeyArrowRight:
+		if marked != nil && marked.Kind == Slider && !marked.ReadOnly {
+			sheet.stepSlider(sheet.marked, key == ebiten.KeyArrowRight, modifiers.Shift)
+			return
+		}
+	}
+	switch key {
 	case ebiten.KeyArrowLeft:
 		switch {
 		case marked == nil:
@@ -368,8 +379,12 @@ func (sheet *Sheet) rowKey(key ebiten.Key, modifiers pixframe.Modifiers) {
 			sheet.markRow(sheet.marked + 1)
 		}
 	case ebiten.KeyDelete:
-		if marked != nil && marked.item() {
+		switch {
+		case marked == nil:
+		case marked.item():
 			sheet.Remove(marked.path)
+		case marked.resettable():
+			sheet.Reset(marked.path)
 		}
 	case ebiten.KeyArrowUp:
 		sheet.markRow(sheet.marked - 1)

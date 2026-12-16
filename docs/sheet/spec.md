@@ -1,6 +1,6 @@
 # Property sheets and the side pane
 
-Status: **phase 3 done**. Phases wait for confirmation.
+Status: **phase 4 done**. Phases wait for confirmation.
 
 ## Goal
 An app edits an object's settings in place, beside what they describe:
@@ -139,7 +139,7 @@ settings marks them saved. The side pane's pages move into
   example's Shop sheet, its unsaved values asked about on quitting.
 - [x] **Phase 3 — Groups, lists and find.** `Group` and `List`, folds
   kept, add and remove, item labels; the find field.
-- [ ] **Phase 4 — Richer values.** `Colour`, `Duration`, `Slider`;
+- [x] **Phase 4 — Richer values.** `Colour`, `Duration`, `Slider`;
   `Fallback`; `Inherits` with Override and Reset; hints of kind and
   bounds in the help line.
 - [ ] **Phase 5 — From Go structs.** `From`, kinds from types, tags,
@@ -190,6 +190,19 @@ settings marks them saved. The side pane's pages move into
   `State`, `Restore`, `Find`, `Query`, `Finding`, `StartFind`, `Shown`.
   The example's Shop has a Contact group and a list of markets; its
   checklist became the days it opens.
+- Phase 4: `Row` gains `Min`, `Max`, `Step`, `Fallback` and
+  `Inherits *Inherited{From, Value}`. A colour's picker is the sheet's
+  own overlay, registered with it; Enter keeps the colour, Escape puts
+  it back, and a character typed on a colour row starts a hex value. A
+  slider's number has as many decimals as its step ("2.5" → "3.0" for
+  a step of 0.5); ← → on a slider move it rather than fold. `Min` and
+  `Max` bound integers and decimals too. Delete empties a row with a
+  fallback or an inherited value; Override edits from the value
+  inherited (a toggle flips from it). In code: `Override`, `Reset`,
+  `Picking`, `Picker`, `KeepColour`, `Sliding`, `Slide`, `Release`.
+  The example's Shop has a slider for its discount, VAT inherited from
+  the country, a delivery time with a fallback, the colour of its signs,
+  and a receipt line with a fallback.
 - The sheet is drawn by pixframe; the side pane is ebitenui containers,
   since it holds any widget.
 
@@ -209,3 +222,4 @@ settings marks them saved. The side pane's pages move into
 - v3 (2026-12-15): phase 1 done; `Scroll` and `Column` added.
 - v4 (2026-12-15): phase 2 done.
 - v5 (2026-12-16): phase 3 done.
+- v6 (2026-12-16): phase 4 done.

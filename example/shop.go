@@ -8,8 +8,13 @@ import (
 // shopRows are the shop's settings, one of each kind of row.
 var shopRows = []sheet.Row{
 	{Name: "name", Label: "Name", Value: "Fruit & Co", Required: true, Description: "What the shop is called on its signs"},
-	{Name: "staff", Label: "Staff", Kind: sheet.Integer, Value: "4", Description: "How many work there"},
-	{Name: "discount", Label: "Discount", Kind: sheet.Decimal, Value: "2.50", Hint: "0.00", Description: "Off every sale, in percent"},
+	{Name: "staff", Label: "Staff", Kind: sheet.Integer, Value: "4", Min: 1, Max: 500, Description: "How many work there"},
+	{Name: "discount", Label: "Discount", Kind: sheet.Slider, Value: "2.5", Min: 0, Max: 50, Step: 0.5,
+		Description: "Off every sale, in percent"},
+	{Name: "vat", Label: "VAT", Kind: sheet.Decimal, Min: 0, Max: 100, Inherits: &sheet.Inherited{From: "Country", Value: "25"},
+		Description: "The tax on a sale, in percent"},
+	{Name: "delivery", Label: "Delivery", Kind: sheet.Duration, Fallback: "1h", Description: "How long a delivery takes"},
+	{Name: "sign", Label: "Sign", Kind: sheet.Colour, Value: "#c0392b", Description: "The colour of the shop's signs"},
 	{Name: "opened", Label: "Opened", Kind: sheet.Date, Value: "2020-03-01", Description: "The day the shop first opened"},
 	{Name: "code", Label: "Code", Kind: sheet.ID, Value: "fc-1", ReadOnly: true, Description: "How the books know the shop"},
 	{Name: "currency", Label: "Currency", Kind: sheet.Choice, Value: "EUR", Choices: []string{"DKK", "EUR", "SEK"}, Description: "What prices are in"},
@@ -19,6 +24,7 @@ var shopRows = []sheet.Row{
 	{Name: "contact", Label: "Contact", Kind: sheet.Group, Description: "How customers reach the shop", Rows: []sheet.Row{
 		{Name: "phone", Label: "Phone", Value: "+45 12 34 56 78"},
 		{Name: "email", Label: "Email", Hint: "shop@example.com"},
+		{Name: "footer", Label: "Receipt", Fallback: "Thank you!", Description: "The line at a receipt's foot"},
 	}},
 	{Name: "markets", Label: "Markets", Kind: sheet.List, Open: true, Description: "Where it has a stall",
 		Rows:     []sheet.Row{market("North", "Aarhus", "2"), market("Harbour", "Aalborg", "1")},

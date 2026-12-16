@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -212,11 +214,24 @@ func (sheet *Sheet) clampOffset() {
 
 // kindHint says what a row's value is, for the help line.
 func kindHint(row Row) string {
+	bounds := ""
+	if row.bounded() {
+		bounds = " from " + strconv.FormatFloat(row.Min, 'f', -1, 64) + " to " + strconv.FormatFloat(row.Max, 'f', -1, 64)
+	}
 	switch row.Kind {
 	case Integer:
-		return "A whole number"
+		return "A whole number" + bounds
 	case Decimal:
+		if bounds != "" {
+			return "A number" + bounds
+		}
 		return "A number, as 12.50"
+	case Slider:
+		return "A number" + bounds + ", in steps of " + strconv.FormatFloat(row.step(), 'f', -1, 64) + "; ← → move it"
+	case Duration:
+		return "A duration, as 20s or 1m30s"
+	case Colour:
+		return "A colour, as #rrggbb; Enter picks it by eye"
 	case Date:
 		return "A date, as 2026-12-10"
 	case ID:
@@ -274,6 +289,16 @@ func (sheet *Sheet) Help() string {
 	}
 	if row.Required {
 		parts = append(parts, "needed")
+	}
+	switch {
+	case row.Inherits != nil && row.Value == "":
+		parts = append(parts, "from "+row.Inherits.From+" until overridden")
+	case row.Inherits != nil && !row.ReadOnly:
+		parts = append(parts, "its own; Delete resets it to "+row.Inherits.From+"'s")
+	case row.Fallback != "" && row.Value == "":
+		parts = append(parts, "not set, it is "+row.Fallback)
+	case row.Fallback != "" && !row.ReadOnly && !row.Required:
+		parts = append(parts, "Delete unsets it")
 	}
 	if row.ReadOnly {
 		parts = append(parts, "shown only")
@@ -382,19 +407,48 @@ func (sheet *Sheet) drawRow(canvas *ebiten.Image, index int, box stdimage.Rectan
 	if hint || entry.ReadOnly {
 		colour = theme.Dim
 	}
-	switch entry.Kind {
-	case Toggle:
+	if button := sheet.buttonBox(index); !button.Empty() {
+		sheet.drawButton(canvas, button, entry.buttonLabel(), border)
+		cell.Max.X = button.Min.X
+		inCell = canvas.SubImage(cell).(*ebiten.Image)
+	}
+	unset := ""
+	switch {
+	case entry.Value != "" || index == sheet.editing:
+	case entry.Inherits != nil:
+		inherited, _ := shown(Row{Kind: entry.Kind, Value: entry.Inherits.Value, Choices: entry.Choices})
+		if entry.Kind == Toggle {
+			inherited = yesNo(entry.Inherits.Value == Yes)
+		}
+		unset = inherited + " · from " + entry.Inherits.From
+	case entry.Fallback != "":
+		unset = "Not set · " + entry.Fallback
+	}
+	switch {
+	case unset != "":
+		if entry.Kind == Colour {
+			valueLeft = sheet.drawSwatch(inCell, cell, entry.Inherits.Value)
+		}
+		sheet.drawText(inCell, unset, *sheet.face, valueLeft, top, theme.Dim)
+	case entry.Kind == Colour:
+		left := sheet.drawSwatch(inCell, cell, entry.Value)
+		sheet.drawText(inCell, entry.Value, *sheet.mono, left, top, colour)
+	case entry.Kind == Slider && index != sheet.editing:
+		number := entry.Value
+		if index == sheet.sliding {
+			number = sheet.slid
+		}
+		sheet.drawSlider(inCell, index, number, colour)
+	case entry.Kind == Toggle:
 		sheet.drawToggle(inCell, cell, entry.Value == Yes)
-	case Choice, Checklist:
+	case entry.Kind == Choice || entry.Kind == Checklist:
 		sheet.drawText(inCell, value, *sheet.face, valueLeft, top, colour)
 		if !entry.ReadOnly {
 			arrow := "▼"
 			sheet.drawText(inCell, arrow, *sheet.face, float64(cell.Max.X)-sheet.inset()-text.Advance(arrow, *sheet.face), top, theme.Dim)
 		}
-	default:
-		if index != sheet.editing {
-			sheet.drawText(inCell, value, *sheet.mono, valueLeft, top, colour)
-		}
+	case index != sheet.editing:
+		sheet.drawText(inCell, value, *sheet.mono, valueLeft, top, colour)
 	}
 	fill(canvas, stdimage.Rect(box.Min.X, box.Max.Y-border, box.Max.X, box.Max.Y), theme.Border)
 	if entry.problem != "" {
@@ -489,11 +543,61 @@ func (sheet *Sheet) drawToggle(canvas *ebiten.Image, cell stdimage.Rectangle, ye
 	vector.FillCircle(canvas, left+radius, top+radius, radius, track, true)
 	vector.FillCircle(canvas, left+width-radius, top+radius, radius, track, true)
 	vector.FillCircle(canvas, knobX, top+radius, radius-float32(2*sheet.scale()), theme.Text, true)
-	word := "No"
+	sheet.drawText(canvas, yesNo(yes), *sheet.face, float64(left+width)+sheet.inset(), float64(cell.Min.Y)+2*sheet.scale(), theme.Dim)
+}
+
+// yesNo is a toggle's value as it reads.
+func yesNo(yes bool) string {
 	if yes {
-		word = "Yes"
+		return "Yes"
 	}
-	sheet.drawText(canvas, word, *sheet.face, float64(left+width)+sheet.inset(), float64(cell.Min.Y)+2*sheet.scale(), theme.Dim)
+	return "No"
+}
+
+// drawSwatch draws a colour's swatch at a cell's left, and says where the
+// text after it starts.
+func (sheet *Sheet) drawSwatch(canvas *ebiten.Image, cell stdimage.Rectangle, value string) float64 {
+	size := int(sheet.textHeight())
+	left := cell.Min.X + int(sheet.inset())
+	top := cell.Min.Y + (cell.Dy()-size)/2
+	swatch := stdimage.Rect(left, top, left+size, top+size)
+	fill(canvas, swatch.Inset(-1), sheet.kit.Theme.Border)
+	if colour, err := look.ParseColour(value); err == nil {
+		fill(canvas, swatch, colour)
+	}
+	return float64(swatch.Max.X) + sheet.inset()
+}
+
+// drawSlider draws a slider's track, filled to its knob, and its number.
+func (sheet *Sheet) drawSlider(canvas *ebiten.Image, index int, number string, colour color.Color) {
+	theme := sheet.kit.Theme
+	row := sheet.entries[index].Row
+	track := sheet.sliderTrack(index)
+	value, err := strconv.ParseFloat(number, 64)
+	if err != nil {
+		value = row.Min
+	}
+	along := 0.0
+	if row.bounded() {
+		along = min(max((value-row.Min)/(row.Max-row.Min), 0), 1)
+	}
+	middle := float32(track.Min.Y + track.Dy()/2)
+	thickness := float32(max(2, 3*sheet.scale()))
+	knobX := float32(track.Min.X) + float32(along)*float32(track.Dx())
+	vector.FillRect(canvas, float32(track.Min.X), middle-thickness/2, float32(track.Dx()), thickness, theme.Border, true)
+	vector.FillRect(canvas, float32(track.Min.X), middle-thickness/2, knobX-float32(track.Min.X), thickness, theme.Accent, true)
+	vector.FillCircle(canvas, knobX, middle, float32(track.Dy())/2, theme.Text, true)
+	sheet.drawText(canvas, number, *sheet.mono, float64(track.Max.X)+float64(track.Dy())/2+sheet.inset(),
+		float64(sheet.valueBox(index).Min.Y)+2*sheet.scale(), colour)
+}
+
+// drawButton draws a row's Override or Reset.
+func (sheet *Sheet) drawButton(canvas *ebiten.Image, box stdimage.Rectangle, label string, border int) {
+	theme := sheet.kit.Theme
+	fill(canvas, box, theme.Border)
+	fill(canvas, box.Inset(border), theme.Raised)
+	left := float64(box.Min.X) + (float64(box.Dx())-text.Advance(label, *sheet.face))/2
+	sheet.drawText(canvas, label, *sheet.face, left, float64(box.Min.Y)+(float64(box.Dy())-sheet.lineHeight())/2, theme.Text)
 }
 
 // drawField draws the open field over its row's value: the text in the

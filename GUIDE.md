@@ -414,6 +414,22 @@ the groups they are in, and everything in a group whose name has it;
 Enter goes to the rows, Escape clears it. `Find(text)`, `Query()` and
 `Shown()` do the same from code.
 
+Richer values: `Duration` is typed as `20s` or `1m30s` and kept as Go
+writes it. `Colour` is `#rrggbb`: Enter or a click opens the colour
+picker over the window (Enter keeps the colour, Escape puts back what
+was there), the sheet's other colours offered to start from; a
+character typed starts a hex value. `Slider` is a number from `Min` to
+`Max` in steps of `Step` (a hundredth of the range when 0), dragged,
+moved with ← →, Shift for ten steps, or typed; `OnChange` is told when
+it is let go. `Min` and `Max` bound an `Integer` or a `Decimal` too. A
+row with a `Fallback` may be empty and reads "Not set · 1h"; Delete
+empties it. `Inherits: &sheet.Inherited{From, Value}` makes a row stand
+over a lower layer: empty, it shows the value it inherits and where
+from, with Override, which edits it from that value; set, Reset (or
+Delete) empties it again. `Override(path)` and `Reset(path)` do the
+same from code; the app reads an empty value as "inherited". The help
+line says the bounds, the steps, the fallback and what is inherited.
+
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
 value. `kit.Segmented(choices, value, onPick)` shows two to four

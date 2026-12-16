@@ -161,6 +161,7 @@ func (sheet *Sheet) flatten() {
 		return sheet.entries[index]
 	}
 	marked, editing, dropped := at(sheet.marked), at(sheet.editing), at(sheet.dropped)
+	picking, sliding := at(sheet.picking), at(sheet.sliding)
 	query := strings.ToLower(strings.TrimSpace(sheet.Query()))
 	sheet.entries = nil
 	var visit func(entries []*entry, inMatch bool)
@@ -186,6 +187,8 @@ func (sheet *Sheet) flatten() {
 		sheet.field = nil
 	}
 	sheet.dropped = slices.Index(sheet.entries, dropped)
+	sheet.picking = slices.Index(sheet.entries, picking)
+	sheet.sliding = slices.Index(sheet.entries, sliding)
 	sheet.marked = sheet.nearest(marked)
 	sheet.clampOffset()
 }

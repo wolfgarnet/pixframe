@@ -18,6 +18,9 @@ func (sheet *Sheet) Register(window *pixframe.Window) {
 	window.AddKeyTaker(sheet.Focused)
 	window.AddEscape(sheet.Escape)
 	window.AddCursor(sheet.CursorAt)
+	if sheet.picker != nil {
+		window.AddOverlay(sheet.colourOverlay())
+	}
 }
 
 // GetWidget is part of ebitenui's widget interface.
@@ -55,6 +58,13 @@ func (sheet *Sheet) Update(updateObject *widget.UpdateObject) {
 	}
 	point := stdimage.Pt(ebiten.CursorPosition())
 	sheet.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft))
+	if sheet.sliding >= 0 {
+		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			sheet.Slide(point)
+		} else {
+			sheet.Release()
+		}
+	}
 	if _, wheel := ebiten.Wheel(); wheel != 0 && point.In(sheet.area()) && !sheet.covered(point) {
 		sheet.Scroll(-int(wheel * 3 * float64(sheet.rowHeight())))
 	}
@@ -161,6 +171,9 @@ func (sheet *Sheet) press(point stdimage.Point) {
 	sheet.markRow(index)
 	pressed := sheet.entries[index]
 	switch {
+	case point.In(sheet.buttonBox(index)):
+		sheet.pressButton(index)
+		return
 	case sheet.removable(index) && point.In(sheet.removeBox(index)):
 		sheet.Remove(pressed.path)
 		return
@@ -172,6 +185,11 @@ func (sheet *Sheet) press(point stdimage.Point) {
 		return
 	}
 	switch sheet.entries[index].Kind {
+	case Slider:
+		sheet.sliding = index
+		sheet.slid = sheet.sliderAt(index, point)
+	case Colour:
+		sheet.openColour(index)
 	case Toggle:
 		sheet.flip(index)
 	case Choice, Checklist:
@@ -179,7 +197,7 @@ func (sheet *Sheet) press(point stdimage.Point) {
 			sheet.openList(index)
 		}
 	default:
-		sheet.openField(index, sheet.entries[index].Value, false)
+		sheet.openField(index, sheet.entries[index].effective(), false)
 	}
 }
 
@@ -210,13 +228,13 @@ func (sheet *Sheet) CursorAt(point stdimage.Point) pixframe.Cursor {
 		return pixframe.CursorText
 	}
 	index := sheet.rowAt(point)
-	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder) {
+	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder || point.In(sheet.buttonBox(index))) {
 		return pixframe.CursorPointer
 	}
 	if index < 0 || !point.In(sheet.valueBox(index)) || !sheet.editable(index) {
 		return pixframe.CursorDefault
 	}
-	if sheet.entries[index].typed() {
+	if sheet.entries[index].typed() && sheet.entries[index].Kind != Slider {
 		return pixframe.CursorText
 	}
 	return pixframe.CursorPointer

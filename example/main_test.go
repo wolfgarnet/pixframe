@@ -577,3 +577,17 @@ func TestShopMarkets(t *testing.T) {
 	assert.Equal(t, "Aarhus", value)
 	assert.True(t, example.shop.IsOpen("markets.0"))
 }
+
+// The shop's VAT inherits from the country until overridden.
+func TestShopInherits(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.shop.Override("vat")
+	assert.Equal(t, "vat", example.shop.Editing())
+	assert.Equal(t, "25", example.shop.Field())
+	example.shop.Mark("sign")
+	example.shop.Activate()
+	assert.Equal(t, "sign", example.shop.Picking())
+	assert.NotNil(t, example.window.TopOverlay())
+	example.shop.Escape()
+}
