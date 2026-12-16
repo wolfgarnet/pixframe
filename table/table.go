@@ -115,6 +115,11 @@ type Table struct {
 	OnLink func(link detail.Link)
 	// OnFilterForm opens a form of filters by column, when set, as f does.
 	OnFilterForm func()
+	// GroupLabel, when set, says what a group is in its header, after the
+	// open or closed sign: given the group's text and its rows, as indexes
+	// into the rows SetRows gave, in the order shown. Unset, or for an
+	// empty text, the header is "Column: text · n rows".
+	GroupLabel func(group string, rows []int) string
 	// Covered says whether a point is under something lying over the
 	// table that isn't the window's (Window.AddCover): the mouse there is
 	// that thing's, unless a drag started on the table.
@@ -200,8 +205,10 @@ const (
 type line struct {
 	kind lineKind
 	row  int
-	// group is a group's text, its rows' count, and their sums by column.
+	// group is a group's text, its rows, their count, and their sums by
+	// column.
 	group string
+	rows  []int
 	count int
 	sums  map[int]float64
 	// field is an expanded row's field, and text the piece of its value on
@@ -388,6 +395,9 @@ func (table *Table) Fold(group string, closed bool) {
 	table.rebuild()
 }
 
+// Folded says whether a group is closed.
+func (table *Table) Folded(group string) bool { return table.folded[group] }
+
 // filterParts is the filter's column, -1 for any, and its text in lower
 // case.
 func (table *Table) filterParts() (int, string) {
@@ -496,7 +506,7 @@ func (table *Table) rebuild() {
 			}
 			end++
 		}
-		table.lines = append(table.lines, line{kind: groupLine, row: -1, group: group, count: end - at, sums: sums})
+		table.lines = append(table.lines, line{kind: groupLine, row: -1, group: group, rows: table.shown[at:end], count: end - at, sums: sums})
 		table.nextStripe = false
 		if !table.folded[group] {
 			for _, index := range table.shown[at:end] {

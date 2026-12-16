@@ -305,7 +305,7 @@ func (table *Table) drawGroup(canvas *ebiten.Image, columns *ebiten.Image, curre
 	theme := table.kit.Theme
 	left := float64(table.widget.Rect.Min.X) + table.padding()
 	sign := map[bool]string{false: "▼ ", true: "► "}[table.folded[current.group]]
-	table.drawText(canvas, sign+groupLabel(table.columns[table.groupColumn].Name, current), left, top, theme.Strong, text.AlignStart)
+	table.drawText(canvas, sign+table.groupLabel(current), left, top, theme.Strong, text.AlignStart)
 	for index, sum := range current.sums {
 		table.drawCell(columns, index, table.sumText(index, sum), top, theme.Strong, false)
 	}
@@ -395,8 +395,15 @@ func (table *Table) drawCell(columns *ebiten.Image, column int, value string, to
 	}
 }
 
-// groupLabel says what a group is: "Market: North · 12 rows".
-func groupLabel(column string, current line) string {
+// groupLabel says what a group is: GroupLabel's text when it gives one,
+// else "Market: North · 12 rows".
+func (table *Table) groupLabel(current line) string {
+	if table.GroupLabel != nil {
+		if label := table.GroupLabel(current.group, current.rows); label != "" {
+			return label
+		}
+	}
+	column := table.columns[table.groupColumn].Name
 	value := current.group
 	if value == "" {
 		value = "(none)"

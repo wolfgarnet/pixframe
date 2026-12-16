@@ -426,8 +426,27 @@ func TestAClickOnAGroupFoldsItOnce(t *testing.T) {
 }
 
 func TestGroupLabel(t *testing.T) {
-	assert.Equal(t, "Day: 2026-01-01 · 2 rows", groupLabel("Day", line{group: "2026-01-01", count: 2}))
-	assert.Equal(t, "Team: (none) · 1 row", groupLabel("Team", line{count: 1}))
+	table, _, _ := testTable(t)
+	table.GroupBy(1)
+	assert.Equal(t, "Team: Blue · 2 rows", table.groupLabel(table.lines[0]))
+	assert.Equal(t, "Team: (none) · 1 row", table.groupLabel(line{count: 1}))
+
+	table.GroupLabel = func(group string, rows []int) string {
+		var names []string
+		for _, row := range rows {
+			names = append(names, table.cellOf(row, 0).Text)
+		}
+		if group == "Red" {
+			return ""
+		}
+		return group + ": " + strings.Join(names, ", ")
+	}
+	assert.Equal(t, "Blue: carl, bea", table.groupLabel(table.lines[0]), "the group's rows, in the order shown")
+	assert.Equal(t, "Team: Red · 2 rows", table.groupLabel(table.lines[3]), "an empty text keeps the default")
+
+	table.Fold("Red", true)
+	assert.True(t, table.Folded("Red"))
+	assert.False(t, table.Folded("Blue"))
 }
 
 func TestCursor(t *testing.T) {
