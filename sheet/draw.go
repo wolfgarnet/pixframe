@@ -1,0 +1,432 @@
+package sheet
+
+import (
+	"fmt"
+	stdimage "image"
+	"image/color"
+	"math"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/widgets"
+)
+
+func (sheet *Sheet) scale() float64 { return max(sheet.kit.Scale, 1) }
+
+func (sheet *Sheet) lineHeight() float64 {
+	metrics := (*sheet.face).Metrics()
+	return math.Ceil(math.Ceil(metrics.HAscent+metrics.HDescent) * 1.4)
+}
+
+func (sheet *Sheet) textHeight() float64 {
+	metrics := (*sheet.face).Metrics()
+	return math.Ceil(metrics.HAscent + metrics.HDescent)
+}
+
+func (sheet *Sheet) character() float64 { return text.Advance("0", *sheet.mono) }
+
+// inset is the space left of text in its cell.
+func (sheet *Sheet) inset() float64 { return 6 * sheet.scale() }
+
+// rowHeight is a row's height without a problem under it.
+func (sheet *Sheet) rowHeight() int { return int(sheet.lineHeight() + 4*sheet.scale()) }
+
+// barWidth is the modified mark's bar at a row's left edge.
+func (sheet *Sheet) barWidth() int { return max(2, int(3*sheet.scale())) }
+
+// height is a row's height: with its problem under it, when it has one.
+func (sheet *Sheet) height(index int) int {
+	height := sheet.rowHeight()
+	if sheet.entries[index].problem != "" {
+		height += int(sheet.lineHeight())
+	}
+	return height
+}
+
+// contentHeight is all the rows' height.
+func (sheet *Sheet) contentHeight() int {
+	total := 0
+	for index := range sheet.entries {
+		total += sheet.height(index)
+	}
+	return total
+}
+
+// helpHeight is the help line's room at the sheet's foot.
+func (sheet *Sheet) helpHeight() int { return int(sheet.lineHeight() + 2*sheet.scale()) }
+
+// area is where the rows are: the sheet less its help line.
+func (sheet *Sheet) area() stdimage.Rectangle {
+	rect := sheet.widget.Rect
+	return stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, max(rect.Min.Y, rect.Max.Y-sheet.helpHeight()))
+}
+
+// nameWidth is the names' column: as wide as the longest, within a
+// pane's and two fifths of the sheet.
+func (sheet *Sheet) nameWidth() int {
+	widest := 0.0
+	for _, entry := range sheet.entries {
+		widest = max(widest, text.Advance(entry.label()+" •", *sheet.face))
+	}
+	floor := float64(widgets.PropertyNameWidth) * sheet.scale()
+	ceiling := max(floor, float64(sheet.widget.Rect.Dx())*2/5)
+	return int(min(max(widest+3*sheet.inset(), floor), ceiling))
+}
+
+// top is a row's top on the screen, scrolled.
+func (sheet *Sheet) top(index int) int {
+	y := sheet.area().Min.Y - sheet.offset
+	for at := range index {
+		y += sheet.height(at)
+	}
+	return y
+}
+
+// rowBox is a row's whole box; valueBox its value's cell.
+func (sheet *Sheet) rowBox(index int) stdimage.Rectangle {
+	area := sheet.area()
+	top := sheet.top(index)
+	return stdimage.Rect(area.Min.X, top, area.Max.X, top+sheet.height(index))
+}
+
+func (sheet *Sheet) valueBox(index int) stdimage.Rectangle {
+	row := sheet.rowBox(index)
+	return stdimage.Rect(row.Min.X+sheet.nameWidth(), row.Min.Y, row.Max.X-int(sheet.inset()), row.Min.Y+sheet.rowHeight())
+}
+
+// fieldBox is the open field, in its row's value cell.
+func (sheet *Sheet) fieldBox(index int) stdimage.Rectangle {
+	return sheet.valueBox(index).Inset(int(2 * sheet.scale()))
+}
+
+// listBox is the open list: under its row's value, or over it where there
+// is no room below.
+func (sheet *Sheet) listBox() stdimage.Rectangle {
+	if sheet.dropped < 0 {
+		return stdimage.Rectangle{}
+	}
+	cell := sheet.valueBox(sheet.dropped)
+	height := int(float64(len(sheet.entries[sheet.dropped].Choices)) * sheet.lineHeight())
+	box := stdimage.Rect(cell.Min.X, cell.Max.Y, cell.Max.X, cell.Max.Y+height)
+	if box.Max.Y > sheet.widget.Rect.Max.Y && cell.Min.Y-height >= sheet.widget.Rect.Min.Y {
+		box = stdimage.Rect(cell.Min.X, cell.Min.Y-height, cell.Max.X, cell.Min.Y)
+	}
+	return box
+}
+
+// optionAt is the option of the open list at a point, or -1.
+func (sheet *Sheet) optionAt(point stdimage.Point) int {
+	box := sheet.listBox()
+	if !point.In(box) {
+		return -1
+	}
+	return min(int(float64(point.Y-box.Min.Y)/sheet.lineHeight()), len(sheet.entries[sheet.dropped].Choices)-1)
+}
+
+// rowAt is the row at a point, or -1.
+func (sheet *Sheet) rowAt(point stdimage.Point) int {
+	if !point.In(sheet.area()) {
+		return -1
+	}
+	for index := range sheet.entries {
+		if point.In(sheet.rowBox(index)) {
+			return index
+		}
+	}
+	return -1
+}
+
+// pageRows is about how many rows fit, for page up and down.
+func (sheet *Sheet) pageRows() int { return sheet.area().Dy() / max(1, sheet.rowHeight()) }
+
+// keepShown scrolls so a row shows.
+func (sheet *Sheet) keepShown(index int) {
+	area := sheet.area()
+	if area.Empty() {
+		return
+	}
+	box := sheet.rowBox(index)
+	switch {
+	case box.Min.Y < area.Min.Y:
+		sheet.offset -= area.Min.Y - box.Min.Y
+	case box.Max.Y > area.Max.Y:
+		sheet.offset += box.Max.Y - area.Max.Y
+	}
+	sheet.clampOffset()
+}
+
+// Scroll moves the rows by pixels, down for more, within them.
+func (sheet *Sheet) Scroll(pixels int) {
+	sheet.offset += pixels
+	sheet.clampOffset()
+}
+
+func (sheet *Sheet) clampOffset() {
+	sheet.offset = min(max(sheet.offset, 0), max(0, sheet.contentHeight()-sheet.area().Dy()))
+}
+
+// kindHint says what a row's value is, for the help line.
+func kindHint(row Row) string {
+	switch row.Kind {
+	case Integer:
+		return "A whole number"
+	case Decimal:
+		return "A number, as 12.50"
+	case Date:
+		return "A date, as 2026-12-10"
+	case ID:
+		return "An ID, without spaces"
+	case Choice:
+		return "One of " + strings.Join(row.Choices, ", ")
+	case Checklist:
+		return "Any of " + strings.Join(row.Choices, ", ")
+	case Toggle:
+		return "Yes or no"
+	}
+	return ""
+}
+
+// Help is what the help line says: the row under the mouse's, or the
+// marked row's, description and what its value is.
+func (sheet *Sheet) Help() string {
+	index := sheet.hovered
+	if index < 0 {
+		index = sheet.marked
+	}
+	if index < 0 {
+		return ""
+	}
+	row := sheet.entries[index].Row
+	var parts []string
+	if row.Description != "" {
+		parts = append(parts, row.Description)
+	}
+	if hint := kindHint(row); hint != "" {
+		parts = append(parts, hint)
+	}
+	if row.Required {
+		parts = append(parts, "needed")
+	}
+	if row.ReadOnly {
+		parts = append(parts, "shown only")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// shown is a row's value as its cell reads, and whether it is a hint
+// rather than a value.
+func shown(row Row) (string, bool) {
+	switch {
+	case row.Kind == Checklist:
+		picked := form.Values{"": row.Value}.Picked("")
+		switch len(picked) {
+		case 0:
+			return "none", true
+		case len(row.Choices):
+			return fmt.Sprintf("all %d", len(picked)), false
+		}
+		return strings.Join(picked, ", "), false
+	case row.Value == "" && row.Hint != "":
+		return row.Hint, true
+	}
+	return row.Value, false
+}
+
+// Render draws the rows, the open field or list, and the help line.
+func (sheet *Sheet) Render(screen *ebiten.Image) {
+	rect := sheet.widget.Rect
+	if rect.Empty() {
+		return
+	}
+	theme := sheet.kit.Theme
+	sheet.clampOffset()
+	fill(screen, rect, theme.Background)
+	area := sheet.area()
+	canvas := screen.SubImage(area).(*ebiten.Image)
+	border := max(1, int(math.Round(sheet.scale())))
+	for index := range sheet.entries {
+		box := sheet.rowBox(index)
+		if box.Max.Y < area.Min.Y || box.Min.Y > area.Max.Y {
+			continue
+		}
+		sheet.drawRow(canvas, index, box, border)
+	}
+	if sheet.editing >= 0 {
+		sheet.drawField(canvas, border)
+	}
+	if content := sheet.contentHeight(); content > area.Dy() {
+		// A thin bar says where in the rows the sheet is.
+		bar := float64(area.Dy()) * float64(area.Dy()) / float64(content)
+		at := float64(area.Dy()) * float64(sheet.offset) / float64(content)
+		width := int(3 * sheet.scale())
+		fill(screen, stdimage.Rect(area.Max.X-width, area.Min.Y+int(at), area.Max.X, area.Min.Y+int(at+bar)), theme.Border)
+	}
+	help := stdimage.Rect(rect.Min.X, area.Max.Y, rect.Max.X, rect.Max.Y)
+	fill(screen, stdimage.Rect(help.Min.X, help.Min.Y, help.Max.X, help.Min.Y+border), theme.Border)
+	helpText := screen.SubImage(help).(*ebiten.Image)
+	sheet.drawText(helpText, sheet.Help(), *sheet.face, float64(help.Min.X)+sheet.inset(), float64(help.Min.Y)+float64(border), theme.Dim)
+	if sheet.dropped >= 0 {
+		sheet.drawList(screen, border)
+	}
+}
+
+// drawRow draws a row: its lit background, its modified bar, its name,
+// its value, a line under it, and its problem.
+func (sheet *Sheet) drawRow(canvas *ebiten.Image, index int, box stdimage.Rectangle, border int) {
+	theme := sheet.kit.Theme
+	entry := sheet.entries[index]
+	top := float64(box.Min.Y) + 2*sheet.scale()
+	switch {
+	case index == sheet.marked && sheet.focused:
+		fill(canvas, box, theme.ListSelected)
+	case index == sheet.marked || index == sheet.hovered:
+		fill(canvas, box, theme.Raised)
+	}
+	modified := entry.Value != entry.baseline
+	if modified {
+		fill(canvas, stdimage.Rect(box.Min.X, box.Min.Y, box.Min.X+sheet.barWidth(), box.Max.Y), theme.Accent)
+	}
+	nameLeft := float64(box.Min.X) + sheet.inset() + float64(sheet.barWidth())
+	nameColour := theme.Dim
+	if modified {
+		nameColour = theme.Text
+	}
+	label := entry.label()
+	sheet.drawText(canvas, label, *sheet.face, nameLeft, top, nameColour)
+	if modified {
+		sheet.drawText(canvas, " •", *sheet.face, nameLeft+text.Advance(label, *sheet.face), top, theme.Accent)
+	}
+	cell := sheet.valueBox(index)
+	valueLeft := float64(cell.Min.X) + sheet.inset()
+	inCell := canvas.SubImage(cell).(*ebiten.Image)
+	value, hint := shown(entry.Row)
+	colour := theme.Text
+	if hint || entry.ReadOnly {
+		colour = theme.Dim
+	}
+	switch entry.Kind {
+	case Toggle:
+		sheet.drawToggle(inCell, cell, entry.Value == Yes)
+	case Choice, Checklist:
+		sheet.drawText(inCell, value, *sheet.face, valueLeft, top, colour)
+		if !entry.ReadOnly {
+			arrow := "▼"
+			sheet.drawText(inCell, arrow, *sheet.face, float64(cell.Max.X)-sheet.inset()-text.Advance(arrow, *sheet.face), top, theme.Dim)
+		}
+	default:
+		if index != sheet.editing {
+			sheet.drawText(inCell, value, *sheet.mono, valueLeft, top, colour)
+		}
+	}
+	fill(canvas, stdimage.Rect(box.Min.X, box.Max.Y-border, box.Max.X, box.Max.Y), theme.Border)
+	if entry.problem != "" {
+		sheet.drawText(canvas, entry.problem, *sheet.face, valueLeft, top+float64(sheet.rowHeight())-2*sheet.scale(), theme.Problem)
+	}
+}
+
+// drawToggle draws a switch at a cell's left: lit and to the right when
+// yes.
+func (sheet *Sheet) drawToggle(canvas *ebiten.Image, cell stdimage.Rectangle, yes bool) {
+	theme := sheet.kit.Theme
+	height := float32(sheet.textHeight() * 0.9)
+	width := height * 1.9
+	left := float32(float64(cell.Min.X) + sheet.inset())
+	top := float32(cell.Min.Y) + (float32(cell.Dy())-height)/2
+	track := theme.Border
+	knobX := left + height/2
+	if yes {
+		track = theme.Accent
+		knobX = left + width - height/2
+	}
+	radius := height / 2
+	vector.FillRect(canvas, left+radius, top, width-height, height, track, true)
+	vector.FillCircle(canvas, left+radius, top+radius, radius, track, true)
+	vector.FillCircle(canvas, left+width-radius, top+radius, radius, track, true)
+	vector.FillCircle(canvas, knobX, top+radius, radius-float32(2*sheet.scale()), theme.Text, true)
+	word := "No"
+	if yes {
+		word = "Yes"
+	}
+	sheet.drawText(canvas, word, *sheet.face, float64(left+width)+sheet.inset(), float64(cell.Min.Y)+2*sheet.scale(), theme.Dim)
+}
+
+// drawField draws the open field over its row's value: the text in the
+// mono face, the selection, the caret.
+func (sheet *Sheet) drawField(canvas *ebiten.Image, border int) {
+	theme := sheet.kit.Theme
+	box := sheet.fieldBox(sheet.editing)
+	edge := theme.Accent
+	if sheet.entries[sheet.editing].problem != "" {
+		edge = theme.Problem
+	}
+	fill(canvas, box.Inset(-border), edge)
+	fill(canvas, box, theme.Background)
+	inside := canvas.SubImage(box).(*ebiten.Image)
+	value := sheet.field.String()
+	start := sheet.scrolled(box)
+	left := float64(box.Min.X) + sheet.inset()
+	top := float64(box.Min.Y) + (float64(box.Dy())-sheet.lineHeight())/2
+	if from, to := sheet.field.Selection(); from != to {
+		fromColumn := utf8.RuneCountInString(value[:from]) - start
+		toColumn := utf8.RuneCountInString(value[:to]) - start
+		fill(inside, stdimage.Rect(int(left+float64(fromColumn)*sheet.character()), box.Min.Y+border,
+			int(left+float64(toColumn)*sheet.character()), box.Max.Y-border), theme.Selection)
+	}
+	sheet.drawText(inside, string([]rune(value)[start:]), *sheet.mono, left, top, theme.Text)
+	x := left + float64(sheet.caretColumn()-start)*sheet.character()
+	fill(inside, stdimage.Rect(int(x), box.Min.Y+border, int(x)+border, box.Max.Y-border), theme.Text)
+}
+
+// scrolled is the first character shown in the field, so its caret shows.
+func (sheet *Sheet) scrolled(box stdimage.Rectangle) int {
+	columns := max(1, int((float64(box.Dx())-2*sheet.inset())/sheet.character()))
+	return max(0, sheet.caretColumn()-columns+1)
+}
+
+// caretColumn is the column of the field's caret.
+func (sheet *Sheet) caretColumn() int {
+	return utf8.RuneCountInString(sheet.field.String()[:sheet.field.Caret()])
+}
+
+// drawList draws the open list over the sheet: the lit option on the
+// selection colour, the value or the picks marked.
+func (sheet *Sheet) drawList(screen *ebiten.Image, border int) {
+	theme := sheet.kit.Theme
+	box := sheet.listBox()
+	fill(screen, box.Inset(-border), theme.Accent)
+	fill(screen, box, theme.Raised)
+	entry := sheet.entries[sheet.dropped]
+	picked := sheet.Values().Picked(entry.path)
+	for index, choice := range entry.Choices {
+		top := float64(box.Min.Y) + float64(index)*sheet.lineHeight()
+		if index == sheet.option {
+			fill(screen, stdimage.Rect(box.Min.X, int(top), box.Max.X, int(top+sheet.lineHeight())), theme.ListSelected)
+		}
+		mark := "  "
+		if choice == entry.Value || entry.Kind == Checklist && slices.Contains(picked, choice) {
+			mark = "√ "
+		}
+		sheet.drawText(screen, mark+choice, *sheet.face, float64(box.Min.X)+sheet.inset(), top, theme.Text)
+	}
+}
+
+// drawText draws a line of text with its top at top, centred in a line's
+// height.
+func (sheet *Sheet) drawText(screen *ebiten.Image, value string, face text.Face, left float64, top float64, colour color.Color) {
+	options := &sheet.options
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(left), math.Round(top+(sheet.lineHeight()-sheet.textHeight())/2))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	text.Draw(screen, value, face, options)
+}
+
+func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
+	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
+}

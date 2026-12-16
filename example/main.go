@@ -44,6 +44,7 @@ import (
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/menu"
 	"github.com/wolfgarnet/pixframe/panel"
+	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/textedit/editor"
@@ -110,6 +111,8 @@ type example struct {
 	finder   *form.Modal
 	exporter *export.Dialog
 	picker   *files.Dialog
+	// shop is the shop's settings, a sheet shown in the table's place.
+	shop *sheet.Sheet
 	// side is the side pane: the fruit and the garden in tabs.
 	side *widgets.SidePane
 	// notes are written in the Notes tab and kept in notesPath; notesSaved
@@ -208,13 +211,13 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
-	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}}, "table",
+	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}, {Label: "Shop", Value: "shop"}}, "table",
 		func(value string) {
 			switch value {
 			case "chart":
 				result.showChart(chart.Bars, false)
-			case "live":
-				result.put("live")
+			case "live", "shop":
+				result.put(value)
 			default:
 				result.showTable()
 			}
@@ -235,6 +238,10 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	buttons.AddChild(result.view.Container(), result.fruit.Button(),
 		button("Colour", "Picks a colour; the theme's colours are swatches to start from", result.openColour))
+	result.shop = sheet.New(kit, shopRows)
+	result.shop.OnChange = func(path string, value string) {
+		result.status.Left = "Shop: " + path + " is " + value
+	}
 	result.sales = table.New(kit, salesColumns)
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
@@ -311,6 +318,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
+	result.shop.Register(result.window)
 	result.sold.Register(result.window)
 	result.events.Register(result.window)
 	result.finder = form.New(kit)
@@ -565,6 +573,15 @@ var keySections = []help.Section{
 		{Key: "ctrl+c", Does: "in the details: copy the field picked"},
 		{Key: "esc", Does: "close the top details"},
 	}},
+	{Name: "Shop", Keys: []help.Key{
+		{Key: "click", Does: "edit a value: type it, pick it, or flip it"},
+		{Key: "↑ ↓, pgup pgdn, home end", Does: "mark a setting"},
+		{Key: "enter", Does: "edit the setting marked; in a field, keep what was typed"},
+		{Key: "a character", Does: "type a new value in the setting marked"},
+		{Key: "tab, shift+tab", Does: "keep what was typed and edit the next setting typed in"},
+		{Key: "space", Does: "flip a yes or no; open a list; in a list, pick"},
+		{Key: "esc", Does: "put back what was there; again, leave the sheet"},
+	}},
 	{Name: "Sales", Keys: []help.Key{
 		{Key: "↑ ↓, pgup pgdn, home end", Does: "move"},
 		{Key: "← →", Does: "pick a column; left of the first, the whole row"},
@@ -639,6 +656,7 @@ func (example *example) menuList() []menu.Menu {
 			{Name: "Open recent", Items: example.recent.Items(example.openRecent)},
 			menu.Action(pixframe.Action{Name: "Save notes", Key: "ctrl+s", Run: example.saveNotes}),
 			menu.Action(pixframe.Action{Name: "Save notes as…", Run: example.saveNotesAs}),
+			menu.Action(pixframe.Action{Name: "Save shop settings", Run: example.saveShop}),
 			menu.Separator,
 			menu.Action(pixframe.Action{Name: "Press", Run: example.press}),
 			menu.Action(pixframe.Action{Name: "Work", Run: example.startWork}),
@@ -756,7 +774,7 @@ func (example *example) put(name string) {
 	places := map[string]interface {
 		widget.PreferredSizeLocateableWidget
 		SetLocation(stdimage.Rectangle)
-	}{"table": example.sales, "chart": example.sold, "live": example.overEvents}
+	}{"table": example.sales, "chart": example.sold, "live": example.overEvents, "shop": example.shop}
 	if name != example.showing {
 		// A widget hidden still takes its place, so one takes another's.
 		shown := places[example.showing]

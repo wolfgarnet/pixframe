@@ -1,6 +1,6 @@
 # Property sheets and the side pane
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 An app edits an object's settings in place, beside what they describe:
@@ -133,7 +133,7 @@ settings marks them saved. The side pane's pages move into
 - [x] **Phase 1 — The side pane.** `SidePane` (header, count, actions,
   scrolling body, footer), `Section` (folding, count), `PropertyRow`.
   The example's side pane in them. Tests, `GUIDE.md`.
-- [ ] **Phase 2 — The sheet.** Rows of the form's kinds and `Toggle`,
+- [x] **Phase 2 — The sheet.** Rows of the form's kinds and `Toggle`,
   edited in place; checks, Tab, the keys, scrolling; modified marks,
   `MarkSaved`, `Values`, `Set`, `OnChange`; the help line. The
   example's Shop sheet, its unsaved values asked about on quitting.
@@ -163,6 +163,20 @@ settings marks them saved. The side pane's pages move into
   (Pixel Master's has one): tabs in the body do that. The example's side
   pane is titled Market, counts the fruit, has About, and its Plants
   page is two sections, the chips and three property rows.
+- Phase 2: the sheet is drawn by hand, as the table is. A press in it
+  gives it the keys (`Register` makes it a key taker, so the table and
+  the window's letters wait); a press outside or Escape lets them go.
+  Escape closes one thing a press: a list, a field (put back), then the
+  keys. Losing the keys commits a field, or puts back a wrong value,
+  as nothing would show its problem. A character on a typed row opens
+  its field afresh, as a spreadsheet does; on a choice it picks the next
+  choice with that letter. ↑ ↓ in a field keep the value and move. A
+  checklist's ticks are told one by one. The names' column is as wide
+  as the longest name, within `PropertyNameWidth` and two fifths of the
+  sheet. In code: `Rows`, `SetRows`, `Value`, `Mark`, `Marked`,
+  `Editing`, `Field`, `Problem`, `Activate`, `Escape`, `Help`,
+  `Scroll`, `Focus`. The example's Shop sheet is a fourth view beside
+  Table, Chart and Live; File → Save shop settings marks it saved.
 - The sheet is drawn by pixframe; the side pane is ebitenui containers,
   since it holds any widget.
 
@@ -180,3 +194,4 @@ settings marks them saved. The side pane's pages move into
 - v2 (2026-12-15): from Go structs, as phase 5; values are the app's
   once committed.
 - v3 (2026-12-15): phase 1 done; `Scroll` and `Column` added.
+- v4 (2026-12-15): phase 2 done.

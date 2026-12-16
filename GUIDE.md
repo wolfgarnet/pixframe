@@ -371,6 +371,29 @@ A text field's `Browse` picks its value elsewhere, as a file: ctrl+o or
 a click on the "…" at its end calls it with the field's text, and what
 it puts back replaces the text. The form waits under what it opens.
 
+**Property sheets** (`sheet`): an object's settings edited in place, a
+grid of names and values. `sheet.New(kit, rows)` and `Register(window)`;
+put it in a pane or the work area, where it takes what height it is
+given and scrolls. A `sheet.Row` is a form's field as a row: `Name`,
+`Label`, `Kind`, `Value`, `Choices`, `Description`, `Hint`, `Check`,
+`Required`, `ReadOnly`. The kinds are the form's (`Text`, `Integer`,
+`Decimal`, `Date`, `ID`, `Choice`, `Checklist`) and `Toggle`, yes or no
+as a switch, its value `sheet.Yes` or `sheet.No`. A click on a value
+edits it: a typed one opens a field in its cell, a choice or checklist
+its list, a toggle flips. Enter does the same on the marked row, and a
+character typed there starts its field afresh. In a field, Enter or a
+click elsewhere keeps what was typed, checked as a form's field is: a
+wrong value stays, with its problem under the row, until it is right
+or Escape puts back what was there. Tab keeps it and edits the next
+typed row. Each value kept is told to `OnChange(path, value)`, once it
+differs; `Values()`, `Value(path)` and `Set(path, value)` read and
+change them from outside. A row whose value differs from what it was
+given or last saved at has a bar and a dot: `Modified()` lists them,
+for the window's `Unsaved`, and `MarkSaved()` is for once the app has
+saved. The help line at the foot says what the row under the mouse, or
+the marked one, is for and what its value is. A click in the sheet gives
+it the keys, counted as typing; a click outside or Escape lets them go.
+
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
 value. `kit.Segmented(choices, value, onPick)` shows two to four

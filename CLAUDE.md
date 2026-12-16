@@ -35,6 +35,7 @@ detail/        modals of label and value pairs; links open more on top
 table/         typed rows: sort, filter, groups with sums, marks, links
 filter/        a column's filter: values to pick, ranges, text
 form/          modal forms of typed fields that check what was typed
+sheet/         property sheets: settings edited in place, marked until saved
 export/        a table's rows as JSON, CSV, Markdown or text; its dialog
 files/         dialogs to open a file, save one, or pick a folder; the
                recent files

@@ -546,3 +546,21 @@ func TestSidePane(t *testing.T) {
 	assert.True(t, example.aboutOpen, "About opens the page about the fruit")
 	assert.NotNil(t, example.side.Footer())
 }
+
+// The shop's settings are a sheet in the table's place; changed, they are
+// asked about on quitting until saved.
+func TestShopSheet(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.put("shop")
+	assert.Equal(t, "shop", example.view.Value())
+	example.shop.Mark("open")
+	example.shop.Activate()
+	assert.Equal(t, "Shop: open is false", example.status.Left)
+	assert.Equal(t, []string{"Shop settings"}, example.unsaved())
+	assert.Equal(t, pixframe.UnsavedMark+"pixframe example", example.window.Title())
+	example.saveShop()
+	assert.Empty(t, example.unsaved())
+	assert.Equal(t, "Saved the shop settings", example.window.Notices.Notice())
+	example.put("table")
+}

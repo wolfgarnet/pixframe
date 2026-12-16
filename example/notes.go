@@ -62,9 +62,19 @@ func (example *example) makeNotes(kit widgets.Kit) *widget.Container {
 		}
 	})
 	example.window.AddEscape(pixframe.Closes(example.notes.IsFocused, func() { example.notes.Focus(false) }))
-	example.window.Unsaved = example.notesUnsaved
+	example.window.Unsaved = example.unsaved
 	example.window.SetTitle(example.title())
 	return page
+}
+
+// unsaved names what holds work not saved: the notes, the shop's
+// settings.
+func (example *example) unsaved() []string {
+	unsaved := example.notesUnsaved()
+	if example.shop != nil && len(example.shop.Modified()) > 0 {
+		unsaved = append(unsaved, "Shop settings")
+	}
+	return unsaved
 }
 
 // notesUnsaved names the notes while they differ from their file.
