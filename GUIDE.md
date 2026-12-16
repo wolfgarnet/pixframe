@@ -137,7 +137,9 @@ yes: Enter or the first letter of Yes, or Escape or that of No for no. A
 `RunBlocked(message, task, done)` runs `task` in the background and
 `done` on the UI goroutine. For more control, `Block(message, options)`
 returns a handle that only `EndBlock(handle)` ends; `BlockOptions` give
-what Escape (cancel) and Enter (let it run aside) do. A click outside
+what Escape (cancel) and Enter (let it run aside) do, a `Detail` line on
+how it goes, and `Progress`, how many of how many are done, which draws
+a bar under the message with the count and percentage. A click outside
 the box, pressed and let go there, cancels as Escape does; a block with
 no `Cancel` takes no clicks. A sun turns beside the message, smiling,
 blinking now and then, in the theme's `Creature` colour. Work that needn't

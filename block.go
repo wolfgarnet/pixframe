@@ -35,6 +35,10 @@ type BlockOptions struct {
 	Aside func()
 	// Detail, asked each frame, says how the work goes.
 	Detail func() string
+	// Progress, asked each frame, says how many of how many things are
+	// done. With a total above zero, a bar under the message shows how
+	// far the work has come, with "done of total · percent" under it.
+	Progress func() (done int, total int)
 }
 
 // Block blocks the window while work runs, saying message. A block
@@ -177,8 +181,13 @@ type blockedScreen struct {
 	border                   float32
 	sunX, sunY, sun          float64
 	lines                    []string
-	textX, textTop           float64
-	lineHeight               float64
+	// bar is the line the progress bar is drawn on, -1 for none, and
+	// filled how much of it is done, from 0 to 1.
+	bar            int
+	filled         float64
+	barWidth       float64
+	textX, textTop float64
+	lineHeight     float64
 }
 
 // blockedLayout lays out the blocked screen of a block in an area: a box
@@ -192,6 +201,14 @@ func (window *Window) blockedLayout(shown *Block, bounds stdimage.Rectangle) blo
 		message += fmt.Sprintf(" %d:%02d", seconds/60, seconds%60)
 	}
 	lines := []string{message}
+	bar, filled := -1, 0.0
+	if shown.Options.Progress != nil {
+		if done, total := shown.Options.Progress(); total > 0 {
+			filled = math.Min(1, math.Max(0, float64(done)/float64(total)))
+			bar = len(lines)
+			lines = append(lines, "", fmt.Sprintf("%d of %d · %d%%", done, total, int(filled*100)))
+		}
+	}
 	switch {
 	case shown.Options.Detail != nil:
 		lines = append(lines, strings.Split(shown.Options.Detail(), "\n")...)
@@ -207,6 +224,11 @@ func (window *Window) blockedLayout(shown *Block, bounds stdimage.Rectangle) blo
 			textWidth = max(textWidth, text.Advance(line, face))
 		}
 	}
+	barWidth := 0.0
+	if bar >= 0 {
+		barWidth = 280 * window.Scale
+		textWidth = max(textWidth, barWidth)
+	}
 	// The sun is four lines high, whatever the face.
 	sunSize := 4 * lineHeight
 	padding := 16 * window.Scale
@@ -221,6 +243,9 @@ func (window *Window) blockedLayout(shown *Block, bounds stdimage.Rectangle) blo
 		sunY:       y + padding + height/2,
 		sun:        sunSize,
 		lines:      lines,
+		bar:        bar,
+		filled:     filled,
+		barWidth:   barWidth,
 		textX:      x + padding + sunSize + gap,
 		textTop:    y + padding + (height-lineHeight*float64(len(lines)))/2,
 		lineHeight: lineHeight,
@@ -249,6 +274,12 @@ func (window *Window) drawBlocked(screen *ebiten.Image) {
 	vector.DrawFilledRect(screen, left+laid.border, top+laid.border, width-2*laid.border, height-2*laid.border, theme.HeaderBackground, false)
 	drawSun(screen, laid.sunX, laid.sunY, laid.sun, time.Since(shown.Started), theme.Creature, theme.HeaderBackground)
 
+	if laid.bar >= 0 {
+		barTop := laid.textTop + float64(laid.bar)*laid.lineHeight + laid.lineHeight*0.3
+		barHeight := float32(laid.lineHeight * 0.4)
+		vector.DrawFilledRect(screen, float32(laid.textX), float32(barTop), float32(laid.barWidth), barHeight, theme.Border, false)
+		vector.DrawFilledRect(screen, float32(laid.textX), float32(barTop), float32(laid.barWidth*laid.filled), barHeight, theme.Link, false)
+	}
 	face := *window.Face
 	for index, line := range laid.lines {
 		colour := theme.Text

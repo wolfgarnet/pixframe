@@ -29,6 +29,28 @@ func TestBlockedScreenDraws(t *testing.T) {
 	window.drawBlocked(screen)
 }
 
+// A block with progress puts a bar under its message, then the count and
+// the percentage; with no total yet it has neither.
+func TestBlockedScreenShowsProgress(t *testing.T) {
+	plain, err := fonts.Face(0, 12)
+	require.NoError(t, err)
+	face := text.Face(plain)
+	theme := look.Dark
+	window := &Window{Theme: &theme, Face: &face, Scale: 1}
+	done, total := 3, 12
+	block := window.Block("Sending", BlockOptions{Progress: func() (int, int) { return done, total }, Detail: func() string { return "Escape stops" }})
+	laid := window.blockedLayout(block, stdimage.Rect(0, 0, 640, 400))
+	assert.Equal(t, 1, laid.bar)
+	assert.InDelta(t, 0.25, laid.filled, 0.001)
+	assert.Equal(t, []string{"Sending…", "", "3 of 12 · 25%", "Escape stops"}, laid.lines)
+	window.drawBlocked(ebiten.NewImage(640, 400))
+
+	total = 0
+	laid = window.blockedLayout(block, stdimage.Rect(0, 0, 640, 400))
+	assert.Equal(t, -1, laid.bar)
+	assert.Equal(t, []string{"Sending…", "Escape stops"}, laid.lines)
+}
+
 // A click outside the blocked screen's box cancels the block, as Escape
 // does: pressed and let go outside, and only a block that can be
 // cancelled.
