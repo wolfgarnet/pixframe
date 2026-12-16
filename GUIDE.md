@@ -430,6 +430,30 @@ Delete) empties it again. `Override(path)` and `Reset(path)` do the
 same from code; the app reads an empty value as "inherited". The help
 line says the bounds, the steps, the fallback and what is inherited.
 
+**From a struct:** `sheet.From(kit, &settings)` makes the rows from a
+struct's exported fields and writes each value kept back into its
+field, items added and removed too, so the struct is what the sheet
+shows; `OnChange` is still told. The field's type gives the kind:
+`string` text (a choice with `choices`), the integers whole numbers
+and the floats decimals (sliders with `slider`), `bool` a toggle,
+`time.Time` a date, `time.Duration` a duration, `color.Color` and
+`color.NRGBA` a colour, `[]string` with `choices` a checklist, a struct
+a group and a slice of structs a list. A row's name is its field's:
+paths read `Contact.Phone` and `Markets.0.City`. The tag says the rest,
+the label first, then options:
+`sheet:"Opens at,hint=…,min=0,max=100,step=5,slider,choices=A|B,fallback=1h,kind=decimal,item=Market,open,required,readonly"`,
+with `desc:"…"` the description. `kind` checks a string field as
+another kind (integer, decimal, date, id, duration, colour), so it can
+be empty, as a row that inherits is; give it with `Inherit(path,
+&sheet.Inherited{…})`. With a `fallback`, a number's zero reads as not
+set. `item` names a list's items by their first text field ("Market ·
+North"). `sheet:"-"` leaves a field out; an untagged one is labelled
+from its name, "OpensAt" as "Opens at". A value too large for its field
+is a problem under the row, and a type the sheet can't show is an error
+from `From`, naming the field. After the app changes the struct,
+`Reload()` reads it again: values still judged against what was saved,
+folds and the marked row kept.
+
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
 value. `kit.Segmented(choices, value, onPick)` shows two to four

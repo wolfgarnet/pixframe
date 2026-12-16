@@ -111,8 +111,10 @@ type example struct {
 	finder   *form.Modal
 	exporter *export.Dialog
 	picker   *files.Dialog
-	// shop is the shop's settings, a sheet shown in the table's place.
-	shop *sheet.Sheet
+	// shop is the shop's settings, a sheet shown in the table's place,
+	// made from shopSettings and writing to them.
+	shop         *sheet.Sheet
+	shopSettings shopSettings
 	// side is the side pane: the fruit and the garden in tabs.
 	side *widgets.SidePane
 	// notes are written in the Notes tab and kept in notesPath; notesSaved
@@ -238,7 +240,12 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	buttons.AddChild(result.view.Container(), result.fruit.Button(),
 		button("Colour", "Picks a colour; the theme's colours are swatches to start from", result.openColour))
-	result.shop = sheet.New(kit, shopRows)
+	result.shopSettings = newShop()
+	result.shop, err = sheet.From(kit, &result.shopSettings)
+	if err != nil {
+		return nil, fmt.Errorf("making the shop's sheet: %w", err)
+	}
+	result.shop.Inherit("VAT", &sheet.Inherited{From: "Country", Value: countryVAT})
 	result.shop.OnChange = func(path string, value string) {
 		result.status.Left = "Shop: " + path + " is " + value
 	}

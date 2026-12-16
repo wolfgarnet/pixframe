@@ -1,55 +1,53 @@
 package main
 
 import (
-	"github.com/wolfgarnet/pixframe/form"
-	"github.com/wolfgarnet/pixframe/sheet"
+	"image/color"
+	"time"
 )
 
-// shopRows are the shop's settings, one of each kind of row.
-var shopRows = []sheet.Row{
-	{Name: "name", Label: "Name", Value: "Fruit & Co", Required: true, Description: "What the shop is called on its signs"},
-	{Name: "staff", Label: "Staff", Kind: sheet.Integer, Value: "4", Min: 1, Max: 500, Description: "How many work there"},
-	{Name: "discount", Label: "Discount", Kind: sheet.Slider, Value: "2.5", Min: 0, Max: 50, Step: 0.5,
-		Description: "Off every sale, in percent"},
-	{Name: "vat", Label: "VAT", Kind: sheet.Decimal, Min: 0, Max: 100, Inherits: &sheet.Inherited{From: "Country", Value: "25"},
-		Description: "The tax on a sale, in percent"},
-	{Name: "delivery", Label: "Delivery", Kind: sheet.Duration, Fallback: "1h", Description: "How long a delivery takes"},
-	{Name: "sign", Label: "Sign", Kind: sheet.Colour, Value: "#c0392b", Description: "The colour of the shop's signs"},
-	{Name: "opened", Label: "Opened", Kind: sheet.Date, Value: "2020-03-01", Description: "The day the shop first opened"},
-	{Name: "code", Label: "Code", Kind: sheet.ID, Value: "fc-1", ReadOnly: true, Description: "How the books know the shop"},
-	{Name: "currency", Label: "Currency", Kind: sheet.Choice, Value: "EUR", Choices: []string{"DKK", "EUR", "SEK"}, Description: "What prices are in"},
-	{Name: "days", Label: "Days", Kind: sheet.Checklist, Value: form.JoinPicked("Mon", "Tue", "Wed", "Thu", "Fri"),
-		Choices: []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, Description: "The days it opens"},
-	{Name: "open", Label: "Open", Kind: sheet.Toggle, Value: sheet.Yes, Description: "Whether it is open today"},
-	{Name: "contact", Label: "Contact", Kind: sheet.Group, Description: "How customers reach the shop", Rows: []sheet.Row{
-		{Name: "phone", Label: "Phone", Value: "+45 12 34 56 78"},
-		{Name: "email", Label: "Email", Hint: "shop@example.com"},
-		{Name: "footer", Label: "Receipt", Fallback: "Thank you!", Description: "The line at a receipt's foot"},
-	}},
-	{Name: "markets", Label: "Markets", Kind: sheet.List, Open: true, Description: "Where it has a stall",
-		Rows:     []sheet.Row{market("North", "Aarhus", "2"), market("Harbour", "Aalborg", "1")},
-		Template: marketTemplate("", "", ""),
-		ItemLabel: func(item form.Values) string {
-			if item["name"] == "" {
-				return ""
-			}
-			return "Market · " + item["name"]
-		}},
+// shopSettings are the shop's settings, shown in a sheet made from them:
+// a value changed there is written back here.
+type shopSettings struct {
+	Name     string        `sheet:",required" desc:"What the shop is called on its signs"`
+	Staff    int           `sheet:",min=1,max=500" desc:"How many work there"`
+	Discount float64       `sheet:",slider,min=0,max=50,step=0.5" desc:"Off every sale, in percent"`
+	VAT      string        `sheet:",kind=decimal,min=0,max=100" desc:"The tax on a sale, in percent"`
+	Delivery time.Duration `sheet:",fallback=1h" desc:"How long a delivery takes"`
+	Opened   time.Time     `desc:"The day the shop first opened"`
+	Code     string        `sheet:",kind=id,readonly" desc:"How the books know the shop"`
+	Currency string        `sheet:",choices=DKK|EUR|SEK" desc:"What prices are in"`
+	Days     []string      `sheet:",choices=Mon|Tue|Wed|Thu|Fri|Sat|Sun" desc:"The days it opens"`
+	Open     bool          `desc:"Whether it is open today"`
+	Sign     color.NRGBA   `desc:"The colour of the shop's signs"`
+	Contact  shopContact   `desc:"How customers reach the shop"`
+	Markets  []shopMarket  `sheet:",open,item=Market" desc:"Where it has a stall"`
 }
 
-// marketTemplate are a market's rows.
-func marketTemplate(name string, city string, stalls string) []sheet.Row {
-	return []sheet.Row{
-		{Name: "name", Label: "Name", Value: name, Required: true, Description: "What the market is called"},
-		{Name: "city", Label: "City", Value: city},
-		{Name: "stalls", Label: "Stalls", Kind: sheet.Integer, Value: stalls, Hint: "1", Description: "How many stalls the shop has there"},
-	}
+// shopContact is how customers reach the shop.
+type shopContact struct {
+	Phone   string
+	Email   string `sheet:",hint=shop@example.com"`
+	Receipt string `sheet:",fallback=Thank you!" desc:"The line at a receipt's foot"`
 }
 
-// market is a market the shop has stalls at.
-func market(name string, city string, stalls string) sheet.Row {
-	return sheet.Row{Rows: marketTemplate(name, city, stalls)}
+// shopMarket is a market the shop has stalls at.
+type shopMarket struct {
+	Name   string `sheet:",required" desc:"What the market is called"`
+	City   string
+	Stalls int `sheet:",min=0,max=20,hint=1" desc:"How many stalls the shop has there"`
 }
+
+// newShop is the shop as it starts.
+func newShop() shopSettings {
+	return shopSettings{Name: "Fruit & Co", Staff: 4, Discount: 2.5, Opened: time.Date(2020, 3, 1, 0, 0, 0, 0, time.UTC),
+		Code: "fc-1", Currency: "EUR", Days: []string{"Mon", "Tue", "Wed", "Thu", "Fri"}, Open: true,
+		Sign: color.NRGBA{0xc0, 0x39, 0x2b, 0xff}, Contact: shopContact{Phone: "+45 12 34 56 78"},
+		Markets: []shopMarket{{Name: "North", City: "Aarhus", Stalls: 2}, {Name: "Harbour", City: "Aalborg", Stalls: 1}}}
+}
+
+// countryVAT is the VAT the shop's country sets, which the shop's own
+// stands over.
+const countryVAT = "25"
 
 // saveShop saves the shop's settings: an app writes them where it keeps
 // its settings; the example only marks them saved.

@@ -6,6 +6,7 @@ package sheet
 import (
 	stdimage "image"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -320,6 +321,9 @@ type Sheet struct {
 	// value it is dragged to, kept when it is let go.
 	sliding int
 	slid    string
+	// bound is the struct the sheet was made From, its values written
+	// back into it; invalid when made of rows.
+	bound reflect.Value
 	// offset is how far down the rows are scrolled, in pixels.
 	offset  int
 	focused bool

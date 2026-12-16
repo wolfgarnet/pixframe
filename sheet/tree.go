@@ -301,7 +301,7 @@ func (sheet *Sheet) Add(path string) {
 	item.known = false
 	list.children = append(list.children, item)
 	list.open = true
-	sheet.counted(list)
+	sheet.counted(list, -1)
 	sheet.Find("")
 	first := item
 	if len(item.children) > 0 {
@@ -338,7 +338,7 @@ func (sheet *Sheet) removeItem(item *entry) {
 	sheet.commitOpen()
 	sheet.cancelField()
 	list.children = slices.Delete(list.children, index, index+1)
-	sheet.counted(list)
+	sheet.counted(list, index)
 	sheet.flatten()
 	if next := min(index, len(list.children)-1); next >= 0 {
 		sheet.markRow(slices.Index(sheet.entries, list.children[next]))
@@ -348,9 +348,11 @@ func (sheet *Sheet) removeItem(item *entry) {
 }
 
 // counted renumbers a list's items and makes its value their count,
-// telling OnChange.
-func (sheet *Sheet) counted(list *entry) {
+// writing them back and telling OnChange; removed is the item's place
+// that went, or -1 when one was added.
+func (sheet *Sheet) counted(list *entry, removed int) {
 	renumber(list.children, list)
+	sheet.writeItems(list, removed)
 	list.Value = strconv.Itoa(len(list.children))
 	if sheet.OnChange != nil {
 		sheet.OnChange(list.path, list.Value)

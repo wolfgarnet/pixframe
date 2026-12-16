@@ -25,6 +25,7 @@ func (sheet *Sheet) setValue(index int, value string) {
 		return
 	}
 	entry.Value = value
+	sheet.writeBack(entry)
 	if sheet.OnChange != nil {
 		sheet.OnChange(entry.path, value)
 	}

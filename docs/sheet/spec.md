@@ -1,6 +1,6 @@
 # Property sheets and the side pane
 
-Status: **phase 4 done**. Phases wait for confirmation.
+Status: **all phases done**. Phases wait for confirmation.
 
 ## Goal
 An app edits an object's settings in place, beside what they describe:
@@ -142,7 +142,7 @@ settings marks them saved. The side pane's pages move into
 - [x] **Phase 4 — Richer values.** `Colour`, `Duration`, `Slider`;
   `Fallback`; `Inherits` with Override and Reset; hints of kind and
   bounds in the help line.
-- [ ] **Phase 5 — From Go structs.** `From`, kinds from types, tags,
+- [x] **Phase 5 — From Go structs.** `From`, kinds from types, tags,
   written back, `Reload`. The example's Shop sheet made from its struct.
 
 ## Decisions
@@ -203,6 +203,18 @@ settings marks them saved. The side pane's pages move into
   The example's Shop has a slider for its discount, VAT inherited from
   the country, a delivery time with a fallback, the colour of its signs,
   and a receipt line with a fallback.
+- Phase 5: `From(kit, &value)`, as a sheet needs a kit. Names are the
+  fields' own, so paths read `Contact.Phone`. Tags gained `kind` (a
+  string checked as another kind, so it can be empty and inherit),
+  `item` (a list's items named after a noun and their first text
+  field) and `slider`; `color.NRGBA` is a colour as `color.Color` is.
+  With a fallback, a number's zero reads as not set. A value too large
+  for its field (300 in an `int8`) is a problem under its row; bounds
+  are said before it. `Set` doesn't write back: it is the app's own
+  change. `Inherit(path, inherited)` gives a row what it inherits,
+  since a tag can't. `Reload` keeps baselines by path, so rows the app
+  added are modified. The example's Shop is made from its
+  `shopSettings` struct, its VAT inheriting from the country's.
 - The sheet is drawn by pixframe; the side pane is ebitenui containers,
   since it holds any widget.
 
@@ -223,3 +235,4 @@ settings marks them saved. The side pane's pages move into
 - v4 (2026-12-15): phase 2 done.
 - v5 (2026-12-16): phase 3 done.
 - v6 (2026-12-16): phase 4 done.
+- v7 (2026-12-16): phase 5 done.
