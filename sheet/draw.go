@@ -133,7 +133,25 @@ func (sheet *Sheet) top(index int) int {
 func (sheet *Sheet) rowBox(index int) stdimage.Rectangle {
 	area := sheet.area()
 	top := sheet.top(index)
-	return stdimage.Rect(area.Min.X, top, area.Max.X, top+sheet.height(index))
+	right := area.Max.X
+	if sheet.contentHeight() > area.Dy() {
+		right -= sheet.barSize() // the bar's room
+	}
+	return stdimage.Rect(area.Min.X, top, right, top+sheet.height(index))
+}
+
+// barSize is the scrollbar's thickness on the screen.
+func (sheet *Sheet) barSize() int { return max(2, int(math.Round(widgets.BarSize*sheet.scale()))) }
+
+// span is what the scrollbar shows: the rows' height, the room for them,
+// and how far they are scrolled.
+func (sheet *Sheet) span() widgets.Span {
+	area := sheet.area()
+	if sheet.contentHeight() <= area.Dy() {
+		return widgets.Span{}
+	}
+	return widgets.Span{Track: stdimage.Rect(area.Max.X-sheet.barSize(), area.Min.Y, area.Max.X, area.Max.Y),
+		Total: float64(sheet.contentHeight()), Shown: float64(area.Dy()), At: float64(sheet.offset)}
 }
 
 func (sheet *Sheet) valueBox(index int) stdimage.Rectangle {
@@ -347,13 +365,7 @@ func (sheet *Sheet) Render(screen *ebiten.Image) {
 	if sheet.editing >= 0 {
 		sheet.drawField(canvas, border)
 	}
-	if content := sheet.contentHeight(); content > area.Dy() {
-		// A thin bar says where in the rows the sheet is.
-		bar := float64(area.Dy()) * float64(area.Dy()) / float64(content)
-		at := float64(area.Dy()) * float64(sheet.offset) / float64(content)
-		width := int(3 * sheet.scale())
-		fill(screen, stdimage.Rect(area.Max.X-width, area.Min.Y+int(at), area.Max.X, area.Min.Y+int(at+bar)), theme.Border)
-	}
+	sheet.bar.Draw(screen, sheet.span())
 	if len(sheet.entries) == 0 && sheet.Query() != "" {
 		sheet.drawText(canvas, "Nothing has “"+sheet.Query()+"” in its name", *sheet.face,
 			float64(area.Min.X)+sheet.inset(), float64(area.Min.Y)+2*sheet.scale(), theme.Dim)

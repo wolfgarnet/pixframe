@@ -58,6 +58,13 @@ func (sheet *Sheet) Update(updateObject *widget.UpdateObject) {
 	}
 	point := stdimage.Pt(ebiten.CursorPosition())
 	sheet.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft))
+	if sheet.bar.Dragging() {
+		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			sheet.DragBar(point)
+		} else {
+			sheet.bar.Release()
+		}
+	}
 	if sheet.sliding >= 0 {
 		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 			sheet.Slide(point)
@@ -126,6 +133,13 @@ func (sheet *Sheet) Pointer(point stdimage.Point, pressed bool) {
 	}
 	if !pressed {
 		return
+	}
+	if inside {
+		if at, ok := sheet.bar.Press(point, sheet.span()); ok {
+			sheet.offset = int(at)
+			sheet.clampOffset()
+			return
+		}
 	}
 	if sheet.dropped >= 0 && sheet.optionAt(point) >= 0 {
 		sheet.pickOption()
@@ -201,6 +215,12 @@ func (sheet *Sheet) press(point stdimage.Point) {
 	}
 }
 
+// DragBar moves the scrollbar's thumb, held, to a point.
+func (sheet *Sheet) DragBar(point stdimage.Point) {
+	sheet.offset = int(sheet.bar.Drag(point, sheet.span()))
+	sheet.clampOffset()
+}
+
 // byteOffset is the offset of a column, counted in runes, in a text.
 func byteOffset(value string, column int) int {
 	if column <= 0 {
@@ -226,6 +246,9 @@ func (sheet *Sheet) CursorAt(point stdimage.Point) pixframe.Cursor {
 	}
 	if point.In(sheet.findBox()) {
 		return pixframe.CursorText
+	}
+	if span := sheet.span(); span.Needed() && point.In(span.Track) || sheet.bar.Dragging() {
+		return pixframe.CursorPointer
 	}
 	index := sheet.rowAt(point)
 	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder || point.In(sheet.buttonBox(index))) {

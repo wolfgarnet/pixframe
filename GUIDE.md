@@ -325,7 +325,11 @@ per group and in the footer. `Row.Detail` gives the fields a row shows when open
 only then; a long value, or one with line breaks, takes as many lines as
 it needs at the table's width; the cursor or the mouse on any of them
 lights them all, ↑ and ↓ step over them as one, and Ctrl+C copies it
-whole. Sorting, filtering, grouping, folding, marking and copying
+whole. A bar at the right shows when there are more lines than fit,
+and one under the rows when the columns are wider than the table (not
+while they wrap); the columns and lines give them room. Dragging one
+scrolls, and a press on its track jumps there; the cursor stays where it
+is, as with the wheel. Sorting, filtering, grouping, folding, marking and copying
 need no app code; the app reads `Shown()` and `Marked()`. A click on a
 column's name, or `s`, sorts by it alone: up, down, then not.
 Shift+click, or `S`, adds it as the next column sorted by, for what the
@@ -398,7 +402,8 @@ change them from outside. A row whose value differs from what it was
 given or last saved at has a bar and a dot: `Modified()` lists them,
 for the window's `Unsaved`, and `MarkSaved()` is for once the app has
 saved. The help line at the foot says what the row under the mouse, or
-the marked one, is for and what its value is. A click in the sheet gives
+the marked one, is for and what its value is. Longer than its room, the
+sheet scrolls by the wheel or the bar at its right. A click in the sheet gives
 it the keys, counted as typing; a click outside or Escape lets them go.
 
 A `Group` row holds `Rows` of its own under a heading that folds; it
@@ -695,6 +700,16 @@ gap, and `kit.Scroll(column)` scrolls one anywhere: by the wheel, or by
 the bar at its right, shown only when the column is longer than its
 room. A scroll asks for little height, so put it where a grid or a
 pane stretches it.
+
+**Scrollbars drawn by hand** (`widgets.Bar`): for a widget that draws
+and scrolls itself. `kit.Bar(vertical)` keeps only whether its thumb is
+held; give it a `widgets.Span{Track, Total, Shown, At}` each time,
+in lines or pixels as the widget counts. `Thumb(span)` is the thumb,
+`Press(point, span)` and `Drag(point, span)` say where to scroll to,
+`Release()` lets go, and `Draw(screen, span)` draws it in the theme's
+`ScrollTrack` and `ScrollThumb`; nothing shows while all fits
+(`span.Needed()`). Give it `widgets.BarSize` times the scale of room.
+Tables and sheets use it.
 
 **Strips over a canvas** (`widgets.Strip`, `widgets.Over`): a small
 row of controls lying over a drawn view, as a chart or a graph, pinned

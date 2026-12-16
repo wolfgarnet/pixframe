@@ -188,7 +188,14 @@ type Table struct {
 	// don't fit the width, so a row takes as many lines as there are bands.
 	wrap    bool
 	pointer pointerState
-	options text.DrawOptions
+	// downBar is the bar at the right, which scrolls the lines, and
+	// acrossBar the one under the rows, which scrolls the columns;
+	// downShown and acrossShown say they show.
+	downBar     *widgets.Bar
+	acrossBar   *widgets.Bar
+	downShown   bool
+	acrossShown bool
+	options     text.DrawOptions
 }
 
 // lineKind is what a line of the table is.
@@ -283,6 +290,7 @@ func (table *Table) SetWrap(wrap bool) {
 	table.wrap = wrap
 	table.left = 0
 	table.revealCursor = true
+	table.fitBars()
 }
 
 // Wrapped says whether the columns wrap.
@@ -307,7 +315,7 @@ func (table *Table) SetColumnWidth(column int, characters int) {
 	} else {
 		table.resized[column] = max(minWidth, characters)
 	}
-	table.keepLeftInRange()
+	table.fitBars()
 }
 
 // ColumnWidth is a column's width in characters, and whether it was set
@@ -565,6 +573,7 @@ func (table *Table) rebuild() {
 			}
 		}
 	}
+	table.fitBars()
 }
 
 // addRow adds a row's line, and its detail's when it is open.

@@ -77,7 +77,7 @@ func (table *Table) columnSpan(column int) (float64, float64) {
 // column that would pass the width starts the next band, and one wider
 // than the width is cut to it.
 func (table *Table) columnPlace(column int) (int, float64, float64) {
-	available := float64(table.widget.Rect.Dx()) - table.gutter()
+	available := table.viewWidth()
 	wrapping := table.wrap && available > 0
 	band, start := 0, 0.0
 	for index := range column + 1 {
@@ -118,7 +118,11 @@ func (table *Table) contentWidth() float64 {
 
 // pageRows is how many lines show between the names and the footer.
 func (table *Table) pageRows() int {
-	return max(1, int((float64(table.widget.Rect.Dy())-table.lineHeight())/table.slotHeight())-1)
+	height := float64(table.widget.Rect.Dy()) - table.lineHeight()
+	if table.acrossShown {
+		height -= float64(table.barSize())
+	}
+	return max(1, int(height/table.slotHeight())-1)
 }
 
 func (table *Table) inHeader(point stdimage.Point) bool {
@@ -163,13 +167,18 @@ func (table *Table) Render(screen *ebiten.Image) {
 	if rect.Empty() {
 		return
 	}
+	table.fitBars()
 	canvas := screen.SubImage(rect).(*ebiten.Image)
 	fill(canvas, rect, theme.Background)
 	height := table.slotHeight()
 	left := float64(rect.Min.X) + table.gutter()
 	wrapped := table.bands() > 1
 	divider := max(1, int(math.Round(table.kit.Scale)))
-	columns := canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image)
+	right := rect.Max.X
+	if table.downShown {
+		right -= table.barSize()
+	}
+	columns := canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, right, rect.Max.Y)).(*ebiten.Image)
 
 	// The names, with the sort's arrow.
 	fill(canvas, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+int(height)), theme.HeaderBackground)
@@ -275,6 +284,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 		}
 	}
 
+	table.drawBars(canvas)
 	footer := float64(rect.Max.Y) - table.lineHeight()
 	fill(canvas, stdimage.Rect(rect.Min.X, int(footer), rect.Max.X, rect.Max.Y), theme.HeaderBackground)
 	table.drawText(canvas, table.footer(), float64(rect.Min.X)+table.padding(), footer, theme.Dim, text.AlignStart)

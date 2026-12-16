@@ -244,3 +244,21 @@ func TestRegister(t *testing.T) {
 	assert.Zero(t, w)
 	assert.Equal(t, sheet.findHeight()+len(shopRows)*sheet.rowHeight()+sheet.helpHeight(), h)
 }
+
+// Longer than its room, the sheet has a bar at its right: the rows give
+// it room, and dragged it scrolls them.
+func TestScrollBar(t *testing.T) {
+	sheet, _ := testSheet(t)
+	assert.False(t, sheet.span().Needed(), "all the rows fit")
+	sheet.SetLocation(stdimage.Rect(0, 0, 400, sheet.findHeight()+sheet.rowHeight()*3+sheet.helpHeight()))
+	span := sheet.span()
+	require.True(t, span.Needed())
+	assert.Equal(t, span.Track.Min.X, sheet.rowBox(0).Max.X, "the rows end where the bar starts")
+	thumb := sheet.bar.Thumb(span)
+	assert.Equal(t, pixframe.CursorPointer, sheet.CursorAt(thumb.Min))
+	sheet.Pointer(thumb.Min.Add(stdimage.Pt(1, 1)), true)
+	assert.False(t, sheet.Focused(), "the bar doesn't take the keys")
+	sheet.DragBar(stdimage.Pt(thumb.Min.X, span.Track.Max.Y+50))
+	assert.Equal(t, sheet.contentHeight()-sheet.area().Dy(), sheet.offset, "dragged to the end")
+	sheet.Render(ebiten.NewImage(400, 400))
+}

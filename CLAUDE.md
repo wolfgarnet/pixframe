@@ -48,7 +48,8 @@ dropdown/      a button that opens a list of choices beneath it
 widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                segmented switch, colour picker, tabs, cards and chips,
                a flow layout, strips over a canvas, a question,
-               side panes of sections and property rows, a scroll
+               side panes of sections and property rows, a scroll,
+               scrollbars drawn by hand
 textedit/      multi-line text: the model, and its widget in editor/
 example/       the smallest app on the framework; built by its test
 docs/          living specs

@@ -324,6 +324,8 @@ type Sheet struct {
 	// bound is the struct the sheet was made From, its values written
 	// back into it; invalid when made of rows.
 	bound reflect.Value
+	// bar scrolls the rows when they are longer than the room.
+	bar *widgets.Bar
 	// offset is how far down the rows are scrolled, in pixels.
 	offset  int
 	focused bool
@@ -337,6 +339,7 @@ func New(kit widgets.Kit, rows []Row) *Sheet {
 	sheet := &Sheet{kit: kit, face: kit.TextFace(), mono: kit.MonoFace(), widget: widget.NewWidget(),
 		marked: -1, hovered: -1, editing: -1, dropped: -1, picking: -1, sliding: -1, query: textedit.New("")}
 	sheet.makePicker()
+	sheet.bar = kit.Bar(true)
 	sheet.SetRows(rows)
 	return sheet
 }

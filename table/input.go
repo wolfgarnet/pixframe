@@ -61,6 +61,9 @@ func (table *Table) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !point.In(table.widget.Rect) {
 		return pixframe.CursorDefault
 	}
+	if table.onBar(point) || table.downBar.Dragging() || table.acrossBar.Dragging() {
+		return pixframe.CursorPointer
+	}
 	if table.inHeader(point) {
 		if table.columnAt(point) >= 0 {
 			return pixframe.CursorPointer
@@ -131,7 +134,10 @@ func (table *Table) Escape() bool {
 func (table *Table) GetWidget() *widget.Widget { return table.widget }
 
 // SetLocation is part of ebitenui's widget interface.
-func (table *Table) SetLocation(rect stdimage.Rectangle) { table.widget.Rect = rect }
+func (table *Table) SetLocation(rect stdimage.Rectangle) {
+	table.widget.Rect = rect
+	table.fitBars()
+}
 
 // PreferredSize is part of ebitenui's widget interface: as large as the
 // layout makes it.
@@ -463,6 +469,7 @@ func (table *Table) fieldEnd(at int) int {
 // wheel scrolls past the cursor, so the cursor isn't followed
 // otherwise.
 func (table *Table) tick() {
+	table.fitBars()
 	if len(table.expanded) > 0 && table.valueColumns() != table.wrappedAt {
 		table.rebuild()
 	}
@@ -503,7 +510,7 @@ func (table *Table) keepCellShown() {
 		return
 	}
 	start, end := table.columnSpan(table.cell)
-	width := float64(table.widget.Rect.Dx()) - table.gutter()
+	width := table.viewWidth()
 	if start < table.left {
 		table.left = start
 	} else if end > table.left+width {
@@ -521,7 +528,7 @@ func (table *Table) watchMouse() {
 	point := stdimage.Pt(ebiten.CursorPosition())
 	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
 	outside := !point.In(table.widget.Rect) || table.covered(point)
-	if outside && !table.pointer.dragging && table.pointer.resizing < 0 {
+	if outside && !table.pointer.dragging && table.pointer.resizing < 0 && !table.downBar.Dragging() && !table.acrossBar.Dragging() {
 		table.pointer.point = point
 		return
 	}
@@ -551,7 +558,7 @@ func (table *Table) keepLeftInRange() {
 		table.left = 0
 		return
 	}
-	table.left = max(0, min(table.left, table.contentWidth()-(float64(table.widget.Rect.Dx())-table.gutter())))
+	table.left = max(0, min(table.left, table.contentWidth()-table.viewWidth()))
 }
 
 // Pointer acts on the mouse: a click on a column's name sorts by it, a
@@ -566,6 +573,12 @@ func (table *Table) keepLeftInRange() {
 // narrower, a character at a time.
 func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, modifiers pixframe.Modifiers) {
 	table.pointer.point = point
+	if table.barDrag(point, released) {
+		return
+	}
+	if pressed && table.barPress(point) {
+		return
+	}
 	if table.pointer.resizing >= 0 {
 		moved := int(math.Round(float64(point.X-table.pointer.from) / table.character()))
 		table.SetColumnWidth(table.pointer.resizing, max(minWidth, table.pointer.width+moved))
