@@ -32,13 +32,24 @@ func (sheet *Sheet) setValue(index int, value string) {
 
 // Activate acts on the row marked, as Enter does: a typed value opens
 // its field, all selected; a choice or a checklist opens its list; a
-// toggle flips.
+// toggle flips; a group folds or opens; "+ Add" adds an item.
 func (sheet *Sheet) Activate() {
 	index := sheet.marked
-	if !sheet.editable(index) {
+	if index < 0 || index >= len(sheet.entries) {
 		return
 	}
-	switch sheet.entries[index].Kind {
+	marked := sheet.entries[index]
+	switch {
+	case marked.adder:
+		sheet.Add(marked.parent.path)
+		return
+	case marked.folds():
+		sheet.fold(marked, !marked.open)
+		return
+	case !sheet.editable(index):
+		return
+	}
+	switch marked.Kind {
 	case Toggle:
 		sheet.flip(index)
 	case Choice, Checklist:
@@ -46,6 +57,16 @@ func (sheet *Sheet) Activate() {
 	default:
 		sheet.openField(index, sheet.entries[index].Value, true)
 	}
+}
+
+// fold opens or folds a group, keeping its heading marked.
+func (sheet *Sheet) fold(group *entry, open bool) {
+	if !sheet.commitOpen() {
+		return
+	}
+	group.open = open
+	sheet.flatten()
+	sheet.markRow(slices.Index(sheet.entries, group))
 }
 
 // flip turns a toggle from yes to no, or from no (or empty) to yes.
@@ -179,14 +200,17 @@ func (sheet *Sheet) nextTyped(from int, direction int) int {
 }
 
 // Escape closes what is open, one thing a press: a list, a field (its
-// value put back), then the sheet lets the keys go. It says whether it
-// closed something.
+// value put back), a find (cleared), then the sheet lets the keys go. It
+// says whether it closed something.
 func (sheet *Sheet) Escape() bool {
 	switch {
 	case sheet.dropped >= 0:
 		sheet.closeList()
 	case sheet.editing >= 0:
 		sheet.cancelField()
+	case sheet.finding || sheet.Query() != "":
+		sheet.finding = false
+		sheet.Find("")
 	case sheet.focused:
 		sheet.focused = false
 	default:
@@ -204,6 +228,8 @@ func (sheet *Sheet) Typed(character rune) {
 		return
 	}
 	switch {
+	case sheet.finding:
+		sheet.found(func(query *textedit.Text) { query.Type(string(character)) })
 	case sheet.editing >= 0:
 		sheet.edited(func(edited *textedit.Text) { edited.Type(string(character)) })
 	case sheet.dropped >= 0:
@@ -217,6 +243,8 @@ func (sheet *Sheet) Typed(character rune) {
 	case sheet.editable(sheet.marked):
 		entry := sheet.entries[sheet.marked]
 		switch {
+		case (entry.folds() || entry.adder) && character == ' ':
+			sheet.Activate()
 		case entry.Kind == Toggle && character == ' ':
 			sheet.flip(sheet.marked)
 		case (entry.Kind == Choice || entry.Kind == Checklist) && character == ' ':
@@ -265,7 +293,13 @@ func (sheet *Sheet) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 		sheet.Escape()
 		return
 	}
+	if key == ebiten.KeyF && modifiers.Control {
+		sheet.StartFind()
+		return
+	}
 	switch {
+	case sheet.finding:
+		sheet.findKey(key, modifiers)
 	case sheet.dropped >= 0:
 		sheet.listKey(key)
 	case sheet.editing >= 0:
@@ -275,10 +309,68 @@ func (sheet *Sheet) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	}
 }
 
-// rowKey moves the mark, or acts on the row marked.
+// findKey edits the find field; Enter, ↓ and Tab leave it for the rows
+// it found.
+func (sheet *Sheet) findKey(key ebiten.Key, modifiers pixframe.Modifiers) {
+	switch key {
+	case ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyArrowDown, ebiten.KeyTab:
+		sheet.finding = false
+		sheet.markRow(0)
+		return
+	}
+	control, shift := modifiers.Control, modifiers.Shift
+	sheet.found(func(query *textedit.Text) {
+		switch key {
+		case ebiten.KeyArrowLeft:
+			query.Move(pick(control, textedit.WordLeft, textedit.Left), shift)
+		case ebiten.KeyArrowRight:
+			query.Move(pick(control, textedit.WordRight, textedit.Right), shift)
+		case ebiten.KeyHome:
+			query.Move(textedit.TextStart, shift)
+		case ebiten.KeyEnd:
+			query.Move(textedit.TextEnd, shift)
+		case ebiten.KeyBackspace:
+			query.Backspace()
+		case ebiten.KeyDelete:
+			query.Delete()
+		case ebiten.KeyA:
+			if control {
+				query.SelectAll()
+			}
+		}
+	})
+}
+
+// rowKey moves the mark, or acts on the row marked: ← folds a group, or
+// goes to the group a row is in; → opens a group, or goes into it;
+// Delete removes an item.
 func (sheet *Sheet) rowKey(key ebiten.Key, modifiers pixframe.Modifiers) {
 	page := max(1, sheet.pageRows())
+	var marked *entry
+	if sheet.marked >= 0 && sheet.marked < len(sheet.entries) {
+		marked = sheet.entries[sheet.marked]
+	}
 	switch key {
+	case ebiten.KeyArrowLeft:
+		switch {
+		case marked == nil:
+		case marked.folds() && marked.open && sheet.Query() == "":
+			sheet.fold(marked, false)
+		case marked.parent != nil:
+			sheet.markRow(slices.Index(sheet.entries, marked.parent))
+		}
+	case ebiten.KeyArrowRight:
+		switch {
+		case marked == nil || !marked.folds():
+		case !marked.open && sheet.Query() == "":
+			sheet.fold(marked, true)
+		case sheet.marked+1 < len(sheet.entries) && sheet.entries[sheet.marked+1].parent == marked:
+			sheet.markRow(sheet.marked + 1)
+		}
+	case ebiten.KeyDelete:
+		if marked != nil && marked.item() {
+			sheet.Remove(marked.path)
+		}
 	case ebiten.KeyArrowUp:
 		sheet.markRow(sheet.marked - 1)
 	case ebiten.KeyArrowDown:

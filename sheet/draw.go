@@ -61,10 +61,46 @@ func (sheet *Sheet) contentHeight() int {
 // helpHeight is the help line's room at the sheet's foot.
 func (sheet *Sheet) helpHeight() int { return int(sheet.lineHeight() + 2*sheet.scale()) }
 
-// area is where the rows are: the sheet less its help line.
+// findHeight is the find field's room at the sheet's head.
+func (sheet *Sheet) findHeight() int { return sheet.rowHeight() + int(2*sheet.scale()) }
+
+// findBox is the find field.
+func (sheet *Sheet) findBox() stdimage.Rectangle {
+	rect := sheet.widget.Rect
+	gap := int(3 * sheet.scale())
+	return stdimage.Rect(rect.Min.X+gap, rect.Min.Y+gap, rect.Max.X-gap, rect.Min.Y+sheet.findHeight()-gap)
+}
+
+// area is where the rows are: the sheet less its find field and help
+// line.
 func (sheet *Sheet) area() stdimage.Rectangle {
 	rect := sheet.widget.Rect
-	return stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, max(rect.Min.Y, rect.Max.Y-sheet.helpHeight()))
+	top := min(rect.Max.Y, rect.Min.Y+sheet.findHeight())
+	return stdimage.Rect(rect.Min.X, top, rect.Max.X, max(top, rect.Max.Y-sheet.helpHeight()))
+}
+
+// indent is how far a row is set in under its group.
+func (sheet *Sheet) indent(depth int) float64 { return float64(depth) * 14 * sheet.scale() }
+
+// marker is a group's fold marker.
+func marker(open bool) string {
+	if open {
+		return "▼"
+	}
+	return "►"
+}
+
+// removeBox is an item heading's "×", which removes it.
+func (sheet *Sheet) removeBox(index int) stdimage.Rectangle {
+	row := sheet.rowBox(index)
+	size := sheet.rowHeight()
+	right := row.Max.X - int(sheet.inset())
+	return stdimage.Rect(right-size, row.Min.Y, right, row.Min.Y+size)
+}
+
+// removable says whether a row is an item with a "×".
+func (sheet *Sheet) removable(index int) bool {
+	return index >= 0 && index < len(sheet.entries) && sheet.entries[index].item() && !sheet.entries[index].parent.ReadOnly
 }
 
 // nameWidth is the names' column: as wide as the longest, within a
@@ -72,7 +108,10 @@ func (sheet *Sheet) area() stdimage.Rectangle {
 func (sheet *Sheet) nameWidth() int {
 	widest := 0.0
 	for _, entry := range sheet.entries {
-		widest = max(widest, text.Advance(entry.label()+" •", *sheet.face))
+		// A heading spans its row, so its name needn't fit the column.
+		if !entry.folds() && !entry.adder {
+			widest = max(widest, sheet.indent(entry.depth)+text.Advance(entry.label()+" •", *sheet.face))
+		}
 	}
 	floor := float64(widgets.PropertyNameWidth) * sheet.scale()
 	ceiling := max(floor, float64(sheet.widget.Rect.Dx())*2/5)
@@ -192,6 +231,25 @@ func kindHint(row Row) string {
 	return ""
 }
 
+// structureHint says what a group, a list, an item or "+ Add" is, for the
+// help line.
+func structureHint(each *entry) string {
+	switch {
+	case each.adder:
+		return "Adds an item to " + each.parent.label()
+	case each.item():
+		if each.parent.ReadOnly {
+			return each.summary()
+		}
+		return each.summary() + "; Delete removes it"
+	case each.Kind == Group:
+		return each.summary() + "; Enter or ← → fold"
+	case each.Kind == List:
+		return each.summary() + "; Enter or ← → fold"
+	}
+	return ""
+}
+
 // Help is what the help line says: the row under the mouse's, or the
 // marked row's, description and what its value is.
 func (sheet *Sheet) Help() string {
@@ -202,10 +260,14 @@ func (sheet *Sheet) Help() string {
 	if index < 0 {
 		return ""
 	}
-	row := sheet.entries[index].Row
+	marked := sheet.entries[index]
+	row := marked.Row
 	var parts []string
 	if row.Description != "" {
 		parts = append(parts, row.Description)
+	}
+	if marked.folds() || marked.adder {
+		return strings.Join(append(parts, structureHint(marked)), " · ")
 	}
 	if hint := kindHint(row); hint != "" {
 		parts = append(parts, hint)
@@ -267,6 +329,11 @@ func (sheet *Sheet) Render(screen *ebiten.Image) {
 		width := int(3 * sheet.scale())
 		fill(screen, stdimage.Rect(area.Max.X-width, area.Min.Y+int(at), area.Max.X, area.Min.Y+int(at+bar)), theme.Border)
 	}
+	if len(sheet.entries) == 0 && sheet.Query() != "" {
+		sheet.drawText(canvas, "Nothing has “"+sheet.Query()+"” in its name", *sheet.face,
+			float64(area.Min.X)+sheet.inset(), float64(area.Min.Y)+2*sheet.scale(), theme.Dim)
+	}
+	sheet.drawFind(screen, border)
 	help := stdimage.Rect(rect.Min.X, area.Max.Y, rect.Max.X, rect.Max.Y)
 	fill(screen, stdimage.Rect(help.Min.X, help.Min.Y, help.Max.X, help.Min.Y+border), theme.Border)
 	helpText := screen.SubImage(help).(*ebiten.Image)
@@ -288,11 +355,16 @@ func (sheet *Sheet) drawRow(canvas *ebiten.Image, index int, box stdimage.Rectan
 	case index == sheet.marked || index == sheet.hovered:
 		fill(canvas, box, theme.Raised)
 	}
-	modified := entry.Value != entry.baseline
+	// A folded group shows what is modified in it.
+	modified := entry.modified() || entry.folds() && !entry.open && entry.holdsModified()
 	if modified {
 		fill(canvas, stdimage.Rect(box.Min.X, box.Min.Y, box.Min.X+sheet.barWidth(), box.Max.Y), theme.Accent)
 	}
-	nameLeft := float64(box.Min.X) + sheet.inset() + float64(sheet.barWidth())
+	nameLeft := float64(box.Min.X) + sheet.inset() + float64(sheet.barWidth()) + sheet.indent(entry.depth)
+	if entry.folds() || entry.adder {
+		sheet.drawHeading(canvas, index, box, nameLeft, top, modified, border)
+		return
+	}
 	nameColour := theme.Dim
 	if modified {
 		nameColour = theme.Text
@@ -327,6 +399,74 @@ func (sheet *Sheet) drawRow(canvas *ebiten.Image, index int, box stdimage.Rectan
 	fill(canvas, stdimage.Rect(box.Min.X, box.Max.Y-border, box.Max.X, box.Max.Y), theme.Border)
 	if entry.problem != "" {
 		sheet.drawText(canvas, entry.problem, *sheet.face, valueLeft, top+float64(sheet.rowHeight())-2*sheet.scale(), theme.Problem)
+	}
+}
+
+// drawHeading draws a group's or a list's heading: its fold marker, its
+// name and what it holds; an item's "×"; or "+ Add".
+func (sheet *Sheet) drawHeading(canvas *ebiten.Image, index int, box stdimage.Rectangle, left float64, top float64, modified bool, border int) {
+	theme := sheet.kit.Theme
+	entry := sheet.entries[index]
+	if entry.adder {
+		sheet.drawText(canvas, entry.label(), *sheet.face, left, top, theme.Accent)
+		return
+	}
+	open := entry.open || sheet.Query() != ""
+	sign := marker(open) + " "
+	sheet.drawText(canvas, sign, *sheet.face, left, top, theme.Dim)
+	left += text.Advance(sign, *sheet.face)
+	label := entry.label()
+	sheet.drawText(canvas, label, *sheet.face, left, top, theme.Text)
+	left += text.Advance(label, *sheet.face)
+	if modified {
+		sheet.drawText(canvas, " •", *sheet.face, left, top, theme.Accent)
+		left += text.Advance(" •", *sheet.face)
+	}
+	right := float64(box.Max.X) - sheet.inset()
+	if sheet.removable(index) {
+		remove := sheet.removeBox(index)
+		colour := theme.Dim
+		if sheet.hovered == index && sheet.hoveredRemove {
+			colour = theme.Problem
+		}
+		sheet.drawText(canvas, "×", *sheet.face, float64(remove.Min.X)+(float64(remove.Dx())-text.Advance("×", *sheet.face))/2, top, colour)
+		right = float64(remove.Min.X)
+	}
+	if !open || entry.Kind == List {
+		summary := entry.summary()
+		if at := right - sheet.inset() - text.Advance(summary, *sheet.face); at > left+sheet.inset() {
+			sheet.drawText(canvas, summary, *sheet.face, at, top, theme.Dim)
+		}
+	}
+	fill(canvas, stdimage.Rect(box.Min.X, box.Max.Y-border, box.Max.X, box.Max.Y), theme.Border)
+}
+
+// drawFind draws the find field at the sheet's head: what it holds, or
+// what it is for, faint.
+func (sheet *Sheet) drawFind(screen *ebiten.Image, border int) {
+	theme := sheet.kit.Theme
+	box := sheet.findBox()
+	if box.Empty() {
+		return
+	}
+	edge := theme.Border
+	if sheet.finding && sheet.focused {
+		edge = theme.Accent
+	}
+	fill(screen, box.Inset(-border), edge)
+	fill(screen, box, theme.Background)
+	inside := screen.SubImage(box).(*ebiten.Image)
+	left := float64(box.Min.X) + sheet.inset()
+	top := float64(box.Min.Y) + (float64(box.Dy())-sheet.lineHeight())/2
+	value := sheet.Query()
+	if value == "" && !sheet.finding {
+		sheet.drawText(inside, "Find a setting · ctrl+f", *sheet.face, left, top, theme.Dim)
+		return
+	}
+	sheet.drawText(inside, value, *sheet.mono, left, top, theme.Text)
+	if sheet.finding {
+		x := left + float64(utf8.RuneCountInString(value[:sheet.query.Caret()]))*sheet.character()
+		fill(inside, stdimage.Rect(int(x), box.Min.Y+border, int(x)+border, box.Max.Y-border), theme.Text)
 	}
 }
 

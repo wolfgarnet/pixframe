@@ -394,6 +394,26 @@ saved. The help line at the foot says what the row under the mouse, or
 the marked one, is for and what its value is. A click in the sheet gives
 it the keys, counted as typing; a click outside or Escape lets them go.
 
+A `Group` row holds `Rows` of its own under a heading that folds; it
+starts folded unless `Open`. A row's path is its name under its group's
+path: `contact.phone`. A `List` row's `Rows` are its items, each a group
+of rows, and its value is how many there are. "+ Add" at its end adds an
+item from its `Template`; an item's "×", or Delete on its heading,
+removes it, asking first when it has values. `ItemLabel(values)` names
+an item's heading from its own rows' values; an item's path is its
+place, `markets.0.city`, renumbered when one goes. `Add(path)` and
+`Remove(path)` do the same from code, and `OnChange` is told the list's
+new count. Items added are modified until saved, as is a list whose
+count changed. ← → fold and open a group, or go out of it and into it;
+a folded group shows the modified mark when something in it is.
+`State()` gives the open groups to keep between runs and `Restore`
+takes them back; `SetOpen` and `IsOpen` are by path, and `Mark(path)`
+opens what a row is in. The find field at the sheet's head (a click, or
+Ctrl+F) narrows the rows to those whose names have what is typed, with
+the groups they are in, and everything in a group whose name has it;
+Enter goes to the rows, Escape clears it. `Find(text)`, `Query()` and
+`Shown()` do the same from code.
+
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
 value. `kit.Segmented(choices, value, onPick)` shows two to four

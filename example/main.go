@@ -576,11 +576,14 @@ var keySections = []help.Section{
 	{Name: "Shop", Keys: []help.Key{
 		{Key: "click", Does: "edit a value: type it, pick it, or flip it"},
 		{Key: "↑ ↓, pgup pgdn, home end", Does: "mark a setting"},
-		{Key: "enter", Does: "edit the setting marked; in a field, keep what was typed"},
+		{Key: "enter", Does: "edit the setting marked, fold a group, or add a market; in a field, keep what was typed"},
 		{Key: "a character", Does: "type a new value in the setting marked"},
 		{Key: "tab, shift+tab", Does: "keep what was typed and edit the next setting typed in"},
 		{Key: "space", Does: "flip a yes or no; open a list; in a list, pick"},
-		{Key: "esc", Does: "put back what was there; again, leave the sheet"},
+		{Key: "← →", Does: "fold or open a group; go to the group a setting is in, or into one"},
+		{Key: "delete", Does: "remove the market marked"},
+		{Key: "ctrl+f", Does: "find a setting by name"},
+		{Key: "esc", Does: "put back what was there; clear the find; again, leave the sheet"},
 	}},
 	{Name: "Sales", Keys: []help.Key{
 		{Key: "↑ ↓, pgup pgdn, home end", Does: "move"},

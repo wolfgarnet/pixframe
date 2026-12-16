@@ -32,7 +32,7 @@ func (sheet *Sheet) SetLocation(rect stdimage.Rectangle) {
 // PreferredSize is part of ebitenui's widget interface: the rows' height
 // and the help line's, as wide as it is made.
 func (sheet *Sheet) PreferredSize() (int, int) {
-	return 0, sheet.contentHeight() + sheet.helpHeight()
+	return 0, sheet.findHeight() + sheet.contentHeight() + sheet.helpHeight()
 }
 
 // Validate is part of ebitenui's widget interface.
@@ -71,7 +71,7 @@ func (sheet *Sheet) Update(updateObject *widget.UpdateObject) {
 	}
 	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab,
-		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY} {
+		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY, ebiten.KeyF} {
 		if inpututil.IsKeyJustPressed(key) && (modifiers.Control || key == ebiten.KeyEnter || key == ebiten.KeyNumpadEnter || key == ebiten.KeyTab) {
 			opened := sheet.editing < 0 && sheet.dropped < 0
 			sheet.Key(key, modifiers)
@@ -104,9 +104,10 @@ func repeated(key ebiten.Key) bool {
 // press); a press outside commits what is open and lets the keys go.
 func (sheet *Sheet) Pointer(point stdimage.Point, pressed bool) {
 	inside := point.In(sheet.widget.Rect) && !sheet.covered(point)
-	sheet.hovered = -1
+	sheet.hovered, sheet.hoveredRemove = -1, false
 	if inside {
 		sheet.hovered = sheet.rowAt(point)
+		sheet.hoveredRemove = sheet.removable(sheet.hovered) && point.In(sheet.removeBox(sheet.hovered))
 	}
 	if sheet.dropped >= 0 {
 		if option := sheet.optionAt(point); option >= 0 {
@@ -141,6 +142,14 @@ func (sheet *Sheet) press(point stdimage.Point) {
 		sheet.field.SetCaret(byteOffset(sheet.field.String(), sheet.scrolled(box)+column), false)
 		return
 	}
+	if point.In(sheet.findBox()) {
+		sheet.StartFind()
+		box := sheet.findBox()
+		column := int((float64(point.X-box.Min.X) - sheet.inset()) / sheet.character())
+		sheet.query.SetCaret(byteOffset(sheet.query.String(), column), false)
+		return
+	}
+	sheet.finding = false
 	wasDropped := sheet.dropped
 	if !sheet.commitOpen() {
 		return // a wrong value stays in its field until it is right
@@ -150,6 +159,15 @@ func (sheet *Sheet) press(point stdimage.Point) {
 		return
 	}
 	sheet.markRow(index)
+	pressed := sheet.entries[index]
+	switch {
+	case sheet.removable(index) && point.In(sheet.removeBox(index)):
+		sheet.Remove(pressed.path)
+		return
+	case pressed.folds() || pressed.adder:
+		sheet.Activate()
+		return
+	}
 	if !point.In(sheet.valueBox(index)) || !sheet.editable(index) {
 		return
 	}
@@ -188,7 +206,13 @@ func (sheet *Sheet) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if sheet.dropped >= 0 && sheet.optionAt(point) >= 0 {
 		return pixframe.CursorPointer
 	}
+	if point.In(sheet.findBox()) {
+		return pixframe.CursorText
+	}
 	index := sheet.rowAt(point)
+	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder) {
+		return pixframe.CursorPointer
+	}
 	if index < 0 || !point.In(sheet.valueBox(index)) || !sheet.editable(index) {
 		return pixframe.CursorDefault
 	}

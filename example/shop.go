@@ -13,9 +13,36 @@ var shopRows = []sheet.Row{
 	{Name: "opened", Label: "Opened", Kind: sheet.Date, Value: "2020-03-01", Description: "The day the shop first opened"},
 	{Name: "code", Label: "Code", Kind: sheet.ID, Value: "fc-1", ReadOnly: true, Description: "How the books know the shop"},
 	{Name: "currency", Label: "Currency", Kind: sheet.Choice, Value: "EUR", Choices: []string{"DKK", "EUR", "SEK"}, Description: "What prices are in"},
-	{Name: "markets", Label: "Markets", Kind: sheet.Checklist, Value: form.JoinPicked("North", "Harbour"),
-		Choices: []string{"North", "South", "Harbour"}, Description: "Where it has a stall"},
+	{Name: "days", Label: "Days", Kind: sheet.Checklist, Value: form.JoinPicked("Mon", "Tue", "Wed", "Thu", "Fri"),
+		Choices: []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, Description: "The days it opens"},
 	{Name: "open", Label: "Open", Kind: sheet.Toggle, Value: sheet.Yes, Description: "Whether it is open today"},
+	{Name: "contact", Label: "Contact", Kind: sheet.Group, Description: "How customers reach the shop", Rows: []sheet.Row{
+		{Name: "phone", Label: "Phone", Value: "+45 12 34 56 78"},
+		{Name: "email", Label: "Email", Hint: "shop@example.com"},
+	}},
+	{Name: "markets", Label: "Markets", Kind: sheet.List, Open: true, Description: "Where it has a stall",
+		Rows:     []sheet.Row{market("North", "Aarhus", "2"), market("Harbour", "Aalborg", "1")},
+		Template: marketTemplate("", "", ""),
+		ItemLabel: func(item form.Values) string {
+			if item["name"] == "" {
+				return ""
+			}
+			return "Market · " + item["name"]
+		}},
+}
+
+// marketTemplate are a market's rows.
+func marketTemplate(name string, city string, stalls string) []sheet.Row {
+	return []sheet.Row{
+		{Name: "name", Label: "Name", Value: name, Required: true, Description: "What the market is called"},
+		{Name: "city", Label: "City", Value: city},
+		{Name: "stalls", Label: "Stalls", Kind: sheet.Integer, Value: stalls, Hint: "1", Description: "How many stalls the shop has there"},
+	}
+}
+
+// market is a market the shop has stalls at.
+func market(name string, city string, stalls string) sheet.Row {
+	return sheet.Row{Rows: marketTemplate(name, city, stalls)}
 }
 
 // saveShop saves the shop's settings: an app writes them where it keeps

@@ -1,6 +1,6 @@
 # Property sheets and the side pane
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. Phases wait for confirmation.
 
 ## Goal
 An app edits an object's settings in place, beside what they describe:
@@ -137,7 +137,7 @@ settings marks them saved. The side pane's pages move into
   edited in place; checks, Tab, the keys, scrolling; modified marks,
   `MarkSaved`, `Values`, `Set`, `OnChange`; the help line. The
   example's Shop sheet, its unsaved values asked about on quitting.
-- [ ] **Phase 3 — Groups, lists and find.** `Group` and `List`, folds
+- [x] **Phase 3 — Groups, lists and find.** `Group` and `List`, folds
   kept, add and remove, item labels; the find field.
 - [ ] **Phase 4 — Richer values.** `Colour`, `Duration`, `Slider`;
   `Fallback`; `Inherits` with Override and Reset; hints of kind and
@@ -177,6 +177,19 @@ settings marks them saved. The side pane's pages move into
   `Editing`, `Field`, `Problem`, `Activate`, `Escape`, `Help`,
   `Scroll`, `Focus`. The example's Shop sheet is a fourth view beside
   Table, Chart and Live; File → Save shop settings marks it saved.
+- Phase 3: a list's items are its `Rows`, each a group (its kind
+  needn't be set), and the list's value is its count, so `Modified`
+  sees items added and removed, and `OnChange` is told the count. Items
+  added are open; rows added are modified until saved. An item's path
+  is its place, renumbered when one goes. Delete on an item's heading
+  removes it as its "×" does. A find opens the groups it shows without
+  changing their folds, shows all of a group whose name it has, and
+  hides "+ Add"; Ctrl+F or a click starts it, Enter or ↓ goes to the
+  rows, Escape clears it. A folded group carries the modified mark of
+  what is in it. In code: `Add`, `Remove`, `SetOpen`, `IsOpen`,
+  `State`, `Restore`, `Find`, `Query`, `Finding`, `StartFind`, `Shown`.
+  The example's Shop has a Contact group and a list of markets; its
+  checklist became the days it opens.
 - The sheet is drawn by pixframe; the side pane is ebitenui containers,
   since it holds any widget.
 
@@ -195,3 +208,4 @@ settings marks them saved. The side pane's pages move into
   once committed.
 - v3 (2026-12-15): phase 1 done; `Scroll` and `Column` added.
 - v4 (2026-12-15): phase 2 done.
+- v5 (2026-12-16): phase 3 done.

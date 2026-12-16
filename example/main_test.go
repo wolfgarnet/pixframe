@@ -564,3 +564,16 @@ func TestShopSheet(t *testing.T) {
 	assert.Equal(t, "Saved the shop settings", example.window.Notices.Notice())
 	example.put("table")
 }
+
+// The shop's markets are a list: one added is unsaved work.
+func TestShopMarkets(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.shop.Add("markets")
+	assert.Equal(t, "Shop: markets is 3", example.status.Left)
+	assert.Equal(t, []string{"Shop settings"}, example.unsaved())
+	example.shop.Mark("markets.0.city")
+	value, _ := example.shop.Value("markets.0.city")
+	assert.Equal(t, "Aarhus", value)
+	assert.True(t, example.shop.IsOpen("markets.0"))
+}

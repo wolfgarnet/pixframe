@@ -2,6 +2,7 @@ package sheet
 
 import (
 	stdimage "image"
+	"slices"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -168,7 +169,7 @@ func TestModifiedAndSaved(t *testing.T) {
 func TestMouse(t *testing.T) {
 	sheet, changes := testSheet(t)
 	inValue := func(path string) stdimage.Point {
-		return sheet.valueBox(sheet.find(path)).Min.Add(stdimage.Pt(4, 4))
+		return sheet.valueBox(slices.Index(sheet.Shown(), path)).Min.Add(stdimage.Pt(4, 4))
 	}
 	sheet.Pointer(inValue("open"), true)
 	assert.True(t, sheet.Focused(), "a press gives the sheet the keys")
@@ -205,7 +206,7 @@ func TestHelpAndScrolling(t *testing.T) {
 	sheet.Mark("code")
 	assert.Equal(t, "An ID, without spaces · shown only", sheet.Help())
 
-	sheet.SetLocation(stdimage.Rect(0, 0, 400, sheet.rowHeight()*3+sheet.helpHeight()))
+	sheet.SetLocation(stdimage.Rect(0, 0, 400, sheet.findHeight()+sheet.rowHeight()*3+sheet.helpHeight()))
 	sheet.Key(ebiten.KeyEnd, none)
 	assert.Equal(t, "open", sheet.Marked())
 	assert.Positive(t, sheet.offset, "scrolled to the row marked")
@@ -241,5 +242,5 @@ func TestRegister(t *testing.T) {
 	assert.False(t, window.Escape())
 	w, h := sheet.PreferredSize()
 	assert.Zero(t, w)
-	assert.Equal(t, len(shopRows)*sheet.rowHeight()+sheet.helpHeight(), h)
+	assert.Equal(t, sheet.findHeight()+len(shopRows)*sheet.rowHeight()+sheet.helpHeight(), h)
 }
