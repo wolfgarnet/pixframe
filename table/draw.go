@@ -5,6 +5,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -174,8 +175,12 @@ func (table *Table) Render(screen *ebiten.Image) {
 	fill(canvas, stdimage.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+int(height)), theme.HeaderBackground)
 	for index, column := range table.columns {
 		name := column.Name
-		if index == table.sortColumn {
-			name += map[bool]string{false: " ▲", true: " ▼"}[table.descending]
+		if at := table.sortOf(index); at >= 0 {
+			name += map[bool]string{false: " ▲", true: " ▼"}[table.sorts[at].Descending]
+			// With more than one, each says its turn.
+			if len(table.sorts) > 1 {
+				name += strconv.Itoa(at + 1)
+			}
 		}
 		colour := theme.Dim
 		if index == table.groupColumn {

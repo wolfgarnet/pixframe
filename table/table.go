@@ -134,9 +134,9 @@ type Table struct {
 	columns []Column
 	rows    []Row
 
-	// sortColumn is the column sorted by, -1 for the rows' own order.
-	sortColumn int
-	descending bool
+	// sorts are the columns sorted by, the first first; none for the
+	// rows' own order.
+	sorts []Sort
 	// filter is the text rows must contain; filtering says it is being
 	// typed.
 	filter    string
@@ -234,7 +234,6 @@ func New(kit widgets.Kit, columns []Column) *Table {
 		kit:           kit,
 		face:          face,
 		columns:       columns,
-		sortColumn:    -1,
 		groupColumn:   -1,
 		folded:        map[string]bool{},
 		columnFilters: map[int]ColumnFilter{},
@@ -344,14 +343,53 @@ func (table *Table) Marked() []int {
 	return marked
 }
 
-// SortBy sorts by a column, or with -1 puts the rows' own order back.
+// Sort is a column sorted by, and which way.
+type Sort struct {
+	Column     int
+	Descending bool
+}
+
+// SortBy sorts by a column alone, or with -1 puts the rows' own order
+// back.
 func (table *Table) SortBy(column int, descending bool) {
-	table.sortColumn, table.descending = column, descending
+	if column < 0 {
+		table.SortByColumns(nil)
+		return
+	}
+	table.SortByColumns([]Sort{{Column: column, Descending: descending}})
+}
+
+// SortByColumns sorts by columns in turn: rows the first finds equal go
+// by the second, and so on; rows equal by all keep their own order.
+// Columns that aren't the table's, or come twice, are left out.
+func (table *Table) SortByColumns(sorts []Sort) {
+	table.sorts = nil
+	for _, sort := range sorts {
+		known := sort.Column >= 0 && sort.Column < len(table.columns)
+		twice := slices.ContainsFunc(table.sorts, func(kept Sort) bool { return kept.Column == sort.Column })
+		if known && !twice {
+			table.sorts = append(table.sorts, sort)
+		}
+	}
 	table.rebuild()
 }
 
-// Sorting is the column sorted by, -1 for none, and whether descending.
-func (table *Table) Sorting() (int, bool) { return table.sortColumn, table.descending }
+// Sorting is the first column sorted by, -1 for none, and whether
+// descending.
+func (table *Table) Sorting() (int, bool) {
+	if len(table.sorts) == 0 {
+		return -1, false
+	}
+	return table.sorts[0].Column, table.sorts[0].Descending
+}
+
+// Sorts are the columns sorted by, the first first.
+func (table *Table) Sorts() []Sort { return slices.Clone(table.sorts) }
+
+// sortOf is a column's place among the sorts, -1 for none.
+func (table *Table) sortOf(column int) int {
+	return slices.IndexFunc(table.sorts, func(sort Sort) bool { return sort.Column == column })
+}
 
 // SetFilter keeps the rows that contain text, ignoring case, where * in it
 // matches any text (see Contains). "name:text" looks in the column of that
@@ -464,18 +502,19 @@ func (table *Table) rebuild() {
 		}
 	}
 	order := func(left int, right int) int {
+		// Groups go first, the way their column is sorted, if it is.
 		if table.groupColumn >= 0 {
 			byGroup := table.compare(left, right, table.groupColumn)
-			if table.groupColumn == table.sortColumn && table.descending {
+			if at := table.sortOf(table.groupColumn); at >= 0 && table.sorts[at].Descending {
 				byGroup = -byGroup
 			}
 			if byGroup != 0 {
 				return byGroup
 			}
 		}
-		if table.sortColumn >= 0 {
-			bySort := table.compare(left, right, table.sortColumn)
-			if table.descending {
+		for _, sort := range table.sorts {
+			bySort := table.compare(left, right, sort.Column)
+			if sort.Descending {
 				bySort = -bySort
 			}
 			if bySort != 0 {

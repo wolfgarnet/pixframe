@@ -326,7 +326,14 @@ only then; a long value, or one with line breaks, takes as many lines as
 it needs at the table's width; the cursor or the mouse on any of them
 lights them all, ↑ and ↓ step over them as one, and Ctrl+C copies it
 whole. Sorting, filtering, grouping, folding, marking and copying
-need no app code; the app reads `Shown()` and `Marked()`. Escape clears
+need no app code; the app reads `Shown()` and `Marked()`. A click on a
+column's name, or `s`, sorts by it alone: up, down, then not.
+Shift+click, or `S`, adds it as the next column sorted by, for what the
+ones before find equal: up, down, then out; each name then shows its
+turn, "▲1" and "▼2". In code, `SortBy(column, descending)` sorts by one
+and `SortByColumns([]table.Sort{{Column, Descending}, …})` by several;
+`Sorts()` reads them, and `Sorting()` the first. Groups go the way
+their column is sorted, wherever it is in the sort. Escape clears
 the filter, then the column filters, then the marks; a table with no
 place on screen takes no Escape. Every other row of a group is faintly shaded, the row under the
 mouse lit, the cursor's row has an accent stripe down its left edge, a

@@ -3,6 +3,7 @@ package table
 import (
 	stdimage "image"
 	"math"
+	"slices"
 	"unicode"
 
 	"github.com/ebitenui/ebitenui/widget"
@@ -260,9 +261,14 @@ func (table *Table) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 // group's header marks the group; = marks the rows with the picked cell's
 // value, i turns the marks over, m shows only the marked rows or all; /
 // starts the filter, f opens the form of column filters when the app gives
-// one, s sorts by the picked column (up, down, then not),
+// one, s sorts by the picked column (up, down, then not), S adds it to
+// the sort as the next column (up, down, then out),
 // g groups by it, or ungroups, and + and - open and close every group.
 func (table *Table) Typed(character rune) {
+	if character == 'S' {
+		table.cycleSort(table.cell, true)
+		return
+	}
 	switch unicode.ToLower(character) {
 	case ' ':
 		current, ok := table.cursorLine()
@@ -286,7 +292,7 @@ func (table *Table) Typed(character rune) {
 			table.OnFilterForm()
 		}
 	case 's':
-		table.cycleSort(table.cell)
+		table.cycleSort(table.cell, false)
 	case 'g':
 		switch {
 		case table.cell < 0:
@@ -308,17 +314,35 @@ func (table *Table) Typed(character rune) {
 	}
 }
 
-// cycleSort sorts by a column up, then down, then not at all.
-func (table *Table) cycleSort(column int) {
-	switch {
-	case column < 0:
-	case table.sortColumn != column:
-		table.SortBy(column, false)
-	case !table.descending:
-		table.SortBy(column, true)
-	default:
-		table.SortBy(-1, false)
+// cycleSort sorts by a column alone up, then down, then not at all. Adding,
+// it is the next column sorted by, then down, then out of the sort, the
+// others kept.
+func (table *Table) cycleSort(column int, adding bool) {
+	if column < 0 {
+		return
 	}
+	at := table.sortOf(column)
+	if !adding {
+		switch {
+		case at != 0 || len(table.sorts) > 1:
+			table.SortBy(column, false)
+		case !table.sorts[0].Descending:
+			table.SortBy(column, true)
+		default:
+			table.SortBy(-1, false)
+		}
+		return
+	}
+	sorts := table.Sorts()
+	switch {
+	case at < 0:
+		sorts = append(sorts, Sort{Column: column})
+	case !sorts[at].Descending:
+		sorts[at].Descending = true
+	default:
+		sorts = slices.Delete(sorts, at, at+1)
+	}
+	table.SortByColumns(sorts)
 }
 
 // Copy copies the picked cell, or with none picked the row, or a group's
@@ -602,7 +626,7 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 	table.pointer.pressedLine, table.pointer.header = -1, false
 	if header {
 		if column := table.columnAt(point); column >= 0 && column == pressedColumn {
-			table.cycleSort(column)
+			table.cycleSort(column, pixframe.HeldModifiers().Shift)
 		}
 		return
 	}

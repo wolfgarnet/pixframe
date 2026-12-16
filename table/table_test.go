@@ -164,6 +164,40 @@ func TestSort(t *testing.T) {
 	}
 }
 
+// Sorting by more than one column: the second orders what the first finds
+// equal; Shift adds a column, then turns it down, then takes it out.
+func TestSortByColumns(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.SortByColumns([]Sort{{Column: 1}, {Column: 3}})
+	assert.Equal(t, []string{"bea", "carl", "Ada", "Dan"}, names(table), "by team, then by the day started")
+	table.SortByColumns([]Sort{{Column: 1}, {Column: 3, Descending: true}, {Column: 1}, {Column: 9}})
+	assert.Equal(t, []Sort{{Column: 1}, {Column: 3, Descending: true}}, table.Sorts(), "twice and unknown left out")
+	assert.Equal(t, []string{"carl", "bea", "Dan", "Ada"}, names(table))
+
+	table.SortBy(-1, false)
+	table.cell = 1
+	table.Typed('s')
+	table.cell = 3
+	table.Typed('S')
+	assert.Equal(t, []Sort{{Column: 1}, {Column: 3}}, table.Sorts(), "S adds the column")
+	table.Typed('S')
+	assert.Equal(t, []Sort{{Column: 1}, {Column: 3, Descending: true}}, table.Sorts(), "then turns it down")
+	table.Typed('S')
+	assert.Equal(t, []Sort{{Column: 1}}, table.Sorts(), "then takes it out")
+	table.Typed('S')
+	table.cell = 1
+	table.Typed('s')
+	assert.Equal(t, []Sort{{Column: 1}}, table.Sorts(), "s sorts by the column alone")
+	column, descending := table.Sorting()
+	assert.Equal(t, []any{1, false}, []any{column, descending})
+
+	table.SortByColumns([]Sort{{Column: 3}, {Column: 1, Descending: true}})
+	table.GroupBy(1)
+	assert.Equal(t, []string{"Ada", "Dan", "bea", "carl"}, names(table),
+		"groups go the way their column is sorted, wherever it is in the sort")
+	table.Render(ebiten.NewImage(800, 400))
+}
+
 func TestFilter(t *testing.T) {
 	tests := []struct {
 		filter string
