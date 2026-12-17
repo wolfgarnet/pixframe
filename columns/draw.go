@@ -136,9 +136,7 @@ func (dialog *Dialog) draw(screen *ebiten.Image) {
 			colour = theme.Dim
 		}
 		dialog.drawText(canvas, entry.Name, layout.nameLeft, top, colour)
-		// A grip at the end says the row is dragged.
-		grip := "⋮⋮"
-		dialog.drawText(canvas, grip, float64(list.Max.X)-dialog.inset()-text.Advance(grip, *dialog.face), top, theme.Dim)
+		dialog.drawGrip(canvas, float64(list.Max.X)-dialog.inset(), top, theme.Dim)
 	}
 	if count := len(dialog.entries); count > layout.rows {
 		bar := float64(list.Dy()) * float64(layout.rows) / float64(count)
@@ -171,6 +169,22 @@ func (dialog *Dialog) draw(screen *ebiten.Image) {
 		fill(screen, button.box, theme.Raised)
 		width := text.Advance(button.name, *dialog.face)
 		dialog.drawText(screen, button.name, float64(button.box.Min.X)+(float64(button.box.Dx())-width)/2, float64(button.box.Min.Y), theme.Text)
+	}
+}
+
+// drawGrip draws two columns of three dots ending at right, on a row's
+// line: a grip, which says the row is dragged. Drawn, as the font has no
+// such character.
+func (dialog *Dialog) drawGrip(screen *ebiten.Image, right float64, top float64, colour color.Color) {
+	dot := max(2, math.Round(2*dialog.scale()))
+	step := 2 * dot
+	line := dialog.lineHeight()
+	for column := range 2 {
+		left := right - dot - float64(1-column)*step
+		for row := range 3 {
+			y := top + line/2 + float64(row-1)*step - dot/2
+			fill(screen, stdimage.Rect(int(left), int(y), int(left+dot), int(y+dot)), colour)
+		}
 	}
 }
 
