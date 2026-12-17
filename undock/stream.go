@@ -1,6 +1,7 @@
 package undock
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	stdimage "image"
@@ -16,21 +17,23 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
-// streamKind is a window of frames the app sends; clickAsk a click in it,
-// by the frame's pixels.
+// streamKind is a window of frames alone; clickAsk a click on frames, by
+// the frame's pixels.
 const (
 	streamKind = reserved + "stream"
 	clickAsk   = reserved + "click"
 )
 
-// The frames' memory: a header, then three frames, each width × height
-// RGBA pixels. Three, so the app always has one to write while the viewer
-// reads another, and the one between is the latest: the app never waits,
-// and a slow viewer skips frames rather than falling behind.
+// The frames' memory: a header, then three frames, each a tag of 8 bytes
+// and width × height RGBA pixels. Three, so the app always has one to
+// write while the viewer reads another, and the one between is the
+// latest: the app never waits, and a slow viewer skips frames rather than
+// falling behind.
 const (
 	// framesHeader holds the state word: which frame is between, and
 	// whether it is fresh, not yet taken.
 	framesHeader = 64
+	tagSize      = 8
 	frameSlots   = 3
 	slotMask     = 3
 	freshBit     = 4
@@ -38,6 +41,9 @@ const (
 
 // ErrStreamClosed is a frame sent to a window that has closed.
 var ErrStreamClosed = errors.New("the stream's window is closed")
+
+// ErrNoFrames is asking for frames in a window opened without them.
+var ErrNoFrames = errors.New("the window was opened without frames: open it with OpenStreaming")
 
 // StreamOptions are a stream's window, and its frames' size in pixels.
 type StreamOptions struct {
@@ -52,10 +58,14 @@ type StreamOptions struct {
 // wins, so the app never waits for the window. Use it on the UI's
 // goroutine.
 type Stream struct {
-	// OnClick, when set, gets a click in the window, at the frame's pixel
+	// OnClick, when set, gets a click on the frames, at the frame's pixel
 	// it fell on, on the UI's goroutine. Each takes a trip between the
 	// processes: fine to pick something, not to play.
 	OnClick func(point stdimage.Point)
+	// Tag goes with each frame sent: a number of the app's, as the
+	// frame's number or its time, which the window reads with the frame
+	// (FrameView.Tag), so its controls follow without asking.
+	Tag uint64
 
 	host   *Host
 	viewer *remote
@@ -67,16 +77,17 @@ type Stream struct {
 	closed bool
 }
 
-// streamPayload is what a stream's window is sent: its frames' size. The
-// frames come through memory.
-type streamPayload struct {
-	Width  int
-	Height int
+// frames is a viewer's frames as the host opens it: their memory and
+// size.
+type frames struct {
+	file   *os.File
+	width  int
+	height int
 }
 
 // framesSize is the memory frames of a size take.
 func framesSize(width int, height int) int {
-	return framesHeader + frameSlots*width*height*4
+	return framesHeader + frameSlots*(tagSize+width*height*4)
 }
 
 // state is the frames' state word, which both processes change only
@@ -85,16 +96,32 @@ func state(memory []byte) *atomic.Uint32 {
 	return (*atomic.Uint32)(unsafe.Pointer(&memory[0]))
 }
 
-// slot is a frame's pixels in the memory.
-func slot(memory []byte, index uint32, width int, height int) []byte {
-	size := width * height * 4
-	start := framesHeader + int(index)*size
-	return memory[start : start+size]
+// slotStart is where a frame's tag is in the memory; its pixels follow.
+func slotStart(index uint32, width int, height int) int {
+	return framesHeader + int(index)*(tagSize+width*height*4)
 }
 
-// OpenStream opens a window that shows the frames the app sends it, fit
-// to the window.
+// slot is a frame's pixels in the memory.
+func slot(memory []byte, index uint32, width int, height int) []byte {
+	start := slotStart(index, width, height) + tagSize
+	return memory[start : start+width*height*4]
+}
+
+// tagOf is a frame's tag in the memory.
+func tagOf(memory []byte, index uint32, width int, height int) uint64 {
+	start := slotStart(index, width, height)
+	return binary.LittleEndian.Uint64(memory[start : start+tagSize])
+}
+
+// OpenStream opens a window of the frames the app sends it alone, fit to
+// the window.
 func (host *Host) OpenStream(options StreamOptions) (*Stream, error) {
+	return host.OpenStreaming(streamKind, struct{}{}, options)
+}
+
+// OpenStreaming opens a window of a kind, as Open does, with frames: its
+// builder places them, with viewer.Frames, among controls of its own.
+func (host *Host) OpenStreaming(kindName string, payload any, options StreamOptions) (*Stream, error) {
 	if options.FrameWidth <= 0 || options.FrameHeight <= 0 {
 		return nil, fmt.Errorf("a stream's frames are %d×%d: give them a size", options.FrameWidth, options.FrameHeight)
 	}
@@ -106,7 +133,7 @@ func (host *Host) OpenStream(options StreamOptions) (*Stream, error) {
 	// is between, not fresh.
 	state(memory).Store(1)
 	stream := &Stream{host: host, memory: memory, width: options.FrameWidth, height: options.FrameHeight}
-	opened, err := host.open(streamKind, streamPayload{Width: options.FrameWidth, Height: options.FrameHeight}, options.Options, []*os.File{file})
+	opened, err := host.open(kindName, payload, options.Options, &frames{file: file, width: options.FrameWidth, height: options.FrameHeight})
 	// The viewer has its own; the app has its mapping.
 	file.Close()
 	if err != nil {
@@ -130,9 +157,9 @@ func (stream *Stream) Size() (int, int) { return stream.width, stream.height }
 // Open says whether the window is still there to send to.
 func (stream *Stream) Open() bool { return !stream.closed }
 
-// Send sends an image as the next frame: its pixels are read back from
-// the GPU, which is what a frame costs. The image is the frames' size.
-// Call it while the game runs, as from Update or Draw.
+// Send sends an image as the next frame, with Tag: its pixels are read
+// back from the GPU, which is what a frame costs. The image is the
+// frames' size. Call it while the game runs, as from Update or Draw.
 func (stream *Stream) Send(frame *ebiten.Image) error {
 	if stream.closed {
 		return ErrStreamClosed
@@ -146,7 +173,7 @@ func (stream *Stream) Send(frame *ebiten.Image) error {
 	return nil
 }
 
-// SendPixels sends pixels as the next frame: RGBA with alpha
+// SendPixels sends pixels as the next frame, with Tag: RGBA with alpha
 // premultiplied, as ebiten's ReadPixels gives them, a row after another.
 func (stream *Stream) SendPixels(pixels []byte) error {
 	if stream.closed {
@@ -160,9 +187,11 @@ func (stream *Stream) SendPixels(pixels []byte) error {
 	return nil
 }
 
-// publish makes the frame written the one between, fresh, and takes the
-// one that was between to write next.
+// publish tags the frame written and makes it the one between, fresh,
+// and takes the one that was between to write next.
 func (stream *Stream) publish() {
+	start := slotStart(stream.back, stream.width, stream.height)
+	binary.LittleEndian.PutUint64(stream.memory[start:start+tagSize], stream.Tag)
 	previous := state(stream.memory).Swap(stream.back | freshBit)
 	stream.back = previous & slotMask
 }
@@ -186,48 +215,75 @@ func (stream *Stream) release() {
 	stream.memory = nil
 }
 
-// buildStream makes a stream's window: the frames, fit to it.
-func buildStream(viewer *Viewer, payload streamPayload) error {
-	if payload.Width <= 0 || payload.Height <= 0 {
-		return fmt.Errorf("frames of %d×%d", payload.Width, payload.Height)
+// Frames are the frames the app sends, in a window opened with
+// OpenStreaming, as a widget to lay out with the builder's own; the same
+// each time. A click on them goes to the app's Stream.OnClick.
+func (viewer *Viewer) Frames() (*FrameView, error) {
+	if viewer.frames != nil {
+		return viewer.frames, nil
 	}
-	if viewer.memory == nil {
-		return errors.New("started with no frames' memory")
+	if viewer.frameWidth <= 0 || viewer.frameHeight <= 0 || viewer.memory == nil {
+		return nil, ErrNoFrames
 	}
-	memory, err := viewer.memory(framesSize(payload.Width, payload.Height))
+	memory, err := viewer.memory(framesSize(viewer.frameWidth, viewer.frameHeight))
+	if err != nil {
+		return nil, err
+	}
+	view := &FrameView{
+		widget: widget.NewWidget(), memory: memory, width: viewer.frameWidth, height: viewer.frameHeight, front: 2,
+		image:      ebiten.NewImage(viewer.frameWidth, viewer.frameHeight),
+		background: viewer.live.Background,
+	}
+	view.OnClick = func(point stdimage.Point) {
+		Ask(viewer, clickAsk, point, func(struct{}, error) {})
+	}
+	viewer.frames = view
+	return view, nil
+}
+
+// buildStream makes a window of frames alone.
+func buildStream(viewer *Viewer, _ struct{}) error {
+	view, err := viewer.Frames()
 	if err != nil {
 		return err
 	}
-	view := &frameView{
-		widget: widget.NewWidget(), memory: memory, width: payload.Width, height: payload.Height, front: 2,
-		image:      ebiten.NewImage(payload.Width, payload.Height),
-		background: viewer.live.Background,
-	}
-	view.onClick = func(point stdimage.Point) {
-		Ask(viewer, clickAsk, point, func(struct{}, error) {})
-	}
 	viewer.SetContent(view)
-	viewer.Status.Left = fmt.Sprintf("Frames from the app, %d×%d", payload.Width, payload.Height)
+	viewer.Status.Left = fmt.Sprintf("Frames from the app, %d×%d", view.width, view.height)
 	return nil
 }
 
-// frameView shows the latest frame, fit to its place and centred, and
-// sends clicks on it back.
-type frameView struct {
+// FrameView shows the latest frame the app sent, as large as fits, kept
+// in proportion and centred. Get it from Viewer.Frames.
+type FrameView struct {
+	// OnClick gets a click on the frame, at its pixel: the app's
+	// Stream.OnClick unless the builder sets its own; nil ignores clicks.
+	OnClick func(point stdimage.Point)
+	// OnFrame, when set, is told of each frame taken, with its tag.
+	OnFrame func(tag uint64)
+
 	widget     *widget.Widget
 	memory     []byte
 	width      int
 	height     int
 	front      uint32
+	tag        uint64
 	image      *ebiten.Image
 	background color.Color
-	onClick    func(point stdimage.Point)
 	// frames counts the frames taken.
 	frames int
 }
 
+// Size is the frames' size in pixels.
+func (view *FrameView) Size() (int, int) { return view.width, view.height }
+
+// Tag is the tag of the frame shown, 0 before the first.
+func (view *FrameView) Tag() uint64 { return view.tag }
+
+// Frames is how many frames have been shown: those skipped aren't.
+func (view *FrameView) Frames() int { return view.frames }
+
 // take takes the latest frame when there is a fresh one.
-func (view *frameView) take() {
+func (view *FrameView) take() {
 	words := state(view.memory)
 	if words.Load()&freshBit == 0 {
 		return
@@ -235,12 +291,16 @@ func (view *frameView) take() {
 	previous := words.Swap(view.front)
 	view.front = previous & slotMask
 	view.image.WritePixels(slot(view.memory, view.front, view.width, view.height))
+	view.tag = tagOf(view.memory, view.front, view.width, view.height)
 	view.frames++
+	if view.OnFrame != nil {
+		view.OnFrame(view.tag)
+	}
 }
 
 // placed is where the frame is drawn: as large as fits, kept in
 // proportion, centred.
-func (view *frameView) placed() stdimage.Rectangle {
+func (view *FrameView) placed() stdimage.Rectangle {
 	area := view.widget.Rect
 	if area.Empty() {
 		return stdimage.Rectangle{}
@@ -252,9 +312,9 @@ func (view *frameView) placed() stdimage.Rectangle {
 	return stdimage.Rect(left, top, left+width, top+height)
 }
 
-// pixelAt is the frame's pixel under a point on screen, and whether the
+// PixelAt is the frame's pixel under a point on screen, and whether the
 // point is on the frame.
-func (view *frameView) pixelAt(point stdimage.Point) (stdimage.Point, bool) {
+func (view *FrameView) PixelAt(point stdimage.Point) (stdimage.Point, bool) {
 	placed := view.placed()
 	if !point.In(placed) {
 		return stdimage.Point{}, false
@@ -265,25 +325,33 @@ func (view *frameView) pixelAt(point stdimage.Point) (stdimage.Point, bool) {
 	), true
 }
 
-func (view *frameView) GetWidget() *widget.Widget { return view.widget }
+// GetWidget is part of ebitenui's widget interface.
+func (view *FrameView) GetWidget() *widget.Widget { return view.widget }
 
-func (view *frameView) SetLocation(rect stdimage.Rectangle) { view.widget.Rect = rect }
+// SetLocation is part of ebitenui's widget interface.
+func (view *FrameView) SetLocation(rect stdimage.Rectangle) { view.widget.Rect = rect }
 
-func (view *frameView) PreferredSize() (int, int) { return 0, 0 }
+// PreferredSize is part of ebitenui's widget interface: the frames take
+// the room they are given.
+func (view *FrameView) PreferredSize() (int, int) { return 0, 0 }
 
-func (view *frameView) Validate() {}
+// Validate is part of ebitenui's widget interface.
+func (view *FrameView) Validate() {}
 
-func (view *frameView) Update(updateObject *widget.UpdateObject) {
+// Update is part of ebitenui's widget interface: it takes a fresh frame,
+// and clicks.
+func (view *FrameView) Update(updateObject *widget.UpdateObject) {
 	view.widget.Update(updateObject)
 	view.take()
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		if pixel, ok := view.pixelAt(stdimage.Pt(ebiten.CursorPosition())); ok && view.onClick != nil {
-			view.onClick(pixel)
+		if pixel, ok := view.PixelAt(stdimage.Pt(ebiten.CursorPosition())); ok && view.OnClick != nil {
+			view.OnClick(pixel)
 		}
 	}
 }
 
-func (view *frameView) Render(screen *ebiten.Image) {
+// Render is part of ebitenui's widget interface.
+func (view *FrameView) Render(screen *ebiten.Image) {
 	area := view.widget.Rect
 	vector.DrawFilledRect(screen, float32(area.Min.X), float32(area.Min.Y), float32(area.Dx()), float32(area.Dy()), view.background, false)
 	placed := view.placed()

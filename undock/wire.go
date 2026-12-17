@@ -62,6 +62,10 @@ type hello struct {
 	X, Y int
 	// Outlive keeps the window open when the app quits.
 	Outlive bool
+	// FrameWidth and FrameHeight are the frames' size, when the window
+	// has frames: their memory is the viewer's fifth file.
+	FrameWidth  int
+	FrameHeight int
 }
 
 // theme is a look.Source as text, which gob carries where it wouldn't

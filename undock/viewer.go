@@ -82,6 +82,11 @@ type Viewer struct {
 	details *detail.Stack
 	// memory maps the frames' memory the app gave, for a stream.
 	memory func(size int) ([]byte, error)
+	// frameWidth and frameHeight are the frames' size, 0 for none;
+	// frames their view, once made.
+	frameWidth  int
+	frameHeight int
+	frames      *FrameView
 }
 
 // Serve runs this process as a viewer when the app started it as one,
@@ -168,6 +173,7 @@ func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.
 		return nil, hello{}, err
 	}
 	viewer.memory = memory
+	viewer.frameWidth, viewer.frameHeight = header.FrameWidth, header.FrameHeight
 	if err := kind.build(viewer, second.Body); err != nil {
 		return nil, hello{}, fmt.Errorf("making the %s window: %w", second.Name, err)
 	}

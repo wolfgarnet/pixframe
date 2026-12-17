@@ -424,6 +424,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	undock.Handle(result.undocks, "sales", result.answerSales)
 	undock.HandleLinks(result.undocks, answerLink)
 	result.window.AddPoll(result.turnApple)
+	undock.Handle(result.undocks, "apple.pause", result.pauseApple)
+	undock.Handle(result.undocks, "apple.reverse", result.reverseApple)
 	result.makeTotals(kit)
 	return result, nil
 }

@@ -159,8 +159,8 @@ func (host *Host) Open(kindName string, payload any, options Options) error {
 	return err
 }
 
-// open starts a viewer, given extra files besides its channel.
-func (host *Host) open(kindName string, payload any, options Options, extra []*os.File) (*remote, error) {
+// open starts a viewer, given its frames' memory when it has frames.
+func (host *Host) open(kindName string, payload any, options Options, frames *frames) (*remote, error) {
 	kind, ok := host.kinds.kinds[kindName]
 	if !ok {
 		return nil, fmt.Errorf("no kind of window is named %q", kindName)
@@ -172,6 +172,11 @@ func (host *Host) open(kindName string, payload any, options Options, extra []*o
 	header, err := host.hello(options)
 	if err != nil {
 		return nil, err
+	}
+	var extra []*os.File
+	if frames != nil {
+		header.FrameWidth, header.FrameHeight = frames.width, frames.height
+		extra = []*os.File{frames.file}
 	}
 	greeting, err := encode(header)
 	if err != nil {

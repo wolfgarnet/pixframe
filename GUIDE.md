@@ -871,6 +871,18 @@ the view from them with the app's code.
   between the processes away. `Open` says whether the window is still
   there; a frame sent after it closed fails with `ErrStreamClosed`.
   `Close` closes it.
+- **Frames in a window of the app's own.** `host.OpenStreaming(kind,
+  payload, undock.StreamOptions{…})` opens one of the app's kinds with
+  frames, and gives the `Stream`. Its builder gets them with
+  `viewer.Frames()`, an `undock.FrameView`: a widget it lays out with
+  its own controls, such as play and pause buttons or a timeline, which
+  ask the app (`Handle`) to change what it draws. `stream.Tag`, a number
+  of the app's, goes with each frame sent; `FrameView.Tag()` is the shown
+  frame's, and `OnFrame` hears of each, so a timeline follows without
+  asking. `FrameView.OnClick` sends clicks to `Stream.OnClick`; set your
+  own, or nil. In a window opened without frames, `Frames` fails with
+  `ErrNoFrames`. `OpenStream` is the framework's window of frames
+  alone.
 - Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
   and a stream's memory is on 5, so the viewer's stdout stays its own.
   On Windows, `Open` says it can't.

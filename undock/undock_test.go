@@ -68,8 +68,23 @@ func newApp(t *testing.T) *app {
 // newAppWith is an app whose host has options.
 func newAppWith(t *testing.T, options HostOptions) *app {
 	t.Helper()
+	return buildApp(t, options, nil)
+}
+
+// newAppWithKinds is an app with kinds of the test's own.
+func newAppWithKinds(t *testing.T, kinds *Kinds) *app {
+	t.Helper()
+	return buildApp(t, HostOptions{}, kinds)
+}
+
+// buildApp is an app whose host has options, with kinds, or the test kinds
+// when nil.
+func buildApp(t *testing.T, options HostOptions, kinds *Kinds) *app {
+	t.Helper()
 	result := &app{theme: look.Light, formats: map[string]func(float64) string{}}
-	kinds := testKinds(&result.built)
+	if kinds == nil {
+		kinds = testKinds(&result.built)
+	}
 	result.window = &pixframe.Window{Theme: &result.theme, Scale: 2}
 	result.host = NewHost(kinds, result.window, options)
 	result.loop = NewLoop(kinds, ServeOptions{Formats: result.formats}, nil)

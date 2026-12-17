@@ -691,8 +691,9 @@ func TestUndockedWindowsFollowAndClose(t *testing.T) {
 	}, 2*time.Second, time.Millisecond)
 }
 
-// TestTheTurningApple streams the apple to a window of its own; a click
-// there turns it the other way.
+// TestTheTurningApple streams the apple to a window of the example's
+// own, whose buttons pause it and turn it the other way, and whose status
+// line follows the turns.
 func TestTheTurningApple(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
@@ -702,17 +703,42 @@ func TestTheTurningApple(t *testing.T) {
 	example.streamApple()
 	viewer, err := loop.Next()
 	require.NoError(t, err)
-	assert.NotNil(t, viewer.Content(), "the frames")
 	require.NotNil(t, example.turning)
+	content, ok := viewer.Content().(*widget.Container)
+	require.True(t, ok, "the frames and the controls")
+	controls := content.Children()[1].(*widget.Container).Children()
+	pause, reverse := controls[0].(*widget.Button), controls[1].(*widget.Button)
+
 	require.NoError(t, example.window.Update())
 	assert.InDelta(t, 0.03, example.turning.angle, 0.0001, "a step a tick")
+	assert.Equal(t, uint64(1), example.turning.stream.Tag, "each frame tagged with its turn")
 	assert.Contains(t, example.turning.pixels, byte(0xff), "the apple is drawn")
+	require.NoError(t, viewer.Window.Update())
+	assert.Equal(t, "Turn 1", viewer.Status.Left, "from the frame's tag")
 
 	example.streamApple()
 	assert.Equal(t, "The apple is turning already", example.window.Notices.Notice())
 	example.turning.stream.OnClick(stdimage.Pt(64, 64))
-	assert.Less(t, example.turning.step, 0.0)
-	assert.Equal(t, "Clicked the apple at 64, 64: it turns the other way", example.window.Notices.Notice())
+	assert.Equal(t, "Clicked the apple at 64, 64", example.window.Notices.Notice())
+
+	pause.Click()
+	event.ExecuteDeferred()
+	require.Eventually(t, func() bool {
+		assert.NoError(t, example.window.Update())
+		assert.NoError(t, viewer.Window.Update())
+		return pause.Text().Label == "Play"
+	}, 2*time.Second, time.Millisecond, "the app pauses, and says so")
+	angle := example.turning.angle
+	require.NoError(t, example.window.Update())
+	assert.Equal(t, angle, example.turning.angle, "paused")
+
+	reverse.Click()
+	event.ExecuteDeferred()
+	require.Eventually(t, func() bool {
+		assert.NoError(t, example.window.Update())
+		assert.NoError(t, viewer.Window.Update())
+		return example.turning.step < 0
+	}, 2*time.Second, time.Millisecond, "the other way")
 
 	example.turning.stream.Close()
 	require.NoError(t, example.window.Update())

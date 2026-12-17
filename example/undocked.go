@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"math"
 	"time"
 
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/goregular"
 
@@ -22,6 +24,7 @@ import (
 func undockKinds() *undock.Kinds {
 	kinds := undock.NewKinds()
 	undock.Register(kinds, "sales", buildSales)
+	undock.Register(kinds, "apple", buildApple)
 	return kinds
 }
 
@@ -161,22 +164,81 @@ const turnSize = 128
 type turning struct {
 	stream *undock.Stream
 	icon   image.Image
-	// angle is the apple's turn, step how far it turns a tick.
+	// angle is the apple's turn, step how far it turns a tick; paused
+	// stops it.
 	angle  float64
 	step   float64
+	paused bool
 	pixels []byte
 }
 
-// streamApple opens a window the turning apple is streamed to. A click
-// on it turns the apple the other way.
+// appleWindow is what the apple's window is sent: nothing, as the frames
+// come through memory.
+type appleWindow struct{}
+
+// appleAsk asks the app to change how the apple turns.
+type appleAsk struct{}
+
+// buildApple makes the apple's window: the frames, and under them buttons
+// that ask the app to pause the apple or turn it the other way. The
+// status line follows the turns, from each frame's tag.
+func buildApple(viewer *undock.Viewer, _ appleWindow) error {
+	frames, err := viewer.Frames()
+	if err != nil {
+		return err
+	}
+	frames.OnFrame = func(tag uint64) { viewer.Status.Left = fmt.Sprintf("Turn %d", tag) }
+	var pause *widget.Button
+	pause = viewerButton(viewer, "Pause", func() {
+		undock.Ask(viewer, "apple.pause", appleAsk{}, func(paused bool, err error) {
+			if err != nil {
+				viewer.Window.Notices.Notify("Not paused: " + err.Error())
+				return
+			}
+			pause.Text().Label = map[bool]string{true: "Play", false: "Pause"}[paused]
+		})
+	})
+	reverse := viewerButton(viewer, "Reverse", func() {
+		undock.Ask(viewer, "apple.reverse", appleAsk{}, func(struct{}, error) {})
+	})
+	controls := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*viewer.Kit.Scale))),
+		widget.RowLayoutOpts.Spacing(int(8*viewer.Kit.Scale)),
+	)))
+	controls.AddChild(pause, reverse)
+	content := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false}),
+	)))
+	content.AddChild(frames, controls)
+	viewer.SetContent(content)
+	return nil
+}
+
+// viewerButton is a button in an undocked window's house style.
+func viewerButton(viewer *undock.Viewer, label string, clicked func()) *widget.Button {
+	kit := viewer.Kit
+	theme := kit.Theme
+	colours := &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text}
+	padding := int(12 * kit.Scale)
+	return widget.NewButton(
+		widget.ButtonOpts.Image(kit.ToggleImage(false)),
+		widget.ButtonOpts.Text(label, kit.TextFace(), colours),
+		widget.ButtonOpts.TextPadding(&widget.Insets{Left: padding, Right: padding, Top: padding / 2, Bottom: padding / 2}),
+		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
+	)
+}
+
+// streamApple opens the apple's window and streams the turning apple to
+// it. A click on the apple says where it fell.
 func (example *example) streamApple() {
 	if example.turning != nil && example.turning.stream.Open() {
 		example.window.Notices.Notify("The apple is turning already")
 		return
 	}
 	title := undockTitle("Apple")
-	stream, err := example.undocks.OpenStream(undock.StreamOptions{
-		Options:    undock.Options{Title: title, Width: 360, Height: 400},
+	stream, err := example.undocks.OpenStreaming("apple", appleWindow{}, undock.StreamOptions{
+		Options:    undock.Options{Title: title, Width: 360, Height: 440},
 		FrameWidth: turnSize, FrameHeight: turnSize,
 	})
 	if err != nil {
@@ -185,11 +247,29 @@ func (example *example) streamApple() {
 	}
 	spun := &turning{stream: stream, icon: appleIcon(), step: 0.03, pixels: make([]byte, turnSize*turnSize*4)}
 	stream.OnClick = func(point image.Point) {
-		spun.step = -spun.step
-		example.window.Notices.Notify(fmt.Sprintf("Clicked the apple at %d, %d: it turns the other way", point.X, point.Y))
+		example.window.Notices.Notify(fmt.Sprintf("Clicked the apple at %d, %d", point.X, point.Y))
 	}
 	example.turning = spun
 	example.undocked(title, nil)
+}
+
+// pauseApple answers the apple's window: it pauses the apple, or lets it
+// turn again, and says which.
+func (example *example) pauseApple(appleAsk) (bool, error) {
+	if example.turning == nil {
+		return false, errors.New("the apple isn't turning")
+	}
+	example.turning.paused = !example.turning.paused
+	return example.turning.paused, nil
+}
+
+// reverseApple answers the apple's window: the apple turns the other way.
+func (example *example) reverseApple(appleAsk) (struct{}, error) {
+	if example.turning == nil {
+		return struct{}{}, errors.New("the apple isn't turning")
+	}
+	example.turning.step = -example.turning.step
+	return struct{}{}, nil
 }
 
 // turnApple, a poll, draws the apple a step further and sends it.
@@ -202,7 +282,11 @@ func (example *example) turnApple() {
 		example.turning = nil
 		return
 	}
+	if spun.paused {
+		return
+	}
 	spun.angle += spun.step
+	spun.stream.Tag++
 	spun.draw()
 	if err := spun.stream.SendPixels(spun.pixels); err != nil {
 		example.turning = nil

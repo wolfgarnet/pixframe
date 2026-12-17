@@ -1,6 +1,7 @@
 # Undocked windows
 
-Status: **phase 4 done**, all phases done, waiting for confirmation. Phases wait for
+Status: **phase 5 done**, waiting for confirmation. Phases wait for
+confirmation., waiting for confirmation. Phases wait for
 confirmation.
 
 ## Goal
@@ -324,6 +325,29 @@ most costly. An app picks one per kind:
 - Example: View → Stream a turning apple, drawn on the CPU each tick and
   sent with `SendPixels`; a click turns it the other way.
 
+### Done in phase 5: frames in the app's own kinds
+- `host.OpenStreaming(kind, payload, StreamOptions)` opens one of the
+  app's kinds, with frames' memory, and gives the `Stream`.
+  `OpenStream(options)` is it for the framework's window of frames
+  alone.
+- The frames' size goes in the hello, so any viewer knows it has frames.
+  `viewer.Frames()` maps them once, and gives an `undock.FrameView`: a
+  widget the builder lays out with its own. A viewer opened without
+  frames gets an error.
+- `FrameView.OnClick` sends a click to the app's `Stream.OnClick`, as
+  now; a builder sets its own, or nil. `FrameView.OnFrame` is told of
+  each frame taken, with its tag.
+- A tag: `Stream.Tag`, a number the app sets, goes with each frame sent,
+  8 bytes before each frame's pixels. `FrameView.Tag()` is the tag of the
+  frame shown: a frame number, or a time, for a timeline to follow
+  without asking each tick.
+- Example: the turning apple became a kind of the example's own, with
+  Pause (Play when paused) and Reverse buttons that ask the app, and a
+  status line of the turn shown, from the tag. A click on the apple no
+  longer reverses it: the button does, and the click says where it fell.
+- `FrameView.PixelAt`, `Size` and `Frames` are exported too, for a
+  builder's own input over the frames.
+
 ## Phases
 1. **The mechanism.** `Kinds`, `Register`, `Handle`, `Open`, `Serve`,
    `Viewer`, `Ask`. The channel on extra file descriptors, with framed,
@@ -339,6 +363,10 @@ most costly. An app picks one per kind:
    viewers. Cascade placement.
 4. **Streams.** Frames from the app through shared memory, latest wins,
    and input back as asks. A stream in the example.
+5. **Frames in the app's own kinds.** A window of one of the app's kinds
+   can be opened with frames: its builder places them as a widget among
+   its own controls, which ask the app. Each frame carries a tag the app
+   gives, as its number, for the controls to follow.
 
 ## Pitfalls
 - **The app's start-up in the viewer.** If `Serve` is not first, every
@@ -378,9 +406,6 @@ most costly. An app picks one per kind:
 - Windows: the channel on named pipes, the frames' memory by a mapping
   of its own.
 - A help page in viewers, from the keys of what they show.
-- Frames inside an app's own kind: the frame view as a widget a builder
-  places, beside controls of its own, rather than a window of frames
-  alone.
 - Keys and drags back over a stream, not only clicks.
 
 ## Revision history
@@ -402,3 +427,6 @@ most costly. An app picks one per kind:
   `Outlive`; `CloseAll`; themes follow; windows cascade.
 - 2026-12-17: phase 4 done. Streams of frames through shared memory, a
   triple buffer; clicks back as asks.
+- 2026-12-17: phase 5 done. Frames in the app's own kinds
+  (`OpenStreaming`, `Viewer.Frames`, `FrameView`), and a tag with each
+  frame.
