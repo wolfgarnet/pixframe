@@ -883,9 +883,10 @@ the view from them with the app's code.
   own, or nil. In a window opened without frames, `Frames` fails with
   `ErrNoFrames`. `OpenStream` is the framework's window of frames
   alone.
-- Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
-  and a stream's memory is on 5, so the viewer's stdout stays its own.
-  On Windows, `Open` says it can't.
+- **Platforms.** On Linux and macOS the channel is two pipes on file
+  descriptors 3 and 4, and a stream's memory is on 5; on Windows they are
+  handles the viewer inherits, named in `PIXFRAME_UNDOCK_HANDLES`, and the
+  memory is a file mapping. Either way the viewer's stdout stays its own.
 
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts

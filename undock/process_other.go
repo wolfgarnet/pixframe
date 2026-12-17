@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package undock
 
@@ -8,9 +8,9 @@ import (
 	"os"
 )
 
-// errNotHere is undocking where the channel isn't made yet: it needs file
-// descriptors past stdin, stdout and stderr, which Windows hasn't.
-var errNotHere = errors.New("undocking works on Linux and macOS only, for now")
+// errNotHere is undocking where the channel isn't made: it is on Unix and
+// Windows.
+var errNotHere = errors.New("undocking works on Linux, macOS and Windows only")
 
 func startProcess(extra []*os.File) (connection, error) { return connection{}, errNotHere }
 

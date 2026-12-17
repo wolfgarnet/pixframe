@@ -1,6 +1,6 @@
 # Undocked windows
 
-Status: **phase 5 done**, waiting for confirmation. Phases wait for
+Status: **phase 6 done**, waiting for confirmation. Phases wait for
 confirmation., waiting for confirmation. Phases wait for
 confirmation.
 
@@ -108,8 +108,9 @@ taking turns with its own work, so it needs no locking.
   descriptors (`cmd.ExtraFiles`, fd 3 and 4). Stdin, stdout and stderr
   stay the process's own. The viewer runs the app's code, and a stray
   print to stdout must not corrupt the stream.
-- Windows has no `ExtraFiles`, so it needs a named pipe. That comes
-  after Linux, and macOS works as Linux does.
+- Windows has no `ExtraFiles`: there the viewer inherits handles of
+  anonymous pipes, named in the environment (phase 6). macOS works as
+  Linux does.
 - **Messages are framed:** a length, a type, an ID (pairing an ask with
   its answer), and a body in `encoding/gob`. Gob, not JSON: JSON fails
   on NaN and ±Inf, drops `time.Time`'s zone name, and is larger and
@@ -348,6 +349,23 @@ most costly. An app picks one per kind:
 - `FrameView.PixelAt`, `Size` and `Frames` are exported too, for a
   builder's own input over the frames.
 
+### Done in phase 6: Windows
+- No named pipes: Windows has anonymous pipes (`os.Pipe`) and lets a
+  child inherit chosen handles (`SysProcAttr.AdditionalInheritedHandles`,
+  each marked inheritable first). Only those are inherited.
+- A handle keeps its number in the child, so the app names them in
+  `PIXFRAME_UNDOCK_HANDLES`: the viewer's reading end, its writing end,
+  and the frames' memory when it has frames. The viewer reads them once
+  and clears the variable.
+- Frames' memory: `CreateFileMapping` on the paging file, mapped by
+  `MapViewOfFile` on both sides. The triple buffer above is unchanged.
+- `TestMemoryIsShared` maps the memory twice through a second handle,
+  on every platform; `TestHandlesInTheEnvironment` writes and reads the
+  handles' variable.
+- Verified by vetting and building the package and its tests for Windows
+  here; it runs only on a Windows machine, where the user runs the tests
+  and the example. Not yet run there.
+
 ## Phases
 1. **The mechanism.** `Kinds`, `Register`, `Handle`, `Open`, `Serve`,
    `Viewer`, `Ask`. The channel on extra file descriptors, with framed,
@@ -367,6 +385,9 @@ most costly. An app picks one per kind:
    can be opened with frames: its builder places them as a widget among
    its own controls, which ask the app. Each frame carries a tag the app
    gives, as its number, for the controls to follow.
+6. **Windows.** The channel on anonymous pipes and the frames' memory on
+   a file mapping, their handles inherited by the viewer, named in the
+   environment.
 
 ## Pitfalls
 - **The app's start-up in the viewer.** If `Serve` is not first, every
@@ -386,9 +407,9 @@ most costly. An app picks one per kind:
   small, or send by reference.
 - **`go test` binaries must never start a viewer**, hence the starter.
   `go run` works: its binary lives while the app does.
-- **Platforms.** Windows needs named pipes, and shared memory by other
-  means. On macOS each viewer may get its own Dock icon. Linux comes
-  first.
+- **Platforms.** Windows passes handles, not file descriptors, and maps
+  memory by a file mapping (phase 6). On macOS each viewer may get its
+  own Dock icon. Linux comes first.
 - **Cost.** Each viewer is a process with a GL context and fonts: a few
   hundred milliseconds to open, and memory for what it holds. `Open`
   should show a notice while the viewer starts.
@@ -403,8 +424,6 @@ most costly. An app picks one per kind:
    would let a heavy recipe read without going through the app.
 
 ## Later
-- Windows: the channel on named pipes, the frames' memory by a mapping
-  of its own.
 - A help page in viewers, from the keys of what they show.
 - Keys and drags back over a stream, not only clicks.
 
@@ -427,6 +446,8 @@ most costly. An app picks one per kind:
   `Outlive`; `CloseAll`; themes follow; windows cascade.
 - 2026-12-17: phase 4 done. Streams of frames through shared memory, a
   triple buffer; clicks back as asks.
+- 2026-12-17: phase 6 done, not yet run on Windows. Anonymous pipes and
+  a file mapping, handles inherited and named in the environment.
 - 2026-12-17: phase 5 done. Frames in the app's own kinds
   (`OpenStreaming`, `Viewer.Frames`, `FrameView`), and a tag with each
   frame.
