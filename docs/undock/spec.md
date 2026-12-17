@@ -1,6 +1,6 @@
 # Undocked windows
 
-Status: **phase 2 done**, waiting for confirmation. Phases wait for
+Status: **phase 3 done**, waiting for confirmation. Phases wait for
 confirmation.
 
 ## Goal
@@ -285,6 +285,22 @@ most costly. An app picks one per kind:
   app; Chart → Undock the chart shown. Its sales chart is written with
   a "sold" format, named in `serveOptions`.
 
+### Done in phase 3
+- Open question 3: **viewers close with the app** by default.
+  `HostOptions.Outlive` keeps them open. EOF on the channel closes a
+  viewer, so a crash closes them too.
+- `host.CloseAll()` sends each viewer a close and ends its channel; an
+  outliving viewer closes too.
+- Theme: the host writes the app's theme every 20 ticks while viewers
+  are open, and sends it to each viewer whose last one differs. The
+  viewer makes its colours again in place, so the kit's live theme
+  follows, and calls `Viewer.OnTheme`.
+- Cascade: viewers open 32 units down and right of the app's window,
+  one step more for each, eight steps then back. `ebiten.WindowPosition`
+  panics before the loop runs, so `UseLoop` gives the corner instead.
+- Example: View → Switch theme (dark and light), and View → Close
+  undocked windows.
+
 ## Phases
 1. **The mechanism.** `Kinds`, `Register`, `Handle`, `Open`, `Serve`,
    `Viewer`, `Ask`. The channel on extra file descriptors, with framed,
@@ -353,3 +369,5 @@ most costly. An app picks one per kind:
 - 2026-12-17: phase 2 done. Named chart formats; a table snapshot can
   open as a chart; detail asked by the host's kept rows, links by
   `HandleLinks`.
+- 2026-12-17: phase 3 done. Viewers close with the app unless
+  `Outlive`; `CloseAll`; themes follow; windows cascade.

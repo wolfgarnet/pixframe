@@ -52,8 +52,11 @@ type Viewer struct {
 	Status *status.Bar
 	// Theme is the app's theme as sent: an app with colours of its own
 	// makes its theme from it with look.Make. Kit's theme has the
-	// window's colours of it.
+	// window's colours of it, and follows when the app's changes.
 	Theme look.Source
+	// OnTheme, when set, is called when the app's theme changed, after
+	// Theme and the kit's colours: for a builder's own colours.
+	OnTheme func()
 
 	// theme is the window's colours, and live reads them, so what is made
 	// with the kit follows when they change.
@@ -72,6 +75,8 @@ type Viewer struct {
 	// appClosed says the app is gone: asks fail at once.
 	appClosed bool
 	options   ServeOptions
+	// outlive keeps the window open when the app is gone.
+	outlive bool
 	// details show what links open, asked of the app; nil until a
 	// snapshot with links makes them.
 	details *detail.Stack
@@ -108,6 +113,7 @@ func serve(kinds *Kinds, options ServeOptions) error {
 		return err
 	}
 	ebiten.SetWindowSize(header.Width, header.Height)
+	ebiten.SetWindowPosition(header.X, header.Y)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	if len(header.Icon) > 0 {
 		if icon, err := png.Decode(bytes.NewReader(header.Icon)); err == nil {
@@ -168,7 +174,8 @@ func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.
 // newViewer makes the window around the view: the menu bar, where the view
 // goes, and the status bar, in the app's look.
 func newViewer(header hello, link *channel, options ServeOptions, clipboard widgets.Clipboard) (*Viewer, error) {
-	viewer := &Viewer{Theme: header.Theme.source(), channel: link, pending: map[uint64]func([]byte, error){}, options: options}
+	viewer := &Viewer{Theme: header.Theme.source(), channel: link, pending: map[uint64]func([]byte, error){}, options: options,
+		outlive: header.Outlive}
 	made, _, err := look.Make(look.Dark, header.Theme.chrome())
 	if err != nil {
 		return nil, fmt.Errorf("making the app's theme: %w", err)
@@ -292,7 +299,15 @@ func (viewer *Viewer) poll() {
 	}
 	messages, gone := viewer.channel.received()
 	for _, got := range messages {
-		if got.Kind != answerMessage {
+		switch got.Kind {
+		case closeMessage:
+			viewer.Window.QuitNow()
+			continue
+		case themeMessage:
+			viewer.takeTheme(got.Body)
+			continue
+		case answerMessage:
+		default:
 			continue
 		}
 		answer, ok := viewer.pending[got.ID]
@@ -308,11 +323,34 @@ func (viewer *Viewer) poll() {
 	}
 	if gone && !viewer.appClosed {
 		viewer.appClosed = true
-		viewer.Window.Notices.Notify("The app has closed; what is shown stays")
+		if viewer.outlive {
+			viewer.Window.Notices.Notify("The app has closed; what is shown stays")
+		} else {
+			viewer.Window.QuitNow()
+		}
 		for _, id := range slices.Sorted(maps.Keys(viewer.pending)) {
 			answer := viewer.pending[id]
 			delete(viewer.pending, id)
 			answer(nil, ErrAppClosed)
 		}
+	}
+}
+
+// takeTheme follows the app's theme, changed: the kit's colours read the
+// new ones, and the builder hears of it.
+func (viewer *Viewer) takeTheme(body []byte) {
+	var written theme
+	if err := decode(body, &written); err != nil {
+		return
+	}
+	made, _, err := look.Make(look.Dark, written.chrome())
+	if err != nil {
+		viewer.Window.Notices.Notify("The app's theme: " + err.Error())
+		return
+	}
+	viewer.theme = made
+	viewer.Theme = written.source()
+	if viewer.OnTheme != nil {
+		viewer.OnTheme()
 	}
 }

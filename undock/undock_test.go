@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -61,10 +62,16 @@ type app struct {
 
 func newApp(t *testing.T) *app {
 	t.Helper()
+	return newAppWith(t, HostOptions{Class: "test", Icon: image.NewRGBA(image.Rect(0, 0, 16, 16))})
+}
+
+// newAppWith is an app whose host has options.
+func newAppWith(t *testing.T, options HostOptions) *app {
+	t.Helper()
 	result := &app{theme: look.Light, formats: map[string]func(float64) string{}}
 	kinds := testKinds(&result.built)
 	result.window = &pixframe.Window{Theme: &result.theme, Scale: 2}
-	result.host = NewHost(kinds, result.window, HostOptions{Class: "test", Icon: image.NewRGBA(image.Rect(0, 0, 16, 16))})
+	result.host = NewHost(kinds, result.window, options)
 	result.loop = NewLoop(kinds, ServeOptions{Formats: result.formats}, nil)
 	result.host.UseLoop(result.loop)
 	return result
@@ -181,23 +188,83 @@ func TestAsks(t *testing.T) {
 }
 
 func TestTheAppClosing(t *testing.T) {
+	tests := []struct {
+		name    string
+		outlive bool
+	}{
+		{name: "the window closes with it"},
+		{name: "the window outlives it", outlive: true},
+	}
+	for _, each := range tests {
+		t.Run(each.name, func(t *testing.T) {
+			test := newAppWith(t, HostOptions{Outlive: each.outlive})
+			HandleLater(test.host, "never", func(request rowsAsk, answer func([]string, error)) {})
+			viewer := test.open(t, sales{})
+			var waiting error
+			Ask(viewer, "never", rowsAsk{}, func(rows []string, err error) { waiting = err })
+			settle(t, test, nil, func() bool { return true })
+
+			test.host.viewers[0].channel.close()
+			settle(t, test, viewer, viewer.AppClosed)
+			assert.ErrorIs(t, waiting, ErrAppClosed, "an ask waiting fails")
+			if !each.outlive {
+				assert.Equal(t, ebiten.Termination, viewer.Window.Update())
+				return
+			}
+			assert.NoError(t, viewer.Window.Update())
+			assert.Equal(t, "The app has closed; what is shown stays", viewer.Window.Notices.Notice())
+			var later error
+			Ask(viewer, "never", rowsAsk{}, func(rows []string, err error) { later = err })
+			assert.NoError(t, later, "an answer comes at a tick, not in Ask")
+			viewer.poll()
+			assert.ErrorIs(t, later, ErrAppClosed)
+		})
+	}
+}
+
+func TestCloseAll(t *testing.T) {
+	test := newAppWith(t, HostOptions{Outlive: true})
+	first := test.open(t, sales{})
+	second := test.open(t, sales{})
+	test.host.CloseAll()
+	assert.Equal(t, 0, test.host.Windows())
+	for _, viewer := range []*Viewer{first, second} {
+		require.Eventually(t, func() bool {
+			return viewer.Window.Update() == ebiten.Termination
+		}, 2*time.Second, time.Millisecond, "closed, though it outlives the app")
+	}
+}
+
+func TestTheThemeFollowsTheApps(t *testing.T) {
 	test := newApp(t)
-	HandleLater(test.host, "never", func(request rowsAsk, answer func([]string, error)) {})
 	viewer := test.open(t, sales{})
-	var waiting error
-	Ask(viewer, "never", rowsAsk{}, func(rows []string, err error) { waiting = err })
-	settle(t, test, nil, func() bool { return true })
+	followed := 0
+	viewer.OnTheme = func() { followed++ }
+	assert.Equal(t, look.Format(look.Light.Background), look.Format(viewer.Kit.Theme.Background))
 
-	test.host.viewers[0].channel.close()
-	settle(t, test, viewer, viewer.AppClosed)
-	assert.ErrorIs(t, waiting, ErrAppClosed, "an ask waiting fails")
-	assert.Equal(t, "The app has closed; what is shown stays", viewer.Window.Notices.Notice())
+	test.theme = look.Dark
+	settle(t, test, viewer, func() bool { return followed > 0 })
+	assert.Equal(t, look.Format(look.Dark.Background), look.Format(viewer.Kit.Theme.Background))
+	assert.Equal(t, look.Format(look.Dark.Text), viewer.Theme.Colours["text"])
+	for range 3 * themeTicks {
+		test.host.poll()
+		viewer.poll()
+	}
+	assert.Equal(t, 1, followed, "sent once, not each look")
+}
 
-	var later error
-	Ask(viewer, "never", rowsAsk{}, func(rows []string, err error) { later = err })
-	assert.NoError(t, later, "an answer comes at a tick, not in Ask")
-	viewer.poll()
-	assert.ErrorIs(t, later, ErrAppClosed)
+func TestViewersCascade(t *testing.T) {
+	test := newApp(t)
+	test.host.position = func() (int, int) { return 100, 50 }
+	var places []image.Point
+	for range cascadeSteps + 1 {
+		header, err := test.host.hello(Options{})
+		require.NoError(t, err)
+		places = append(places, image.Pt(header.X, header.Y))
+	}
+	assert.Equal(t, image.Pt(132, 82), places[0])
+	assert.Equal(t, image.Pt(164, 114), places[1])
+	assert.Equal(t, places[0], places[cascadeSteps], "and begin again")
 }
 
 func TestAViewerClosing(t *testing.T) {

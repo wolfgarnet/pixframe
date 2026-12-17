@@ -844,6 +844,15 @@ the view from them with the app's code.
   point's) are the app's: `undock.HandleLinks(host, func(link
   detail.Link) (detail.Detail, error))` answers with the detail it would
   show, and the window shows it. Without it, links are plain text.
+- **Lifetime.** Viewers close when the app quits, or crashes.
+  `HostOptions.Outlive` keeps them open instead, with what they show;
+  their asks fail. `host.CloseAll()` closes them, outliving or not.
+- **Look.** A viewer follows the app's theme: the host looks a few
+  times a second, and sends a theme that changed. The kit's colours
+  follow, as a live theme's do; a builder with colours of its own sets
+  `Viewer.OnTheme`, and makes them again from `Viewer.Theme`. Viewers
+  open a step down and right from the app's window, each further than
+  the last; some desktops place windows themselves.
 - Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
   so the viewer's stdout stays its own. On Windows, `Open` says it can't.
 

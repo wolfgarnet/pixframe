@@ -10,6 +10,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/undock"
 )
@@ -135,4 +136,17 @@ func (example *example) undocked(title string, err error) {
 		return
 	}
 	example.window.Notices.Notify("Opening " + title)
+}
+
+// switchTheme switches between the dark theme and the light one. The
+// window's colours read the palette, so all follows; the undocked windows
+// follow at the host's next look.
+func (example *example) switchTheme() {
+	if look.Format(example.palette.Background) == look.Format(look.Dark.Background) {
+		*example.palette = look.Light
+		example.window.Notices.Notify("Theme: light")
+		return
+	}
+	*example.palette = look.Dark
+	example.window.Notices.Notify("Theme: dark")
 }

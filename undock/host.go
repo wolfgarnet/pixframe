@@ -7,6 +7,9 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"reflect"
+
+	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/look"
@@ -29,7 +32,25 @@ type Host struct {
 	handlers map[string]handler
 	start    func() (connection, error)
 	viewers  []*remote
+	// position is where the app's window is on the desktop; opened
+	// counts the viewers opened, to cascade them from it.
+	position func() (int, int)
+	opened   int
+	// themeTick counts to the next look at the theme.
+	themeTick int
 }
+
+// Viewers cascade from the app's window, a step further each, and after
+// cascadeSteps begin again.
+const (
+	cascadeStep  = 32
+	cascadeSteps = 8
+)
+
+// themeTicks is how often the host looks whether the app's theme changed:
+// writing it out walks every colour, which needn't be sixty times a
+// second.
+const themeTicks = 20
 
 // HostOptions are what viewers take from the app, besides their kind and
 // payload.
@@ -43,6 +64,9 @@ type HostOptions struct {
 	// Class is the X11 class the app runs with, so the taskbar groups its
 	// viewers with it.
 	Class string
+	// Outlive keeps viewers open when the app quits, or crashes, with what
+	// they show; their asks fail. By default they close with it.
+	Outlive bool
 }
 
 // Options are a viewer's window: its title, and its size before scaling,
@@ -70,11 +94,14 @@ type connection struct {
 type remote struct {
 	channel  *channel
 	handlers map[string]handler
+	// theme is the theme it was last sent.
+	theme theme
 }
 
 // NewHost makes the app's side for its window.
 func NewHost(kinds *Kinds, window *pixframe.Window, options HostOptions) *Host {
-	host := &Host{kinds: kinds, window: window, options: options, handlers: map[string]handler{}, start: startProcess}
+	host := &Host{kinds: kinds, window: window, options: options, handlers: map[string]handler{}, start: startProcess,
+		position: ebiten.WindowPosition}
 	window.AddPoll(host.poll)
 	return host
 }
@@ -154,7 +181,7 @@ func (host *Host) open(kindName string, payload any, options Options) (*remote, 
 	// Neither fails: the channel is new.
 	_ = link.send(message{Kind: helloMessage, Body: greeting})
 	_ = link.send(message{Kind: payloadMessage, Name: kindName, Body: body})
-	opened := &remote{channel: link, handlers: map[string]handler{}}
+	opened := &remote{channel: link, handlers: map[string]handler{}, theme: header.Theme}
 	host.viewers = append(host.viewers, opened)
 	// Reaped, so no process is left a zombie.
 	go func() { _ = started.wait() }()
@@ -167,27 +194,20 @@ func (host *Host) Windows() int { return len(host.viewers) }
 // hello is the window a viewer makes, in the app's look.
 func (host *Host) hello(options Options) (hello, error) {
 	header := hello{Version: version, Title: options.Title, Width: options.Width, Height: options.Height,
-		Scale: host.window.Scale, Class: host.options.Class}
+		Scale: host.window.Scale, Class: host.options.Class, Outlive: host.options.Outlive}
+	left, top := host.position()
+	step := cascadeStep * (host.opened%cascadeSteps + 1)
+	header.X, header.Y = left+step, top+step
+	host.opened++
 	if header.Width <= 0 {
 		header.Width = defaultWidth
 	}
 	if header.Height <= 0 {
 		header.Height = defaultHeight
 	}
-	var source look.Source
-	switch {
-	case host.options.Theme != nil:
-		source = host.options.Theme()
-	case host.window.Theme != nil:
-		source = look.SourceOf(*host.window.Theme)
-		// A live theme holds colours only: the effect is the window's.
-		if host.window.Effect != nil {
-			source.Effect = look.EffectSourceOf(host.window.Effect())
-		}
-	}
-	written, err := themeOf(source)
+	written, err := host.theme()
 	if err != nil {
-		return hello{}, fmt.Errorf("writing the window's theme: %w", err)
+		return hello{}, err
 	}
 	header.Theme = written
 	icon := host.options.Icon
@@ -202,6 +222,58 @@ func (host *Host) hello(options Options) (hello, error) {
 		header.Icon = buffer.Bytes()
 	}
 	return header, nil
+}
+
+// theme is the app's theme as it is now, written for the wire.
+func (host *Host) theme() (theme, error) {
+	var source look.Source
+	switch {
+	case host.options.Theme != nil:
+		source = host.options.Theme()
+	case host.window.Theme != nil:
+		source = look.SourceOf(*host.window.Theme)
+		// A live theme holds colours only: the effect is the window's.
+		if host.window.Effect != nil {
+			source.Effect = look.EffectSourceOf(host.window.Effect())
+		}
+	}
+	written, err := themeOf(source)
+	if err != nil {
+		return theme{}, fmt.Errorf("writing the window's theme: %w", err)
+	}
+	return written, nil
+}
+
+// CloseAll closes every viewer the app opened.
+func (host *Host) CloseAll() {
+	for _, viewer := range host.viewers {
+		_ = viewer.channel.send(message{Kind: closeMessage})
+		viewer.channel.close()
+	}
+	host.viewers = nil
+}
+
+// syncTheme sends the app's theme to the viewers that have another, as
+// when the user picked one: they follow.
+func (host *Host) syncTheme() {
+	written, err := host.theme()
+	if err != nil {
+		return
+	}
+	var body []byte
+	for _, viewer := range host.viewers {
+		if reflect.DeepEqual(viewer.theme, written) {
+			continue
+		}
+		if body == nil {
+			if body, err = encode(written); err != nil {
+				return
+			}
+		}
+		if viewer.channel.send(message{Kind: themeMessage, Body: body}) == nil {
+			viewer.theme = written
+		}
+	}
 }
 
 // poll takes what viewers sent: asks to answer, and windows that failed
@@ -223,6 +295,14 @@ func (host *Host) poll() {
 		kept = append(kept, viewer)
 	}
 	host.viewers = append(kept, host.viewers...)
+	if len(host.viewers) == 0 {
+		return
+	}
+	host.themeTick++
+	if host.themeTick >= themeTicks {
+		host.themeTick = 0
+		host.syncTheme()
+	}
 }
 
 func (host *Host) take(viewer *remote, got message) {

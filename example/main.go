@@ -153,6 +153,9 @@ type example struct {
 	cancel  context.CancelFunc
 	// undocks opens the sales in windows of their own, and answers them.
 	undocks *undock.Host
+	// palette is the colours theme reads: switching it switches the
+	// window's, and the undocked windows follow.
+	palette *look.Theme
 }
 
 // newExample builds the window from a theme, at a scale, copying to and
@@ -161,6 +164,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result := &example{}
 	// A live theme, so widgets follow if the palette changes in place.
 	result.theme = look.Live(&palette)
+	result.palette = &palette
 
 	// Text in Go's proportional face; what lines up by characters (the
 	// table, typed fields, keys) stays in Go Mono, the kit's fallback.
@@ -725,6 +729,8 @@ func (example *example) menuList() []menu.Menu {
 			}}),
 			{Name: "Fruit", Items: fruit},
 			menu.Action(pixframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
+			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
+			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
 		}},
 		{Name: "&Sales", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),

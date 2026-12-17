@@ -663,3 +663,30 @@ func TestUndockedSnapshots(t *testing.T) {
 	assert.Equal(t, "12 sold", view.Chart().Format(12), "the example's format, by its name")
 	assert.Equal(t, 3, example.undocks.Windows())
 }
+
+// TestUndockedWindowsFollowAndClose switches the theme, which an undocked
+// window follows, and closes the undocked windows from the app.
+func TestUndockedWindowsFollowAndClose(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	loop := undock.NewLoop(undockKinds(), serveOptions, &recorder{})
+	example.undocks.UseLoop(loop)
+	example.undockCopy()
+	viewer, err := loop.Next()
+	require.NoError(t, err)
+
+	example.switchTheme()
+	assert.Equal(t, "Theme: light", example.window.Notices.Notice())
+	assert.Equal(t, look.Format(look.Light.Background), look.Format(example.theme.Background))
+	require.Eventually(t, func() bool {
+		assert.NoError(t, example.window.Update())
+		assert.NoError(t, viewer.Window.Update())
+		return look.Format(viewer.Kit.Theme.Background) == look.Format(look.Light.Background)
+	}, 2*time.Second, time.Millisecond, "the undocked window follows")
+
+	example.undocks.CloseAll()
+	assert.Equal(t, 0, example.undocks.Windows())
+	require.Eventually(t, func() bool {
+		return viewer.Window.Update() == ebiten.Termination
+	}, 2*time.Second, time.Millisecond)
+}

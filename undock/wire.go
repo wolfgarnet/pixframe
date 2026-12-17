@@ -28,6 +28,10 @@ const (
 	answerMessage
 	// failedMessage says a viewer could not open, and why.
 	failedMessage
+	// closeMessage closes a viewer: the app closes its windows.
+	closeMessage
+	// themeMessage is the app's theme, changed.
+	themeMessage
 )
 
 // message is what crosses the channel. Body is the gob of what the kind
@@ -53,6 +57,11 @@ type hello struct {
 	// Icon is the app's icon as PNG; none when empty.
 	Icon  []byte
 	Class string
+	// X and Y are where the window opens, on the desktop: a wish, as
+	// some desktops place windows themselves.
+	X, Y int
+	// Outlive keeps the window open when the app quits.
+	Outlive bool
 }
 
 // theme is a look.Source as text, which gob carries where it wouldn't

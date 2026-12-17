@@ -22,9 +22,11 @@ func NewLoop(kinds *Kinds, options ServeOptions, clipboard widgets.Clipboard) *L
 	return &Loop{kinds: kinds, options: options, clipboard: clipboard}
 }
 
-// UseLoop has the host open its viewers in loop, from now on.
+// UseLoop has the host open its viewers in loop, from now on. With no
+// window running, they cascade from the desktop's corner.
 func (host *Host) UseLoop(loop *Loop) {
 	host.start = loop.start
+	host.position = func() (int, int) { return 0, 0 }
 }
 
 func (loop *Loop) start() (connection, error) {
