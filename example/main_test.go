@@ -690,3 +690,31 @@ func TestUndockedWindowsFollowAndClose(t *testing.T) {
 		return viewer.Window.Update() == ebiten.Termination
 	}, 2*time.Second, time.Millisecond)
 }
+
+// TestTheTurningApple streams the apple to a window of its own; a click
+// there turns it the other way.
+func TestTheTurningApple(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	loop := undock.NewLoop(undockKinds(), serveOptions, &recorder{})
+	example.undocks.UseLoop(loop)
+
+	example.streamApple()
+	viewer, err := loop.Next()
+	require.NoError(t, err)
+	assert.NotNil(t, viewer.Content(), "the frames")
+	require.NotNil(t, example.turning)
+	require.NoError(t, example.window.Update())
+	assert.InDelta(t, 0.03, example.turning.angle, 0.0001, "a step a tick")
+	assert.Contains(t, example.turning.pixels, byte(0xff), "the apple is drawn")
+
+	example.streamApple()
+	assert.Equal(t, "The apple is turning already", example.window.Notices.Notice())
+	example.turning.stream.OnClick(stdimage.Pt(64, 64))
+	assert.Less(t, example.turning.step, 0.0)
+	assert.Equal(t, "Clicked the apple at 64, 64: it turns the other way", example.window.Notices.Notice())
+
+	example.turning.stream.Close()
+	require.NoError(t, example.window.Update())
+	assert.Nil(t, example.turning, "a stream closed is let go")
+}

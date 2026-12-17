@@ -19,8 +19,13 @@ const (
 	viewerWrites = 4
 )
 
-// startProcess starts the app's binary again as a viewer.
-func startProcess() (connection, error) {
+// The first of the extra files a viewer is given, past its channel: the
+// frames' memory.
+const viewerExtra = 5
+
+// startProcess starts the app's binary again as a viewer, given extra
+// files from viewerExtra on.
+func startProcess(extra []*os.File) (connection, error) {
 	binary, err := os.Executable()
 	if err != nil {
 		return connection{}, fmt.Errorf("finding the app's binary: %w", err)
@@ -39,7 +44,7 @@ func startProcess() (connection, error) {
 	command.Env = append(os.Environ(), environment+"=1")
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
-	command.ExtraFiles = []*os.File{toViewer, fromViewer}
+	command.ExtraFiles = append([]*os.File{toViewer, fromViewer}, extra...)
 	err = command.Start()
 	// The viewer's ends are its own now, or no one's.
 	toViewer.Close()
@@ -50,6 +55,16 @@ func startProcess() (connection, error) {
 		return connection{}, fmt.Errorf("starting %s: %w", binary, err)
 	}
 	return connection{reader: toApp, writer: fromApp, wait: command.Wait}, nil
+}
+
+// viewerMemory maps the frames' memory the app gave the viewer.
+func viewerMemory(size int) ([]byte, error) {
+	file := os.NewFile(viewerExtra, "frames")
+	if file == nil {
+		return nil, errors.New("started with no frames' memory")
+	}
+	defer file.Close()
+	return mapMemory(file, size)
 }
 
 // viewerFiles are the viewer's ends of the channel.

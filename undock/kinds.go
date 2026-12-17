@@ -33,11 +33,13 @@ type kind struct {
 }
 
 // NewKinds makes a set of kinds with the framework's own: snapshots of
-// a table and of a chart (see Host.OpenTable and Host.OpenChart).
+// a table and of a chart, and a stream of frames (see Host.OpenTable,
+// Host.OpenChart and Host.OpenStream).
 func NewKinds() *Kinds {
 	kinds := &Kinds{kinds: map[string]kind{}}
 	register(kinds, tableKind, buildTable)
 	register(kinds, chartKind, buildChart)
+	register(kinds, streamKind, buildStream)
 	return kinds
 }
 

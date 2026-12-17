@@ -319,7 +319,7 @@ func TestAnotherVersionIsRefused(t *testing.T) {
 	greeting, err := encode(hello{Version: version + 1})
 	require.NoError(t, err)
 	require.NoError(t, app.send(message{Kind: helloMessage, Body: greeting}))
-	_, _, err = open(NewKinds(), viewer, ServeOptions{}, nil)
+	_, _, err = open(NewKinds(), viewer, ServeOptions{}, nil, nil)
 	assert.EqualError(t, err, "the app speaks version 2, the window 1: start the app again")
 	told, err := app.next()
 	require.NoError(t, err)

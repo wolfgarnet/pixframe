@@ -95,7 +95,7 @@ func (host *Host) OpenTable(source *table.Table, options TableOptions) error {
 			snapshot.Detailed[index] = true
 		}
 	}
-	opened, err := host.open(tableKind, snapshot, options.Options)
+	opened, err := host.open(tableKind, snapshot, options.Options, nil)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (host *Host) OpenChart(source *chart.View, options ChartOptions) error {
 		}
 	}
 	snapshot.Chart = shown
-	_, err := host.open(chartKind, snapshot, options.Options)
+	_, err := host.open(chartKind, snapshot, options.Options, nil)
 	return err
 }
 

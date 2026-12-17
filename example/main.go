@@ -156,6 +156,8 @@ type example struct {
 	// palette is the colours theme reads: switching it switches the
 	// window's, and the undocked windows follow.
 	palette *look.Theme
+	// turning is the apple streamed to a window of its own, when it is.
+	turning *turning
 }
 
 // newExample builds the window from a theme, at a scale, copying to and
@@ -421,6 +423,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
 	undock.Handle(result.undocks, "sales", result.answerSales)
 	undock.HandleLinks(result.undocks, answerLink)
+	result.window.AddPoll(result.turnApple)
 	result.makeTotals(kit)
 	return result, nil
 }
@@ -730,6 +733,7 @@ func (example *example) menuList() []menu.Menu {
 			{Name: "Fruit", Items: fruit},
 			menu.Action(pixframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
+			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
 		}},
 		{Name: "&Sales", Items: []menu.Item{

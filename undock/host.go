@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"os"
 	"reflect"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -30,7 +31,7 @@ type Host struct {
 	window   *pixframe.Window
 	options  HostOptions
 	handlers map[string]handler
-	start    func() (connection, error)
+	start    func(extra []*os.File) (connection, error)
 	viewers  []*remote
 	// position is where the app's window is on the desktop; opened
 	// counts the viewers opened, to cascade them from it.
@@ -96,6 +97,8 @@ type remote struct {
 	handlers map[string]handler
 	// theme is the theme it was last sent.
 	theme theme
+	// gone, when set, is called once the viewer has closed.
+	gone func()
 }
 
 // NewHost makes the app's side for its window.
@@ -152,11 +155,12 @@ func handlerOf[Request any, Answer any](name string, handle func(request Request
 // checked and written before anything starts, so a payload of the wrong
 // type, or one gob can't write, starts nothing.
 func (host *Host) Open(kindName string, payload any, options Options) error {
-	_, err := host.open(kindName, payload, options)
+	_, err := host.open(kindName, payload, options, nil)
 	return err
 }
 
-func (host *Host) open(kindName string, payload any, options Options) (*remote, error) {
+// open starts a viewer, given extra files besides its channel.
+func (host *Host) open(kindName string, payload any, options Options, extra []*os.File) (*remote, error) {
 	kind, ok := host.kinds.kinds[kindName]
 	if !ok {
 		return nil, fmt.Errorf("no kind of window is named %q", kindName)
@@ -173,7 +177,7 @@ func (host *Host) open(kindName string, payload any, options Options) (*remote, 
 	if err != nil {
 		return nil, fmt.Errorf("writing the window's look: %w", err)
 	}
-	started, err := host.start()
+	started, err := host.start(extra)
 	if err != nil {
 		return nil, fmt.Errorf("starting the window: %w", err)
 	}
@@ -247,10 +251,19 @@ func (host *Host) theme() (theme, error) {
 // CloseAll closes every viewer the app opened.
 func (host *Host) CloseAll() {
 	for _, viewer := range host.viewers {
-		_ = viewer.channel.send(message{Kind: closeMessage})
-		viewer.channel.close()
+		host.close(viewer)
 	}
 	host.viewers = nil
+}
+
+// close closes a viewer: it is sent a close, and its channel ends.
+func (host *Host) close(viewer *remote) {
+	_ = viewer.channel.send(message{Kind: closeMessage})
+	viewer.channel.close()
+	if viewer.gone != nil {
+		viewer.gone()
+		viewer.gone = nil
+	}
 }
 
 // syncTheme sends the app's theme to the viewers that have another, as
@@ -290,6 +303,9 @@ func (host *Host) poll() {
 		}
 		if gone {
 			viewer.channel.close()
+			if viewer.gone != nil {
+				viewer.gone()
+			}
 			continue
 		}
 		kept = append(kept, viewer)

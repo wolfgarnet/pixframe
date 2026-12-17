@@ -44,7 +44,8 @@ chart/         charts of typed data in the theme's colours; links
 live/          events counted as they happen, and graphed on a clock
 panel/         floating panels over the app, that don't block it
 undock/        views taken out into windows of their own: viewers run
-               the app's binary, built from a payload, and ask the app
+               the app's binary, built from a payload, and ask the app;
+               snapshots of tables and charts; streams of frames
 fonts/         Go Mono in its four styles
 keys/          shortcuts by physical key, characters as typed
 dropdown/      a button that opens a list of choices beneath it

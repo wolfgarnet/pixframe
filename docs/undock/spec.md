@@ -1,6 +1,6 @@
 # Undocked windows
 
-Status: **phase 3 done**, waiting for confirmation. Phases wait for
+Status: **phase 4 done**, all phases done, waiting for confirmation. Phases wait for
 confirmation.
 
 ## Goal
@@ -301,6 +301,29 @@ most costly. An app picks one per kind:
 - Example: View → Switch theme (dark and light), and View → Close
   undocked windows.
 
+### Done in phase 4
+- `host.OpenStream(StreamOptions{Options, FrameWidth, FrameHeight})`
+  gives a `Stream`: `Send(image)` (GPU read back, in the loop),
+  `SendPixels(premultiplied RGBA)`, `OnClick`, `Open`, `Close`, `Size`.
+  The kind `pixframe.stream` is in every `Kinds`.
+- Memory: a memfd on Linux, a file made and removed at once elsewhere,
+  mapped shared by both, given to the viewer as fd 5. A 64-byte header,
+  then three frames. A triple buffer: one word holds which frame is
+  between and whether it is fresh; the app swaps its written frame in,
+  the viewer swaps its shown one out when fresh. Both by atomic swaps,
+  so neither waits, and "frame N is ready" needs no message: the viewer
+  looks each tick.
+- Clicks cross as an ask only that viewer may make, answered by
+  `OnClick` on the UI's goroutine.
+- When the window closes, the host lets the memory go; `Send` then fails
+  with `ErrStreamClosed`.
+- The loop maps the same memory in the test's process, so tests run the
+  real shared memory, not a stand-in. `Send` can't be tested: ebiten
+  reads pixels back only while its loop runs.
+- `golang.org/x/sys` became a direct dependency (memfd, mmap).
+- Example: View → Stream a turning apple, drawn on the CPU each tick and
+  sent with `SendPixels`; a click turns it the other way.
+
 ## Phases
 1. **The mechanism.** `Kinds`, `Register`, `Handle`, `Open`, `Serve`,
    `Viewer`, `Ask`. The channel on extra file descriptors, with framed,
@@ -343,16 +366,22 @@ most costly. An app picks one per kind:
   should show a notice while the viewer starts.
 
 ## Open questions
-1. Chart formats in snapshots: named formats (`percent`, `bytes`) that
-   the app registers, or labels written out before sending?
-2. Should a chart snapshot made from a table carry the table and its
-   `Setup`, so the viewer can change the chart or show the table?
-3. When the app quits, should its viewers close too (the default here),
-   or stay open?
+1. ~~Chart formats~~: named formats (phase 2).
+2. ~~A chart made from a table~~: yes, the table and its setup (phase 2).
+3. ~~Close with the app~~: yes, unless `Outlive` (phase 3).
 4. Keep a viewer's place and size between runs? Probably not.
 5. Can the one-connection database be opened read-only by another
    process? It changes nothing in the design (viewers still ask), but it
    would let a heavy recipe read without going through the app.
+
+## Later
+- Windows: the channel on named pipes, the frames' memory by a mapping
+  of its own.
+- A help page in viewers, from the keys of what they show.
+- Frames inside an app's own kind: the frame view as a widget a builder
+  places, beside controls of its own, rather than a window of frames
+  alone.
+- Keys and drags back over a stream, not only clicks.
 
 ## Revision history
 - 2026-12-16: first draft, snapshots only.
@@ -371,3 +400,5 @@ most costly. An app picks one per kind:
   `HandleLinks`.
 - 2026-12-17: phase 3 done. Viewers close with the app unless
   `Outlive`; `CloseAll`; themes follow; windows cascade.
+- 2026-12-17: phase 4 done. Streams of frames through shared memory, a
+  triple buffer; clicks back as asks.

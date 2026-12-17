@@ -80,6 +80,8 @@ type Viewer struct {
 	// details show what links open, asked of the app; nil until a
 	// snapshot with links makes them.
 	details *detail.Stack
+	// memory maps the frames' memory the app gave, for a stream.
+	memory func(size int) ([]byte, error)
 }
 
 // Serve runs this process as a viewer when the app started it as one,
@@ -108,7 +110,7 @@ func serve(kinds *Kinds, options ServeOptions) error {
 	link := newChannel(reader, writer)
 	defer link.flushed()
 	defer link.close()
-	viewer, header, err := open(kinds, link, options, clip.Open())
+	viewer, header, err := open(kinds, link, options, clip.Open(), viewerMemory)
 	if err != nil {
 		return err
 	}
@@ -129,8 +131,8 @@ func serve(kinds *Kinds, options ServeOptions) error {
 
 // open reads what the app sent and builds the viewer from it. When it
 // can't, it tells the app why.
-func open(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.Clipboard) (*Viewer, hello, error) {
-	viewer, header, err := build(kinds, link, options, clipboard)
+func open(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.Clipboard, memory func(size int) ([]byte, error)) (*Viewer, hello, error) {
+	viewer, header, err := build(kinds, link, options, clipboard, memory)
 	if err != nil {
 		_ = link.send(message{Kind: failedMessage, Error: err.Error()})
 		return nil, hello{}, err
@@ -138,7 +140,7 @@ func open(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.C
 	return viewer, header, nil
 }
 
-func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.Clipboard) (*Viewer, hello, error) {
+func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.Clipboard, memory func(size int) ([]byte, error)) (*Viewer, hello, error) {
 	first, err := link.next()
 	if err != nil {
 		return nil, hello{}, fmt.Errorf("waiting for the app: %w", err)
@@ -165,6 +167,7 @@ func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.
 	if err != nil {
 		return nil, hello{}, err
 	}
+	viewer.memory = memory
 	if err := kind.build(viewer, second.Body); err != nil {
 		return nil, hello{}, fmt.Errorf("making the %s window: %w", second.Name, err)
 	}

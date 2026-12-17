@@ -1,7 +1,9 @@
 package undock
 
 import (
+	"errors"
 	"io"
+	"os"
 
 	"github.com/wolfgarnet/pixframe/widgets"
 )
@@ -13,8 +15,15 @@ type Loop struct {
 	kinds     *Kinds
 	options   ServeOptions
 	clipboard widgets.Clipboard
-	// waiting are the viewers' ends of the windows opened, not built.
-	waiting []*channel
+	// waiting are the windows opened, not built.
+	waiting []waiting
+}
+
+// waiting is a window opened: its end of the channel, and the extra files
+// it was given.
+type waiting struct {
+	channel *channel
+	extra   []*os.File
 }
 
 // NewLoop makes a loop that builds viewers with kinds, as Serve would.
@@ -29,10 +38,20 @@ func (host *Host) UseLoop(loop *Loop) {
 	host.position = func() (int, int) { return 0, 0 }
 }
 
-func (loop *Loop) start() (connection, error) {
+func (loop *Loop) start(extra []*os.File) (connection, error) {
 	viewerReads, appWrites := io.Pipe()
 	appReads, viewerWrites := io.Pipe()
-	loop.waiting = append(loop.waiting, newChannel(viewerReads, viewerWrites))
+	// The files are the app's to close once it has started the viewer:
+	// the loop keeps copies, as a process would.
+	var kept []*os.File
+	for _, file := range extra {
+		copied, err := duplicate(file)
+		if err != nil {
+			return connection{}, err
+		}
+		kept = append(kept, copied)
+	}
+	loop.waiting = append(loop.waiting, waiting{channel: newChannel(viewerReads, viewerWrites), extra: kept})
 	return connection{reader: appReads, writer: appWrites, wait: func() error { return nil }}, nil
 }
 
@@ -43,8 +62,15 @@ func (loop *Loop) Next() (*Viewer, error) {
 	if len(loop.waiting) == 0 {
 		return nil, errClosed
 	}
-	link := loop.waiting[0]
+	next := loop.waiting[0]
 	loop.waiting = loop.waiting[1:]
-	viewer, _, err := open(loop.kinds, link, loop.options, loop.clipboard)
+	memory := func(size int) ([]byte, error) {
+		if len(next.extra) == 0 {
+			return nil, errors.New("started with no frames' memory")
+		}
+		defer next.extra[0].Close()
+		return mapMemory(next.extra[0], size)
+	}
+	viewer, _, err := open(loop.kinds, next.channel, loop.options, loop.clipboard, memory)
 	return viewer, err
 }

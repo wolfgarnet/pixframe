@@ -853,8 +853,27 @@ the view from them with the app's code.
   `Viewer.OnTheme`, and makes them again from `Viewer.Theme`. Viewers
   open a step down and right from the app's window, each further than
   the last; some desktops place windows themselves.
+- **Heavy content** goes the cheapest way that works. By reference: the
+  payload names an asset, and the viewer reads and plays it with the
+  app's code. Run in the viewer: the payload is a preview's setup, and
+  the viewer runs it. By value: the payload or an answer carries the
+  data, in chunks, for megabytes, not gigabytes. By stream: frames only
+  the app can make, as a game's view.
+- **Streams.** `stream, err := host.OpenStream(undock.StreamOptions{Options,
+  FrameWidth, FrameHeight})` opens a window that shows the frames fit to
+  it. `stream.Send(image)` reads an image's pixels back from the GPU, in
+  Update or Draw; `SendPixels` takes RGBA with alpha premultiplied. The
+  pixels go through memory both processes map, three frames of it: the
+  latest wins, the app never waits, and a slow window skips frames. The
+  cost is the read back and the upload, about 8 MB each way for a
+  1920×1080 frame: keep frames small, or send by reference.
+  `stream.OnClick` gets a click on the frame, at its pixel, a trip
+  between the processes away. `Open` says whether the window is still
+  there; a frame sent after it closed fails with `ErrStreamClosed`.
+  `Close` closes it.
 - Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
-  so the viewer's stdout stays its own. On Windows, `Open` says it can't.
+  and a stream's memory is on 5, so the viewer's stdout stays its own.
+  On Windows, `Open` says it can't.
 
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"math"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -149,4 +151,83 @@ func (example *example) switchTheme() {
 	}
 	*example.palette = look.Dark
 	example.window.Notices.Notify("Theme: dark")
+}
+
+// turnSize is the side of the turning apple's frames, in pixels.
+const turnSize = 128
+
+// turning is the apple streamed to a window of its own: only the app
+// makes its frames, as a game's view in an editor.
+type turning struct {
+	stream *undock.Stream
+	icon   image.Image
+	// angle is the apple's turn, step how far it turns a tick.
+	angle  float64
+	step   float64
+	pixels []byte
+}
+
+// streamApple opens a window the turning apple is streamed to. A click
+// on it turns the apple the other way.
+func (example *example) streamApple() {
+	if example.turning != nil && example.turning.stream.Open() {
+		example.window.Notices.Notify("The apple is turning already")
+		return
+	}
+	title := undockTitle("Apple")
+	stream, err := example.undocks.OpenStream(undock.StreamOptions{
+		Options:    undock.Options{Title: title, Width: 360, Height: 400},
+		FrameWidth: turnSize, FrameHeight: turnSize,
+	})
+	if err != nil {
+		example.undocked(title, err)
+		return
+	}
+	spun := &turning{stream: stream, icon: appleIcon(), step: 0.03, pixels: make([]byte, turnSize*turnSize*4)}
+	stream.OnClick = func(point image.Point) {
+		spun.step = -spun.step
+		example.window.Notices.Notify(fmt.Sprintf("Clicked the apple at %d, %d: it turns the other way", point.X, point.Y))
+	}
+	example.turning = spun
+	example.undocked(title, nil)
+}
+
+// turnApple, a poll, draws the apple a step further and sends it.
+func (example *example) turnApple() {
+	spun := example.turning
+	if spun == nil {
+		return
+	}
+	if !spun.stream.Open() {
+		example.turning = nil
+		return
+	}
+	spun.angle += spun.step
+	spun.draw()
+	if err := spun.stream.SendPixels(spun.pixels); err != nil {
+		example.turning = nil
+	}
+}
+
+// draw draws the apple turned by its angle into the pixels, each from the
+// icon's nearest, with alpha premultiplied.
+func (spun *turning) draw() {
+	bounds := spun.icon.Bounds()
+	scale := float64(bounds.Dx()) / turnSize
+	cosine, sine := math.Cos(spun.angle), math.Sin(spun.angle)
+	centre := float64(turnSize) / 2
+	for y := range turnSize {
+		for x := range turnSize {
+			across, down := float64(x)-centre, float64(y)-centre
+			sourceX := int((across*cosine+down*sine)*scale + float64(bounds.Dx())/2)
+			sourceY := int((-across*sine+down*cosine)*scale + float64(bounds.Dy())/2)
+			at := (y*turnSize + x) * 4
+			if sourceX < 0 || sourceY < 0 || sourceX >= bounds.Dx() || sourceY >= bounds.Dy() {
+				copy(spun.pixels[at:at+4], []byte{0, 0, 0, 0})
+				continue
+			}
+			red, green, blue, alpha := spun.icon.At(bounds.Min.X+sourceX, bounds.Min.Y+sourceY).RGBA()
+			spun.pixels[at], spun.pixels[at+1], spun.pixels[at+2], spun.pixels[at+3] = byte(red>>8), byte(green>>8), byte(blue>>8), byte(alpha>>8)
+		}
+	}
 }
