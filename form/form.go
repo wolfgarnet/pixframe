@@ -91,13 +91,15 @@ const (
 // right, as that a period ends after it starts: it names the field to
 // blame and says what is wrong, or gives "". Text, when set, is read
 // before the fields, under the title: a question's warnings, say. A blank
-// line in it starts a new paragraph.
+// line in it starts a new paragraph. Help, when set, opens help for the
+// form, from a Help button or F1, leaving the form open under it.
 type Form struct {
 	Title  string
 	Text   string
 	Fields []Field
 	Submit string
 	Check  func(values Values) (field string, problem string)
+	Help   func()
 }
 
 // Values are a form's values by field name, as checked: dates as

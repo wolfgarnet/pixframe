@@ -96,7 +96,7 @@ func (modal *Modal) CursorAt(point stdimage.Point) pixframe.Cursor {
 		return pixframe.CursorPointer
 	}
 	layout := modal.layOut()
-	if point.In(layout.submit) || point.In(layout.cancel) {
+	if point.In(layout.submit) || point.In(layout.cancel) || point.In(layout.help) {
 		return pixframe.CursorPointer
 	}
 	for index, box := range layout.fields {
@@ -407,6 +407,11 @@ func (modal *Modal) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	case ebiten.KeyEscape:
 		modal.Close()
 		return
+	case ebiten.KeyF1:
+		if modal.form.Help != nil {
+			modal.form.Help()
+		}
+		return
 	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
 		modal.Submit()
 		return
@@ -564,7 +569,7 @@ func (modal *Modal) update() {
 	}
 	modifiers := pixframe.HeldModifiers()
 	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyTab,
-		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY, ebiten.KeyO} {
+		ebiten.KeyA, ebiten.KeyC, ebiten.KeyX, ebiten.KeyV, ebiten.KeyZ, ebiten.KeyY, ebiten.KeyO, ebiten.KeyF1} {
 		if inpututil.IsKeyJustPressed(key) {
 			modal.Key(key, modifiers)
 			if !modal.IsOpen() {
@@ -651,6 +656,9 @@ func (modal *Modal) click(point stdimage.Point, extend bool) {
 		return
 	case point.In(layout.cancel):
 		modal.Close()
+		return
+	case point.In(layout.help):
+		modal.form.Help()
 		return
 	}
 	for index, box := range layout.fields {
@@ -802,7 +810,9 @@ type layout struct {
 	problemTop     []float64
 	submit         stdimage.Rectangle
 	cancel         stdimage.Rectangle
-	hintTop        float64
+	// help is the Help button, at the left; empty when the form has none.
+	help    stdimage.Rectangle
+	hintTop float64
 }
 
 // layOut places the form: its title, a row per field with its problem
@@ -886,6 +896,10 @@ func (modal *Modal) layOut() layout {
 	cancelWidth := text.Advance("Cancel", face) + 4*modal.inset()
 	result.cancel = stdimage.Rect(int(fieldRight-cancelWidth), int(y), int(fieldRight), int(y+line))
 	result.submit = stdimage.Rect(int(fieldRight-cancelWidth-modal.padding()-buttonWidth), int(y), int(fieldRight-cancelWidth-modal.padding()), int(y+line))
+	if modal.form.Help != nil {
+		helpWidth := text.Advance(helpName, face) + 4*modal.inset()
+		result.help = stdimage.Rect(int(result.labelLeft), int(y), int(result.labelLeft+helpWidth), int(y+line))
+	}
 	result.hintTop = y + row
 	return result
 }
@@ -938,6 +952,9 @@ func (modal *Modal) hint() string {
 	if len(modal.edits) > 0 && modal.browses(modal.focus) {
 		hint += " · ctrl+o: browse"
 	}
+	if modal.form.Help != nil {
+		hint += " · F1: help"
+	}
 	for _, field := range modal.form.Fields {
 		if field.Required {
 			return hint + " · *: needed"
@@ -945,6 +962,9 @@ func (modal *Modal) hint() string {
 	}
 	return hint
 }
+
+// helpName is the Help button's name.
+const helpName = "Help"
 
 func (modal *Modal) submitName() string {
 	if modal.form.Submit != "" {
@@ -1046,7 +1066,10 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		box  stdimage.Rectangle
 		name string
 		main bool
-	}{{layout.submit, modal.submitName(), true}, {layout.cancel, "Cancel", false}} {
+	}{{layout.submit, modal.submitName(), true}, {layout.cancel, "Cancel", false}, {layout.help, helpName, false}} {
+		if button.box.Empty() {
+			continue
+		}
 		edge := theme.Border
 		if button.main {
 			edge = theme.Accent

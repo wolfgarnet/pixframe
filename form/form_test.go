@@ -542,3 +542,31 @@ func TestBrowse(t *testing.T) {
 	putBack("/late.csv")
 	assert.False(t, modal.IsOpen(), "a path put back after the form closed goes nowhere")
 }
+
+// A form with help has a Help button at the left and says F1 in its hint;
+// the button and F1 open the help and leave the form open. A form
+// without help has neither.
+func TestFormHelp(t *testing.T) {
+	modal := testModal(t)
+	modal.Open(findForm, func(Values) {})
+	assert.True(t, modal.layOut().help.Empty())
+	assert.NotContains(t, modal.hint(), "F1")
+
+	helped := 0
+	withHelp := findForm
+	withHelp.Help = func() { helped++ }
+	modal.Open(withHelp, func(Values) {})
+	assert.Contains(t, modal.hint(), "F1: help")
+	modal.Key(ebiten.KeyF1, pixframe.Modifiers{})
+	assert.Equal(t, 1, helped, "F1 opens the help")
+
+	layout := modal.layOut()
+	require.False(t, layout.help.Empty())
+	assert.Less(t, layout.help.Max.X, layout.submit.Min.X, "the button is left of the others")
+	inside := layout.help.Min.Add(stdimage.Pt(2, 2))
+	assert.Equal(t, pixframe.CursorPointer, modal.CursorAt(inside))
+	clickAt(modal, inside)
+	assert.Equal(t, 2, helped, "so does the button")
+	assert.True(t, modal.IsOpen(), "the form stays open under the help")
+	modal.draw(ebiten.NewImage(1000, 800))
+}
