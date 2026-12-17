@@ -55,6 +55,9 @@ func (table *Table) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !point.In(table.widget.Rect) && table.edgeAt(point) < 0 || table.covered(point) {
 		return pixframe.CursorDefault
 	}
+	if table.onColumnsIcon(point) {
+		return pixframe.CursorPointer
+	}
 	if table.edgeAt(point) >= 0 {
 		return pixframe.CursorResize
 	}
@@ -585,6 +588,10 @@ func (table *Table) Pointer(point stdimage.Point, pressed bool, released bool, m
 		if released {
 			table.pointer.resizing = -1
 		}
+		return
+	}
+	if pressed && table.onColumnsIcon(point) {
+		table.OnColumns()
 		return
 	}
 	if pressed {

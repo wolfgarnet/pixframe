@@ -878,3 +878,27 @@ func TestResizeKeepsTheScrollInRange(t *testing.T) {
 	}
 	assert.Zero(t, table.left)
 }
+
+// With OnColumns, a click on the icon at the names' right end calls it and doesn't sort; without, there is
+// no icon and the same click sorts by the column under it.
+func TestColumnsIcon(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.SetLocation(stdimage.Rect(0, 0, 300, 400))
+	opened := 0
+	table.OnColumns = func() { opened++ }
+	icon := table.columnsIcon()
+	require.False(t, icon.Empty())
+	point := icon.Min.Add(stdimage.Pt(icon.Dx()/2, icon.Dy()/2))
+	assert.Equal(t, pixframe.CursorPointer, table.CursorAt(point))
+	table.Pointer(point, true, false, pixframe.Modifiers{})
+	table.Pointer(point, false, true, pixframe.Modifiers{})
+	assert.Equal(t, 1, opened)
+	assert.Empty(t, table.Sorts())
+
+	table.OnColumns = nil
+	assert.True(t, table.columnsIcon().Empty())
+	table.Pointer(point, true, false, pixframe.Modifiers{})
+	table.Pointer(point, false, true, pixframe.Modifiers{})
+	assert.Equal(t, 1, opened)
+	assert.NotEmpty(t, table.Sorts())
+}

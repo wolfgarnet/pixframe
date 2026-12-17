@@ -30,6 +30,7 @@ import (
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/clip"
+	"github.com/wolfgarnet/pixframe/columns"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
@@ -113,6 +114,9 @@ type example struct {
 	finder   *form.Modal
 	exporter *export.Dialog
 	picker   *files.Dialog
+	// columnPicker asks which of the sales' columns show; the example
+	// only says what was picked.
+	columnPicker *columns.Dialog
 	// shop is the shop's settings, a sheet shown in the table's place,
 	// made from shopSettings and writing to them.
 	shop         *sheet.Sheet
@@ -342,6 +346,9 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.picker = files.New(kit)
 	result.picker.Places = []files.Place{{Name: "Temporary", Path: os.TempDir()}}
 	result.picker.Register(result.window)
+	result.columnPicker = columns.New(kit)
+	result.columnPicker.Register(result.window)
+	result.sales.OnColumns = result.pickColumns
 	// The export asks in the same modal as Find; one form shows at a time.
 	result.exporter = export.NewDialog(kit, result.finder, result.sales, export.Options{
 		Title:     "Export sales",
@@ -495,6 +502,24 @@ func (example *example) findForm() form.Form {
 			return "", ""
 		},
 	}
+}
+
+// pickColumns asks which of the sales' columns show, every one at first,
+// and says what was picked.
+func (example *example) pickColumns() {
+	var entries []columns.Entry
+	for _, column := range salesColumns {
+		entries = append(entries, columns.Entry{Name: column.Name, Shown: true})
+	}
+	example.columnPicker.Open(columns.Request{Title: "Sales columns", Entries: entries, Default: entries}, func(picked []columns.Entry) {
+		var shown []string
+		for _, entry := range picked {
+			if entry.Shown {
+				shown = append(shown, entry.Name)
+			}
+		}
+		example.window.Notices.Notify("Columns: " + strings.Join(shown, ", "))
+	})
 }
 
 // openFind opens the form that finds sales.

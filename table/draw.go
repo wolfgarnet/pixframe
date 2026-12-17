@@ -210,6 +210,8 @@ func (table *Table) Render(screen *ebiten.Image) {
 		fill(columns, stdimage.Rect(x, top, x+2*divider, top+int(table.lineHeight())), theme.Accent)
 	}
 
+	table.drawColumnsIcon(canvas)
+
 	// Shades of the theme's own colours, faint over the window's: every
 	// other row, and the row under the mouse.
 	zebra := tint(theme.Raised, theme.Background, 0.45)
@@ -288,6 +290,53 @@ func (table *Table) Render(screen *ebiten.Image) {
 	footer := float64(rect.Max.Y) - table.lineHeight()
 	fill(canvas, stdimage.Rect(rect.Min.X, int(footer), rect.Max.X, rect.Max.Y), theme.HeaderBackground)
 	table.drawText(canvas, table.footer(), float64(rect.Min.X)+table.padding(), footer, theme.Dim, text.AlignStart)
+}
+
+// columnsIcon is the box of the icon that picks the columns, at the
+// right end of the names' first line, left of the bar that scrolls the
+// lines; empty without OnColumns.
+func (table *Table) columnsIcon() stdimage.Rectangle {
+	rect := table.widget.Rect
+	if table.OnColumns == nil || rect.Empty() {
+		return stdimage.Rectangle{}
+	}
+	right := rect.Max.X
+	if table.downShown {
+		right -= table.barSize()
+	}
+	size := int(table.lineHeight())
+	return stdimage.Rect(right-size, rect.Min.Y, right, rect.Min.Y+size)
+}
+
+// onColumnsIcon says whether a point is on the icon that picks the
+// columns.
+func (table *Table) onColumnsIcon(point stdimage.Point) bool {
+	box := table.columnsIcon()
+	return !box.Empty() && point.In(box) && !table.covered(point)
+}
+
+// drawColumnsIcon draws the icon that picks the columns: three lines, as
+// a list, over the names' end, lit under the mouse.
+func (table *Table) drawColumnsIcon(canvas *ebiten.Image) {
+	box := table.columnsIcon()
+	if box.Empty() {
+		return
+	}
+	theme := table.kit.Theme
+	divider := max(1, int(math.Round(table.kit.Scale)))
+	paper, ink := theme.HeaderBackground, theme.Dim
+	if table.onColumnsIcon(table.pointer.point) {
+		paper, ink = theme.ListFocused, theme.Accent
+	}
+	fill(canvas, box, paper)
+	fill(canvas, stdimage.Rect(box.Min.X, box.Min.Y, box.Min.X+divider, box.Max.Y), theme.Border)
+	side := float64(box.Dy())
+	left, right := float64(box.Min.X)+side*0.3, float64(box.Max.X)-side*0.3
+	thickness := max(1, int(math.Round(1.5*table.kit.Scale)))
+	for _, at := range []float64{0.32, 0.5, 0.68} {
+		top := box.Min.Y + int(side*at) - thickness/2
+		fill(canvas, stdimage.Rect(int(left), top, int(right), top+thickness), ink)
+	}
 }
 
 // drawRow draws a row: its mark and whether it opens in the gutter, then

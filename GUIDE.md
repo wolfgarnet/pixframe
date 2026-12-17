@@ -535,6 +535,18 @@ give a time cell's `Time` in the zone it is shown in. A value left out stays lef
 rows and comes back. Set `Table.OnFilterForm` to the dialog's `Open` and
 f opens it.
 
+**Picking columns** (`columns`, `Table.OnColumns`): set `OnColumns`
+and the table draws a small list icon at the right end of its names; a
+click on it calls the func. `columns.New(kit)` is a dialog for it: `Open`
+with a `Request` of `Entry` (a name, and whether it shows) in their
+order, and a `Default` for its Reset button when there is one. Space or
+a click on a box shows or hides a column, Alt+↑↓ or a drag on a name
+moves it, a letter goes to the next name starting with it, and Enter
+applies: `chosen` gets the entries in their new order. At least one
+column shows. A table's columns are fixed when it is made, so the app
+makes a table with the columns picked, and keeps the pick where it keeps
+its settings. Register the dialog after the tables and forms.
+
 **Masking:** a cell's `Out` and a detail field's `Out` are what leave
 the window instead of the text on screen: copying a cell, a row or a
 detail line, and every export format, write `Out` when it is set

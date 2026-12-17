@@ -115,6 +115,10 @@ type Table struct {
 	OnLink func(link detail.Link)
 	// OnFilterForm opens a form of filters by column, when set, as f does.
 	OnFilterForm func()
+	// OnColumns, when set, puts an icon at the right end of the names,
+	// and a click on it calls this: to pick the columns shown, as the
+	// columns package does. The table's own columns are the app's.
+	OnColumns func()
 	// GroupLabel, when set, says what a group is in its header, after the
 	// open or closed sign: given the group's text and its rows, as indexes
 	// into the rows SetRows gave, in the order shown. Unset, or for an
