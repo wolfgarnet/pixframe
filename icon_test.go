@@ -42,3 +42,9 @@ func TestIconSizes(t *testing.T) {
 	}
 	assert.Nil(t, IconSizes(nil))
 }
+
+func TestIconIsKept(t *testing.T) {
+	icon := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	SetIcon(icon)
+	assert.Same(t, icon, Icon())
+}

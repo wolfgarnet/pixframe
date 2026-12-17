@@ -19,6 +19,8 @@ import (
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/undock"
 )
 
 // TestBuilds makes the example's window without opening it.
@@ -30,7 +32,7 @@ func TestBuilds(t *testing.T) {
 			assert.Len(t, example.list.Entries(), 4)
 			example.press()
 			assert.Equal(t, "Pressed 1 times", example.count.Label)
-			require.NoError(t, example.window.Update())
+			assert.NoError(t, example.window.Update())
 		})
 	}
 }
@@ -112,7 +114,7 @@ func TestWorkBlocksUntilCancelled(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for example.working != nil {
 		require.True(t, time.Now().Before(deadline), "the work did not stop")
-		require.NoError(t, example.window.Update())
+		assert.NoError(t, example.window.Update())
 		time.Sleep(time.Millisecond)
 	}
 	assert.Equal(t, "Stopped", example.count.Label)
@@ -195,7 +197,7 @@ func TestNoDetailsOpenAtTheStart(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	for range 3 {
-		require.NoError(t, example.window.Update())
+		assert.NoError(t, example.window.Update())
 	}
 	assert.False(t, example.details.IsOpen(), "the fruit the example picks itself opens nothing")
 }
@@ -387,7 +389,7 @@ func TestATabShownAgainPicksNothing(t *testing.T) {
 	require.NoError(t, err)
 	screen := ebiten.NewImage(800, 500)
 	frame := func() {
-		require.NoError(t, example.window.Update())
+		assert.NoError(t, example.window.Update())
 		example.window.Draw(screen)
 	}
 	frame()
@@ -591,4 +593,33 @@ func TestShopInherits(t *testing.T) {
 	assert.Equal(t, "Sign", example.shop.Picking())
 	assert.NotNil(t, example.window.TopOverlay())
 	example.shop.Escape()
+}
+
+// TestUndockedSalesAskTheApp opens the sales in a window of their own, in
+// this process: the window asks the app for the rows, and shows them with
+// the filter they had.
+func TestUndockedSalesAskTheApp(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	loop := undock.NewLoop(undockKinds(), serveOptions, &recorder{})
+	example.undocks.UseLoop(loop)
+	example.sales.SetFilter("banana")
+
+	example.undockSales()
+	assert.Contains(t, example.window.Notices.Notice(), "Opening Sales · ")
+	viewer, err := loop.Next()
+	require.NoError(t, err)
+	sales, ok := viewer.Content().(*table.Table)
+	require.True(t, ok, "the window shows a table")
+	assert.Empty(t, sales.Rows(), "until the app answers")
+
+	require.Eventually(t, func() bool {
+		assert.NoError(t, example.window.Update())
+		assert.NoError(t, viewer.Window.Update())
+		return len(sales.Rows()) > 0
+	}, 2*time.Second, time.Millisecond)
+	assert.Len(t, sales.Rows(), len(example.allSales))
+	assert.Equal(t, "banana", sales.Filter())
+	assert.Contains(t, viewer.Status.Left, "2000 sales")
+	assert.Equal(t, 1, example.undocks.Windows())
 }

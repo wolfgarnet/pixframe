@@ -18,8 +18,16 @@ var iconSizes = []int{16, 24, 32, 48, 64, 128, 256}
 // rough scaling. Call it before ebiten.RunGame, or any time after. macOS
 // has no window icons: there the app bundle's icon shows.
 func SetIcon(icon image.Image) {
+	appIcon = icon
 	ebiten.SetWindowIcon(IconSizes(icon))
 }
+
+// appIcon is the image last given to SetIcon.
+var appIcon image.Image
+
+// Icon is the image last given to SetIcon, or nil: for what shows the app
+// elsewhere, as its undocked windows.
+func Icon() image.Image { return appIcon }
 
 // IconSizes are an icon at each size a desktop asks for, no larger than
 // the icon itself, and the icon as it is.

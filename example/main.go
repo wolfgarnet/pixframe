@@ -3,13 +3,12 @@
 // a list, a card and chips, a button that counts, a segmented switch, a
 // dropdown, a colour picker, an overlay, a table of sales and a chart of
 // them, a live graph of made-up visits with a strip over it, a panel of
-// totals floating over the table and put away in a dock, and work that
-// blocks the window. It shows how an app starts, and building it
+// totals floating over the table and put away in a dock, sales undocked
+// into a window of their own, and work that blocks the window. It shows how an app starts, and building it
 // shows the framework stands alone.
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	stdimage "image"
@@ -27,8 +26,6 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
@@ -48,10 +45,15 @@ import (
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe/undock"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 func main() {
+	// First: a viewer runs this binary too, and must not start the app.
+	if undock.Serve(undockKinds(), serveOptions) {
+		return
+	}
 	example, err := newExample(look.Dark, ebiten.Monitor().DeviceScaleFactor(), clip.Open())
 	if err != nil {
 		log.Fatal(err)
@@ -145,6 +147,8 @@ type example struct {
 	working chan string
 	block   *pixframe.Block
 	cancel  context.CancelFunc
+	// undocks opens the sales in windows of their own, and answers them.
+	undocks *undock.Host
 }
 
 // newExample builds the window from a theme, at a scale, copying to and
@@ -156,11 +160,11 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 
 	// Text in Go's proportional face; what lines up by characters (the
 	// table, typed fields, keys) stays in Go Mono, the kit's fallback.
-	source, err := text.NewGoTextFaceSource(bytes.NewReader(goregular.TTF))
+	regular, err := regularFace(scale)
 	if err != nil {
-		return nil, fmt.Errorf("reading the window's face: %w", err)
+		return nil, err
 	}
-	face := text.Face(&text.GoTextFace{Source: source, Size: 14 * scale})
+	face := *regular
 	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard, Text: &face}
 	result.window = &pixframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
 	result.kit = kit
@@ -403,6 +407,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
 	result.window.AddPoll(result.pollWork)
+	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
+	undock.Handle(result.undocks, "sales", result.answerSales)
 	result.makeTotals(kit)
 	return result, nil
 }
@@ -689,6 +695,7 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
 			menu.Action(pixframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
 			menu.Action(pixframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
+			menu.Action(pixframe.Action{Name: "Undock", Run: example.undockSales}),
 			menu.Action(pixframe.Action{Name: "Show as chart", Key: "ctrl+g", Run: func() { example.charter.Open() }}),
 			menu.Action(pixframe.Action{Name: "Change the chart…", Run: func() { example.charter.OpenForm() }}),
 			menu.Separator,

@@ -29,8 +29,8 @@ In this order:
    window, the menu and status bars,
    help, details, a table, forms, export, tabs in groups, a card and
    chips, a segmented switch, a dropdown, the colour picker, a live
-   graph with a strip over it, a floating panel of totals, an overlay
-   of its own, and work
+   graph with a strip over it, a floating panel of totals, sales
+   undocked into a window of their own, an overlay of its own, and work
    that blocks the window and can be cancelled. It does not show
    `markdown`, `palette`, `textedit`, `AddEscape`, `AddKeyTaker`,
    `OnUpdate`, `RunBlocked`, a block's Enter (aside) or progress text, or
@@ -768,6 +768,57 @@ Its body scrolls, with the wheel or a scrollbar, when smaller than
 what is in it. Once the user has sized it, `Fit` keeps their size, and
 `State` keeps it too (`Sized`, `Width`, `Height`), for `Restore`.
 
+**Undocked windows** (`undock`): the user takes a view out of the app
+into a window of its own on the desktop, to compare it with the next
+query's, or to move it to another monitor. Ebiten has one window to a
+process, so an undocked window is the app's own binary started again as
+a *viewer*: the app sends it a kind and a payload, and the viewer builds
+the view from them with the app's code.
+
+- **Kinds.** `kinds := undock.NewKinds()`, then
+  `undock.Register(kinds, "query", func(viewer *undock.Viewer, payload Query) error)`
+  for each kind. Make them in one function: the app and its viewers need
+  the same. A payload crosses by `encoding/gob`: its exported fields go,
+  its functions and channels stay behind (a `table.Row`'s `Detail`).
+  NaN and time zones cross.
+- **Serve, first in `main`.** `if undock.Serve(kinds, options) { return }`
+  before anything else: before the app opens its database, takes a
+  lock, reads or writes its settings or its recent files, or parses its
+  flags. A viewer runs the whole binary, and would do all that again.
+  `ServeOptions.Text` makes the app's face, at a scale, for the viewer's
+  text.
+- **The host, in the app.** `undock.NewHost(kinds, window, HostOptions{Class})`,
+  with the X11 class the app runs with, so the taskbar groups its
+  viewers with it. `host.Open("query", payload, undock.Options{Title})`
+  checks the payload's type and writes it before it starts anything;
+  its error is the app's to show. A viewer that fails to build tells the
+  app, which shows "Not undocked: …" as a notice. `Windows()` is how many
+  are open. The viewers have the app's theme (`HostOptions.Theme`, or
+  the window's), scale and icon (`pixframe.Icon`, what `SetIcon` was
+  given).
+- **The viewer.** A builder gets a `*undock.Viewer`: `Kit` and `Window`
+  to make and register the view with, `SetContent` to put it in,
+  `SetMenus` for its menus (a Window menu with Close is always last),
+  and `Status`. `Theme` is the app's whole theme as a `look.Source`, for
+  an app with colours of its own to `look.Make` its theme from; `Kit`
+  has the window's colours of it.
+- **Viewers ask, they don't open.** What only the app holds, such as
+  rows from a database with one connection, a viewer asks for:
+  `undock.Ask(viewer, "rows", request, func(rows []Row, err error))`.
+  The app answers with `undock.Handle(host, "rows", func(request
+  Request) ([]Row, error))`, on the UI's goroutine, in turn with its own
+  work on the connection; slow work answers from the background with
+  `HandleLater`. The answer comes at a later tick; the window goes on
+  meanwhile, so show that it waits. An error crosses as its text. Once
+  the app has quit, asks fail with `undock.ErrAppClosed` and the viewer
+  keeps what it shows. Files that several processes can read (assets,
+  images) a viewer reads itself.
+- **A recipe is not a snapshot.** A viewer that asks for its rows gets
+  them as they are now. To show exactly what the user saw, send the rows
+  in the payload.
+- Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
+  so the viewer's stdout stays its own. On Windows, `Open` says it can't.
+
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
 that read the mouse themselves would react under it too. A
@@ -852,6 +903,10 @@ written whole or not at all), `notice`, `fonts`.
   test's own, a type with `Write` and `Read` that keeps what was copied.
 - Background work: wait for it by calling `window.Update()` until
   `Working()` is false.
+- Undocked windows: `host.UseLoop(undock.NewLoop(kinds, options, clipboard))`
+  opens them in the test's process, with no process started and no
+  window shown; `loop.Next()` builds the one opened, as `Serve` would.
+  Update both windows until the asks are answered.
 - The look is checked by a person running the app.
 
 ## Framework or app?
