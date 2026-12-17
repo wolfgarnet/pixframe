@@ -473,7 +473,7 @@ func (table *Table) fieldEnd(at int) int {
 // otherwise.
 func (table *Table) tick() {
 	table.fitBars()
-	if len(table.expanded) > 0 && table.valueColumns() != table.wrappedAt {
+	if len(table.expanded) > 0 && table.textColumns() != table.wrappedAt {
 		table.rebuild()
 	}
 	if table.revealCursor {

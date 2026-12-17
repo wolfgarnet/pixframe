@@ -12,6 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
@@ -382,13 +383,13 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64, 
 	theme := table.kit.Theme
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + table.padding()
 	if current.first {
-		table.drawText(columns, current.field.Label, origin, top, theme.Dim, text.AlignStart)
+		table.drawText(columns, cut(current.field.Label, current.labels-labelGap), origin, top, theme.Dim, text.AlignStart)
 	}
 	colour := theme.Text
 	if current.field.Link != nil {
 		colour = theme.Link
 	}
-	valueLeft := origin + labelColumns*table.character()
+	valueLeft := origin + float64(current.labels)*table.character()
 	table.drawText(columns, current.text, valueLeft, top, colour, text.AlignStart)
 	if current.field.Link != nil && hovered {
 		table.underline(columns, valueLeft, top, text.Advance(current.text, *table.face))
@@ -408,15 +409,33 @@ func (table *Table) sameLine(at int, other int) bool {
 	return this.kind == detailLine && that.kind == detailLine && this.row == that.row && this.fieldIndex == that.fieldIndex
 }
 
-// labelColumns are the characters an open row's labels have before the
-// values start.
-const labelColumns = 24
+// An open row's labels take the characters of its longest label and a
+// gap, at least minimumLabelColumns and at most a third of the table's
+// width, so long labels don't run into their values and short ones line
+// up as before. A label past the third is cut.
+const (
+	minimumLabelColumns = 24
+	labelGap            = 2
+)
 
-// valueColumns are the characters an open row's value has before it
-// wraps: the table's width past the gutter and the labels, 0 while the
-// table has no place.
-func (table *Table) valueColumns() int {
-	width := float64(table.widget.Rect.Dx()) - table.gutter() - 2*table.padding() - labelColumns*table.character()
+// labelColumns are the characters an open row's labels take before its
+// values start.
+func (table *Table) labelColumns(fields []detail.Field) int {
+	columns := minimumLabelColumns
+	for _, field := range fields {
+		columns = max(columns, len([]rune(field.Label))+labelGap)
+	}
+	if table.wrappedAt > 0 {
+		columns = min(columns, max(minimumLabelColumns, table.wrappedAt/3))
+	}
+	return columns
+}
+
+// textColumns are the characters an open row's label and value have
+// together: the table's width past the gutter, 0 while the table has no
+// place.
+func (table *Table) textColumns() int {
+	width := float64(table.widget.Rect.Dx()) - table.gutter() - 2*table.padding()
 	if table.widget.Rect.Empty() || width <= 0 {
 		return 0
 	}
@@ -424,10 +443,13 @@ func (table *Table) valueColumns() int {
 }
 
 // fieldLines are an open row's value as the lines it shows on: broken at
-// its line breaks, and wrapped between words to the width rebuild found.
-// A word longer than that stays whole.
-func (table *Table) fieldLines(value string) []string {
-	columns := table.wrappedAt
+// its line breaks, and wrapped between words to the width rebuild found
+// past the row's labels. A word longer than that stays whole.
+func (table *Table) fieldLines(value string, labels int) []string {
+	columns := 0
+	if table.wrappedAt > 0 {
+		columns = max(1, table.wrappedAt-labels)
+	}
 	var lines []string
 	for _, paragraph := range strings.Split(value, "\n") {
 		if columns == 0 {

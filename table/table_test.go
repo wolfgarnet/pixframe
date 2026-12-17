@@ -791,7 +791,7 @@ func TestOpenRowWrapsLongValues(t *testing.T) {
 	require.Greater(t, len(wide), 1, "a long value takes more than a line")
 	assert.Equal(t, long, strings.Join(wide, " "), "nothing lost between the lines")
 	for _, piece := range wide {
-		assert.LessOrEqual(t, len(piece), table.valueColumns())
+		assert.LessOrEqual(t, len(piece), table.wrappedAt-minimumLabelColumns)
 	}
 	assert.Equal(t, []string{"one", "two"}, pieces("Lines"))
 	var firsts int
@@ -826,6 +826,36 @@ func TestOpenRowWrapsLongValues(t *testing.T) {
 	table.SetLocation(stdimage.Rect(0, 0, 500, 400))
 	table.tick()
 	assert.Greater(t, len(pieces("Note")), len(wide), "narrower, it wraps again")
+}
+
+// An open row's labels take as many characters as its longest label and
+// a gap, at least 24, so a long label doesn't run into its value; past a
+// third of the table's width the label is cut instead.
+func TestOpenRowLabelsFitTheLongest(t *testing.T) {
+	table, _, _ := testTable(t)
+	long := "TimeRegistrationSalaryType_v1"
+	table.SetRows([]Row{
+		{Cells: []Cell{TextCell("short")}, Detail: func() []detail.Field { return []detail.Field{{Label: "Note", Value: "x"}} }},
+		{Cells: []Cell{TextCell("long")}, Detail: func() []detail.Field { return []detail.Field{{Label: "Note", Value: "x"}, {Label: long, Value: "y"}} }},
+	})
+	table.Expand(0, true)
+	table.Expand(1, true)
+	labels := map[string]int{}
+	for _, current := range table.lines {
+		if current.kind == detailLine {
+			labels[table.cellOf(current.row, 0).Text] = current.labels
+		}
+	}
+	assert.Equal(t, minimumLabelColumns, labels["short"], "short labels keep the usual place")
+	assert.Equal(t, len(long)+labelGap, labels["long"], "the longest label and a gap, on every field of its row")
+
+	table.SetLocation(stdimage.Rect(0, 0, 300, 400))
+	table.tick()
+	for _, current := range table.lines {
+		if current.kind == detailLine {
+			assert.Equal(t, minimumLabelColumns, current.labels, "narrow, the labels keep no more than their usual place")
+		}
+	}
 }
 
 // A column's edge in the names drags it wider or narrower by characters,

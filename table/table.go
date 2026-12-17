@@ -185,7 +185,7 @@ type Table struct {
 	// resized are the widths in characters the columns were dragged to,
 	// by column; they outlast new rows, as the user chose them.
 	resized map[int]int
-	// wrappedAt is the characters an open row's values were wrapped to, so
+	// wrappedAt is the characters an open row's label and value were wrapped to, so
 	// they wrap again when the table's width changes.
 	wrappedAt int
 	// wrap lays the columns out in bands, one under the other, when they
@@ -231,6 +231,8 @@ type line struct {
 	// fieldIndex is the field's place in its row's fields, so the lines of
 	// one field light up together.
 	fieldIndex int
+	// labels are the characters the row's labels take before its values.
+	labels int
 	// stripe says a row, and its open fields, are shaded: every other row
 	// of a group is.
 	stripe bool
@@ -539,7 +541,7 @@ func (table *Table) rebuild() {
 
 	table.lines = table.lines[:0]
 	table.nextStripe = false
-	table.wrappedAt = table.valueColumns()
+	table.wrappedAt = table.textColumns()
 	for at := 0; at < len(table.shown); {
 		if table.groupColumn < 0 {
 			table.addRow(table.shown[at])
@@ -585,9 +587,11 @@ func (table *Table) addRow(index int) {
 	stripe := table.nextStripe
 	table.nextStripe = !stripe
 	table.lines = append(table.lines, line{kind: rowLine, row: index, stripe: stripe})
-	for fieldIndex, field := range table.expanded[index] {
-		for at, piece := range table.fieldLines(field.Value) {
-			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, fieldIndex: fieldIndex, stripe: stripe})
+	fields := table.expanded[index]
+	labels := table.labelColumns(fields)
+	for fieldIndex, field := range fields {
+		for at, piece := range table.fieldLines(field.Value, labels) {
+			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, fieldIndex: fieldIndex, labels: labels, stripe: stripe})
 		}
 	}
 }
