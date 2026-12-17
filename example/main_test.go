@@ -623,3 +623,43 @@ func TestUndockedSalesAskTheApp(t *testing.T) {
 	assert.Contains(t, viewer.Status.Left, "2000 sales")
 	assert.Equal(t, 1, example.undocks.Windows())
 }
+
+// TestUndockedSnapshots opens a copy of the sales, the sales as a chart,
+// and the chart shown, each in a window of its own in this process. Links
+// in them are the app's to answer.
+func TestUndockedSnapshots(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	loop := undock.NewLoop(undockKinds(), serveOptions, &recorder{})
+	example.undocks.UseLoop(loop)
+	example.sales.SetFilter("cherry")
+
+	example.undockCopy()
+	viewer, err := loop.Next()
+	require.NoError(t, err)
+	sales, ok := viewer.Content().(*table.Table)
+	require.True(t, ok)
+	assert.Equal(t, example.sales.Shown(), sales.Shown(), "the rows as the app shows them")
+	sales.OnLink(detail.Link{Kind: "fruit", ID: "cherry"})
+	require.Eventually(t, func() bool {
+		assert.NoError(t, example.window.Update())
+		assert.NoError(t, viewer.Window.Update())
+		return viewer.Window.TopOverlay() != nil
+	}, 2*time.Second, time.Millisecond, "the app answers the link, and the window shows it")
+
+	example.undockAsChart()
+	asChart, err := loop.Next()
+	require.NoError(t, err)
+	assert.NotNil(t, asChart.Window.TopOverlay(), "the chart over the table")
+
+	example.undockChart()
+	assert.Equal(t, "Show a chart first: Chart, then one of its kinds", example.window.Notices.Notice())
+	example.showChart(chart.Bars, false)
+	example.undockChart()
+	charted, err := loop.Next()
+	require.NoError(t, err)
+	view, ok := charted.Content().(*chart.View)
+	require.True(t, ok)
+	assert.Equal(t, "12 sold", view.Chart().Format(12), "the example's format, by its name")
+	assert.Equal(t, 3, example.undocks.Windows())
+}

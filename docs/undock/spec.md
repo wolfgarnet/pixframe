@@ -1,6 +1,6 @@
 # Undocked windows
 
-Status: **phase 1 done**, waiting for confirmation. Phases wait for
+Status: **phase 2 done**, waiting for confirmation. Phases wait for
 confirmation.
 
 ## Goal
@@ -257,6 +257,34 @@ most costly. An app picks one per kind:
 - On Windows, `Open` returns an error saying undocking works on Linux
   and macOS only.
 
+### Done in phase 2
+- `table.State` and `SetState`: sorts, the filter, column filters, the
+  group and folded groups, wrap, widths dragged to, marks, only marked.
+  `table.Expanded(row)` too.
+- `host.OpenTable(table, TableOptions{Options, Chart})` and
+  `host.OpenChart(view, ChartOptions{Options, Format})`, the kinds
+  `pixframe.table` and `pixframe.chart`, in every `Kinds`.
+- Row detail: rows that had a `Detail` are marked in the snapshot. In
+  the viewer, opening one shows "asking the app…", asks, and opens the
+  row again with the answer, once. The host keeps the rows for that, per
+  viewer (asks a viewer alone may make), not by a handler of the app's.
+  An app needn't write anything for detail.
+- Links: `undock.HandleLinks(host, func(link) (detail.Detail, error))`.
+  With it, a snapshot's table, chart dialog, chart and detail fields
+  follow links by asking; the viewer shows the answer in its own detail
+  stack. Without it, links are plain.
+- Open question 1: **named formats** (`ServeOptions.Formats`). A name
+  the viewer doesn't know fails the build, and the app says so.
+- Open question 2: **yes**. `TableOptions.Chart` sends the table with a
+  chart setup; the viewer opens the chart dialog over the table, so the
+  user can change the chart or go back to the rows.
+- A table snapshot's viewer has a Table menu: Export, Show as chart,
+  Change the chart, Mark all shown, Clear marks, Wrap rows. Ctrl+E and
+  Ctrl+G as in the example.
+- Example: Sales → Undock a copy, Undock as a chart, Undock, asking the
+  app; Chart → Undock the chart shown. Its sales chart is written with
+  a "sold" format, named in `serveOptions`.
+
 ## Phases
 1. **The mechanism.** `Kinds`, `Register`, `Handle`, `Open`, `Serve`,
    `Viewer`, `Ask`. The channel on extra file descriptors, with framed,
@@ -322,3 +350,6 @@ most costly. An app picks one per kind:
 - 2026-12-17: phase 1 done. Handlers moved from the kinds to the host;
   `Options` for a viewer's window; `Loop` for tests; `look.SourceOf`
   and `pixframe.Icon` added. No help page in viewers yet.
+- 2026-12-17: phase 2 done. Named chart formats; a table snapshot can
+  open as a chart; detail asked by the host's kept rows, links by
+  `HandleLinks`.

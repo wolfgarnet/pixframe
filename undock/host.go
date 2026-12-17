@@ -65,9 +65,11 @@ type connection struct {
 	wait   func() error
 }
 
-// remote is a viewer the app opened.
+// remote is a viewer the app opened, and the asks only it may make,
+// as for the detail of the rows it was sent.
 type remote struct {
-	channel *channel
+	channel  *channel
+	handlers map[string]handler
 }
 
 // NewHost makes the app's side for its window.
@@ -93,7 +95,12 @@ func HandleLater[Request any, Answer any](host *Host, name string, handle func(r
 	if _, taken := host.handlers[name]; taken {
 		panic(fmt.Sprintf("undock: asks named %q are answered already", name))
 	}
-	host.handlers[name] = func(body []byte, reply func(body []byte, err error)) {
+	host.handlers[name] = handlerOf(name, handle)
+}
+
+// handlerOf reads an ask's request, and writes handle's answer.
+func handlerOf[Request any, Answer any](name string, handle func(request Request, answer func(answer Answer, err error))) handler {
+	return func(body []byte, reply func(body []byte, err error)) {
 		var request box[Request]
 		if err := decode(body, &request); err != nil {
 			reply(nil, fmt.Errorf("reading the ask %s: %w", name, err))
@@ -118,34 +125,40 @@ func HandleLater[Request any, Answer any](host *Host, name string, handle func(r
 // checked and written before anything starts, so a payload of the wrong
 // type, or one gob can't write, starts nothing.
 func (host *Host) Open(kindName string, payload any, options Options) error {
+	_, err := host.open(kindName, payload, options)
+	return err
+}
+
+func (host *Host) open(kindName string, payload any, options Options) (*remote, error) {
 	kind, ok := host.kinds.kinds[kindName]
 	if !ok {
-		return fmt.Errorf("no kind of window is named %q", kindName)
+		return nil, fmt.Errorf("no kind of window is named %q", kindName)
 	}
 	body, err := kind.encode(payload)
 	if err != nil {
-		return fmt.Errorf("writing what the window is sent: %w", err)
+		return nil, fmt.Errorf("writing what the window is sent: %w", err)
 	}
 	header, err := host.hello(options)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	greeting, err := encode(header)
 	if err != nil {
-		return fmt.Errorf("writing the window's look: %w", err)
+		return nil, fmt.Errorf("writing the window's look: %w", err)
 	}
 	started, err := host.start()
 	if err != nil {
-		return fmt.Errorf("starting the window: %w", err)
+		return nil, fmt.Errorf("starting the window: %w", err)
 	}
 	link := newChannel(started.reader, started.writer)
 	// Neither fails: the channel is new.
 	_ = link.send(message{Kind: helloMessage, Body: greeting})
 	_ = link.send(message{Kind: payloadMessage, Name: kindName, Body: body})
-	host.viewers = append(host.viewers, &remote{channel: link})
+	opened := &remote{channel: link, handlers: map[string]handler{}}
+	host.viewers = append(host.viewers, opened)
 	// Reaped, so no process is left a zombie.
 	go func() { _ = started.wait() }()
-	return nil
+	return opened, nil
 }
 
 // Windows is how many viewers are open.
@@ -224,7 +237,10 @@ func (host *Host) take(viewer *remote, got message) {
 			// A viewer closed meanwhile wants no answer.
 			_ = viewer.channel.send(answer)
 		}
-		handle, ok := host.handlers[got.Name]
+		handle, ok := viewer.handlers[got.Name]
+		if !ok {
+			handle, ok = host.handlers[got.Name]
+		}
 		if !ok {
 			reply(nil, fmt.Errorf("the app answers no ask named %q", got.Name))
 			return

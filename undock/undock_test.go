@@ -12,6 +12,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // sales is a payload: what a kind's window shows.
@@ -54,17 +55,24 @@ type app struct {
 	host   *Host
 	loop   *Loop
 	built  []shown
+	// formats are the viewers' named formats, for a test to add to.
+	formats map[string]func(float64) string
 }
 
 func newApp(t *testing.T) *app {
 	t.Helper()
-	result := &app{theme: look.Light}
+	result := &app{theme: look.Light, formats: map[string]func(float64) string{}}
 	kinds := testKinds(&result.built)
 	result.window = &pixframe.Window{Theme: &result.theme, Scale: 2}
 	result.host = NewHost(kinds, result.window, HostOptions{Class: "test", Icon: image.NewRGBA(image.Rect(0, 0, 16, 16))})
-	result.loop = NewLoop(kinds, ServeOptions{}, nil)
+	result.loop = NewLoop(kinds, ServeOptions{Formats: result.formats}, nil)
 	result.host.UseLoop(result.loop)
 	return result
+}
+
+// kit is a kit for the app's own parts.
+func (test *app) kit() widgets.Kit {
+	return widgets.Kit{Theme: &test.theme, Scale: 1}
 }
 
 // open opens a sales window and builds its viewer.

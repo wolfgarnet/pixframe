@@ -32,9 +32,13 @@ type kind struct {
 	build  func(viewer *Viewer, body []byte) error
 }
 
-// NewKinds makes an empty set of kinds.
+// NewKinds makes a set of kinds with the framework's own: snapshots of
+// a table and of a chart (see Host.OpenTable and Host.OpenChart).
 func NewKinds() *Kinds {
-	return &Kinds{kinds: map[string]kind{}}
+	kinds := &Kinds{kinds: map[string]kind{}}
+	register(kinds, tableKind, buildTable)
+	register(kinds, chartKind, buildChart)
+	return kinds
 }
 
 // Register adds a kind: its name, and how a viewer builds its view from
@@ -49,6 +53,11 @@ func Register[Payload any](kinds *Kinds, name string, build func(viewer *Viewer,
 	if _, taken := kinds.kinds[name]; taken {
 		panic(fmt.Sprintf("undock: a kind named %q is registered already", name))
 	}
+	register(kinds, name, build)
+}
+
+// register adds a kind with no checks of its name, as the framework's own.
+func register[Payload any](kinds *Kinds, name string, build func(viewer *Viewer, payload Payload) error) {
 	kinds.kinds[name] = kind{
 		encode: func(payload any) ([]byte, error) {
 			typed, ok := payload.(Payload)

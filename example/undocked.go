@@ -8,6 +8,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/undock"
 )
@@ -20,8 +22,12 @@ func undockKinds() *undock.Kinds {
 	return kinds
 }
 
-// serveOptions are what a viewer takes from the example's code: its face.
-var serveOptions = undock.ServeOptions{Text: regularFace}
+// serveOptions are what a viewer takes from the example's code: its face,
+// and how its charts write their values.
+var serveOptions = undock.ServeOptions{Text: regularFace, Formats: map[string]func(float64) string{"sold": formatSold}}
+
+// formatSold writes a number of sales.
+func formatSold(value float64) string { return chart.FormatValue(value) + " sold" }
 
 // regularFace is Go's proportional face at a scale, the example's text.
 func regularFace(scale float64) (*text.Face, error) {
@@ -70,10 +76,61 @@ func (example *example) answerSales(salesAsk) ([]table.Row, error) {
 	return example.allSales, nil
 }
 
-// undockSales opens the sales in a window of their own.
+// answerLink answers what a link in an undocked window opens.
+func answerLink(link detail.Link) (detail.Detail, error) {
+	shown, ok := detailOf(link)
+	if !ok {
+		return detail.Detail{}, fmt.Errorf("nothing to show for a %s", link.Kind)
+	}
+	return shown, nil
+}
+
+// undockSales opens the sales in a window of their own, which asks the
+// app for them.
 func (example *example) undockSales() {
-	title := "Sales · " + time.Now().Format("15:04:05")
-	if err := example.undocks.Open("sales", salesWindow{Filter: example.sales.Filter()}, undock.Options{Title: title}); err != nil {
+	title := undockTitle("Sales")
+	example.undocked(title, example.undocks.Open("sales", salesWindow{Filter: example.sales.Filter()}, undock.Options{Title: title}))
+}
+
+// undockCopy opens a copy of the sales table as it is, in a window of its
+// own.
+func (example *example) undockCopy() {
+	title := undockTitle("Sales")
+	example.undocked(title, example.undocks.OpenTable(example.sales, undock.TableOptions{Options: undock.Options{Title: title}}))
+}
+
+// undockAsChart opens a copy of the sales table, shown as the chart the
+// chart dialog would show, the table under it.
+func (example *example) undockAsChart() {
+	setup := example.charter.Last()
+	if setup == nil {
+		setup = &chart.Setup{Kind: chart.StackedBars, X: "Day", Period: chart.Month, Values: []string{"Sales"}, Split: "Market"}
+	}
+	title := undockTitle("Sales chart")
+	example.undocked(title, example.undocks.OpenTable(example.sales, undock.TableOptions{Options: undock.Options{Title: title}, Chart: setup}))
+}
+
+// undockChart opens a copy of the chart shown in place of the table.
+func (example *example) undockChart() {
+	if example.showing != "chart" {
+		example.window.Notices.Notify("Show a chart first: Chart, then one of its kinds")
+		return
+	}
+	options := undock.ChartOptions{Options: undock.Options{Title: undockTitle(example.sold.Chart().Title)}}
+	if example.sold.Chart().Format != nil {
+		options.Format = "sold"
+	}
+	example.undocked(options.Title, example.undocks.OpenChart(example.sold, options))
+}
+
+// undockTitle is an undocked window's title: what it shows, and when.
+func undockTitle(what string) string {
+	return what + " · " + time.Now().Format("15:04:05")
+}
+
+// undocked says how opening an undocked window went.
+func (example *example) undocked(title string, err error) {
+	if err != nil {
 		example.window.Notices.Notify("Not undocked: " + err.Error())
 		return
 	}

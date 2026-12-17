@@ -416,6 +416,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.window.AddPoll(result.pollWork)
 	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
 	undock.Handle(result.undocks, "sales", result.answerSales)
+	undock.HandleLinks(result.undocks, answerLink)
 	result.makeTotals(kit)
 	return result, nil
 }
@@ -571,16 +572,24 @@ var fruitFacts = map[string][2]string{
 // it grows on, or a plant, with links to its fruit. A real app would ask
 // its data, perhaps in the background, and show it when it came.
 func (example *example) openLink(link detail.Link) {
+	if shown, ok := detailOf(link); ok {
+		example.details.Show(shown)
+	}
+}
+
+// detailOf is what a link opens, and whether it opens anything: in the
+// window, or in an undocked one that asks.
+func detailOf(link detail.Link) (detail.Detail, bool) {
 	switch link.Kind {
 	case "fruit":
 		facts := fruitFacts[link.ID]
-		example.details.Show(detail.Detail{Title: "Fruit: " + link.ID, Sections: []detail.Section{
+		return detail.Detail{Title: "Fruit: " + link.ID, Sections: []detail.Section{
 			{Fields: []detail.Field{
 				{Label: "Name", Value: link.ID},
 				{Label: "Colour", Value: facts[0]},
 				{Label: "Grows on", Value: facts[1], Link: &detail.Link{Kind: "plant", ID: facts[1]}},
 			}},
-		}})
+		}}, true
 	case "plant":
 		var fruit []detail.Field
 		for name, facts := range fruitFacts {
@@ -588,11 +597,12 @@ func (example *example) openLink(link detail.Link) {
 				fruit = append(fruit, detail.Field{Label: "Fruit", Value: name, Link: &detail.Link{Kind: "fruit", ID: name}})
 			}
 		}
-		example.details.Show(detail.Detail{Title: "Plant: " + link.ID, Sections: []detail.Section{
+		return detail.Detail{Title: "Plant: " + link.ID, Sections: []detail.Section{
 			{Fields: []detail.Field{{Label: "Name", Value: link.ID, Copy: true}}},
 			{Name: "What grows on it", Fields: fruit},
-		}})
+		}}, true
 	}
+	return detail.Detail{}, false
 }
 
 // keySections are the example's keys, for the help page.
@@ -720,7 +730,9 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),
 			menu.Action(pixframe.Action{Name: "Show all", Run: func() { example.showAll() }}),
 			menu.Action(pixframe.Action{Name: "Export…", Key: "ctrl+e", Run: func() { example.exporter.Open() }}),
-			menu.Action(pixframe.Action{Name: "Undock", Run: example.undockSales}),
+			menu.Action(pixframe.Action{Name: "Undock a copy", Run: example.undockCopy}),
+			menu.Action(pixframe.Action{Name: "Undock as a chart", Run: example.undockAsChart}),
+			menu.Action(pixframe.Action{Name: "Undock, asking the app", Run: example.undockSales}),
 			menu.Action(pixframe.Action{Name: "Show as chart", Key: "ctrl+g", Run: func() { example.charter.Open() }}),
 			menu.Action(pixframe.Action{Name: "Change the chart…", Run: func() { example.charter.OpenForm() }}),
 			menu.Separator,
@@ -754,6 +766,7 @@ func (example *example) menuList() []menu.Menu {
 			}}),
 			menu.Separator,
 			menu.Action(pixframe.Action{Name: "Table", Run: example.showTable}),
+			menu.Action(pixframe.Action{Name: "Undock the chart shown", Run: example.undockChart}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
@@ -786,6 +799,7 @@ func (example *example) showChart(kind chart.Kind, along bool) {
 	shown := chart.Chart{
 		Kind: kind, Title: "Sales per market by month", YLabel: "Sales", X: chart.Times, Period: chart.Month,
 		Horizontal: along, Smooth: true,
+		Format: formatSold,
 	}
 	for _, market := range markets {
 		shown.Series = append(shown.Series, chart.Series{Name: market, Points: byMarket[market]})

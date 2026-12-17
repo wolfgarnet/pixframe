@@ -827,7 +827,23 @@ the view from them with the app's code.
   images) a viewer reads itself.
 - **A recipe is not a snapshot.** A viewer that asks for its rows gets
   them as they are now. To show exactly what the user saw, send the rows
-  in the payload.
+  in the payload, or use a snapshot.
+- **Snapshots** need no kind of the app's. `host.OpenTable(table,
+  undock.TableOptions{Options})` sends a table's columns, every row it
+  holds and its `State` (sorts, filters, groups, widths, marks), so the
+  window opens as the user had it; there the user sorts, filters,
+  marks, copies, exports (Ctrl+E) and charts (Ctrl+G) as in the app.
+  `TableOptions.Chart` opens it as that chart of the rows, the table
+  under it. A row's `Detail` is a function, so the window asks the app
+  for it when the row opens, and the host keeps the rows until the
+  window closes. `host.OpenChart(view, undock.ChartOptions{Options,
+  Format})` sends a chart, its series' colours and the series hidden. A
+  chart's `Format` is a function too: name one of `ServeOptions.Formats`
+  instead.
+- **Links** in snapshots (a cell's, an open row's field's, a chart
+  point's) are the app's: `undock.HandleLinks(host, func(link
+  detail.Link) (detail.Detail, error))` answers with the detail it would
+  show, and the window shows it. Without it, links are plain text.
 - Linux and macOS: the channel is two pipes on file descriptors 3 and 4,
   so the viewer's stdout stays its own. On Windows, `Open` says it can't.
 

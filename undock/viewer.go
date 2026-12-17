@@ -18,6 +18,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/clip"
+	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/menu"
 	"github.com/wolfgarnet/pixframe/status"
@@ -37,6 +38,9 @@ type ServeOptions struct {
 	// Text makes the face the window's text is in, at a scale, as the
 	// app's own window has it; nil is the kit's Go Mono.
 	Text func(scale float64) (*text.Face, error)
+	// Formats write a chart's values, by the names the app gives
+	// Host.OpenChart: a chart's Format is a function, and doesn't cross.
+	Formats map[string]func(value float64) string
 }
 
 // Viewer is an undocked window, as a kind's builder gets it: the kit and
@@ -67,6 +71,10 @@ type Viewer struct {
 	later []func()
 	// appClosed says the app is gone: asks fail at once.
 	appClosed bool
+	options   ServeOptions
+	// details show what links open, asked of the app; nil until a
+	// snapshot with links makes them.
+	details *detail.Stack
 }
 
 // Serve runs this process as a viewer when the app started it as one,
@@ -160,7 +168,7 @@ func build(kinds *Kinds, link *channel, options ServeOptions, clipboard widgets.
 // newViewer makes the window around the view: the menu bar, where the view
 // goes, and the status bar, in the app's look.
 func newViewer(header hello, link *channel, options ServeOptions, clipboard widgets.Clipboard) (*Viewer, error) {
-	viewer := &Viewer{Theme: header.Theme.source(), channel: link, pending: map[uint64]func([]byte, error){}}
+	viewer := &Viewer{Theme: header.Theme.source(), channel: link, pending: map[uint64]func([]byte, error){}, options: options}
 	made, _, err := look.Make(look.Dark, header.Theme.chrome())
 	if err != nil {
 		return nil, fmt.Errorf("making the app's theme: %w", err)
