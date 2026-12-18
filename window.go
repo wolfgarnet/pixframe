@@ -36,6 +36,13 @@ type Window struct {
 	// OnUpdate runs each tick the window takes input, before its UI;
 	// typing says whether a text box takes the keys.
 	OnUpdate func(typing bool)
+	// OnDraw draws what the app draws itself, under the UI: a scene, or
+	// a UI of the app's own that runs in OnUpdate.
+	OnDraw func(screen *ebiten.Image)
+	// EscapeStays keeps the window open when Escape finds nothing to
+	// close, for an app whose own parts take Escape: without it, Escape
+	// twice quits.
+	EscapeStays bool
 	// Notices are the window's notice and problem. The app draws them.
 	Notices notice.Board
 	// Unsaved names what holds work not saved, as the user calls it
@@ -144,7 +151,7 @@ func (window *Window) Update() error {
 	}
 	window.pollWork()
 	if window.quitNow || window.watchClosing() {
-		return ebiten.Termination
+		return window.end()
 	}
 	window.updateTitle()
 	if blocked || window.ShownBlock() != nil {
@@ -164,19 +171,19 @@ func (window *Window) Update() error {
 		top.Update()
 		window.updateTextCursor()
 		if window.quitNow {
-			return ebiten.Termination
+			return window.end()
 		}
 		return nil
 	}
 	typing := window.TakesKeys()
 	if window.quitting || !typing && keys.ControlPressed(ebiten.KeyQ) {
 		if window.leave() {
-			return ebiten.Termination
+			return window.end()
 		}
 		return nil
 	}
 	if window.handleEscape() && window.leave() {
-		return ebiten.Termination
+		return window.end()
 	}
 	if window.OnUpdate != nil {
 		window.OnUpdate(typing)
@@ -195,6 +202,9 @@ func (window *Window) Draw(screen *ebiten.Image) {
 		effect = window.Effect()
 	}
 	frame := window.effects.target(screen, effect)
+	if window.OnDraw != nil {
+		window.OnDraw(frame)
+	}
 	if window.UI != nil {
 		window.UI.Draw(frame)
 	}
@@ -209,6 +219,14 @@ func (window *Window) Draw(screen *ebiten.Image) {
 func (window *Window) Layout(outsideWidth int, outsideHeight int) (int, int) {
 	window.size = stdimage.Pt(int(float64(outsideWidth)*window.Scale), int(float64(outsideHeight)*window.Scale))
 	return window.size.X, window.size.Y
+}
+
+// LayoutScreen is Layout for a host that hands the window the screen's
+// pixels rather than the window's size: the screen is the size given.
+// Scale stays what the app's widgets are drawn at.
+func (window *Window) LayoutScreen(width int, height int) (int, int) {
+	window.size = stdimage.Pt(width, height)
+	return width, height
 }
 
 // Bounds is the window's area in the screen's pixels.
@@ -357,11 +375,19 @@ func (window *Window) Escape() bool {
 // runs before the UI updates, so one press closes one thing: were a widget
 // to handle it too, closing an editor would let the same press quit.
 func (window *Window) handleEscape() bool {
-	if !inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+	return window.escaped(inpututil.IsKeyJustPressed(ebiten.KeyEscape))
+}
+
+// escaped is handleEscape for a press or none.
+func (window *Window) escaped(pressed bool) bool {
+	if !pressed {
 		return false
 	}
 	if window.Escape() {
 		window.quitArmed = time.Time{}
+		return false
+	}
+	if window.EscapeStays {
 		return false
 	}
 	if time.Since(window.quitArmed) < QuitWindow {

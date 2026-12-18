@@ -168,6 +168,58 @@ func TestEscapeClosesOneThingAtATime(t *testing.T) {
 	assert.False(t, window.Escape(), "nothing left to close")
 }
 
+func TestEscapeTwiceQuits(t *testing.T) {
+	tests := []struct {
+		name  string
+		stays bool
+		quits bool
+	}{
+		{name: "by default", quits: true},
+		{name: "unless it stays", stays: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			window := Window{EscapeStays: test.stays}
+			assert.False(t, window.escaped(true), "the first press only warns")
+			assert.Equal(t, test.quits, window.escaped(true))
+			if test.stays {
+				assert.Empty(t, window.Notices.Notice(), "nothing to warn of")
+			}
+		})
+	}
+}
+
+func TestOnDrawIsUnderTheOverlays(t *testing.T) {
+	var window Window
+	var drawn []string
+	window.OnDraw = func(*ebiten.Image) { drawn = append(drawn, "app") }
+	window.AddOverlay(Overlay{
+		Open:   func() bool { return true },
+		Update: func() {},
+		Draw:   func(*ebiten.Image) { drawn = append(drawn, "overlay") },
+	})
+	window.Draw(ebiten.NewImage(40, 30))
+	assert.Equal(t, []string{"app", "overlay"}, drawn)
+}
+
+func TestLayout(t *testing.T) {
+	window := Window{Scale: 2}
+	width, height := window.Layout(400, 300)
+	assert.Equal(t, []int{800, 600}, []int{width, height}, "the window's size times the scale")
+	width, height = window.LayoutScreen(1000, 700)
+	assert.Equal(t, []int{1000, 700}, []int{width, height}, "the screen as given")
+	assert.Equal(t, stdimage.Rect(0, 0, 1000, 700), window.Bounds())
+}
+
+func TestTheCloseButtonIsHandedBack(t *testing.T) {
+	window := Window{Unsaved: func() []string { return nil }}
+	require.NoError(t, window.Update())
+	assert.True(t, window.closingHandled, "taken while unsaved work may be")
+	window.Quit()
+	assert.ErrorIs(t, window.Update(), ebiten.Termination)
+	assert.False(t, window.closingHandled, "given back on the way out")
+}
+
 func TestQuit(t *testing.T) {
 	var window Window
 	require.NoError(t, window.Update())

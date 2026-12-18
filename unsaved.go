@@ -155,6 +155,17 @@ func (window *Window) Answer(yes bool) {
 	}
 }
 
+// end ends the window's run. It hands the close button back first: a
+// program that runs on after it, as a launcher the window was opened
+// from, could not be closed otherwise.
+func (window *Window) end() error {
+	if window.closingHandled {
+		ebiten.SetWindowClosingHandled(false)
+		window.closingHandled = false
+	}
+	return ebiten.Termination
+}
+
 // watchClosing takes the window's close button while Unsaved is set, so
 // it asks as quitting does; it says whether the program may end.
 func (window *Window) watchClosing() bool {

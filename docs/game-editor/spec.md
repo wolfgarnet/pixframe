@@ -108,6 +108,28 @@ repository. Phase 3 is a gate, as the second app's was.
    commit, and one rule for who owns a key (see Design notes). Then a
    "Third app" section in this spec lists what the editor needs next,
    and phases 4–8 are trimmed to fit and confirmed.
+
+   Tried, and undone (2026-12-17): the third app would be
+   pixelmaster's game configuration editor (`./game config-editor`, and
+   the launcher's "Game Configuration"). It ran in the window, its tests
+   passing, keeping its loop, its UI and its keys: the window ran it in
+   `OnUpdate`, drew it in `OnDraw`, and owned quitting. That replaced
+   only the editor's quit question and close-button handling, about 30
+   lines; every part inside stayed the editor's, so the move was undone
+   in pixelmaster until it pays. The window kept four additions from it,
+   general to any app:
+   - `OnDraw`: what the app draws itself, under the UI, for an app
+     whose UI is its own.
+   - `LayoutScreen`: for a host that hands the game the screen's device
+     pixels, as the editor's crash guard does; `Scale` stays the density.
+   - `EscapeStays`: for an app whose own parts take Escape where the
+     window can't see them.
+   - The close button is handed back when the run ends, for a launcher
+     that outlives the window.
+
+   Not yet built: the editor on the window in pixelmaster, with its fork
+   moved to the framework's commit (73145df to c36f4c4, which the trial
+   needed no change for).
 4. **Crash guard and UI scale.** The window recovers a panic in the
    app's update or draw: it shows a crash screen with where to find the
    report, and writes the report (stacks, build, recent log lines the
@@ -139,6 +161,41 @@ repository. Phase 3 is a gate, as the second app's was.
 8. **Smaller parts, as asked.** Panels that float, fold into a dock and
    are remembered between runs, only when an app asks for it. The easy
    ones were built ahead, in phase 0.
+
+### Third app: what the editor needs next
+Found by the trial of phase 3, a look at the editor, not a phase built. The editor is large (its shell and parts about 27,000
+lines, its tabs more) and already has its own version of most of what
+phases 4–8 offer: a crash guard and a UI scale that follows the monitor
+(its `window` package), Ctrl+S, Ctrl+Z and Ctrl+Y on the tab on show, a
+property grid with layers and comparison (which `sheet/` followed), file
+dialogs, floating panels and docks. For the editor those phases are
+swaps, worth it only where they take code out of it. What it needs:
+
+1. **Its notices shown.** The window's `Notices` aren't drawn: the
+   editor has its own status line (`Report`). Nothing posts to them yet;
+   once a framework part does, the app forwards them. App side, small.
+2. **One kind of dialog.** The window's question and the editor's
+   modals are two systems in two looks. Its dialogs moving onto the
+   window's overlays is phase 7's "dialogs", and then the editor's keys
+   must ask `TakesKeys` (the rule for who owns a key).
+3. **One theme.** `look.Theme` is filled from the editor's theme in the
+   app, nine colours for the question. Any framework part the editor
+   takes needs all of it: a full mapping, kept in the app.
+4. **Previews undocked.** Its sprite preview (`RenderingWindow`) is a
+   floating window inside the editor. With undock's frames in the app's
+   own kinds it can be an OS window beside the editor, and a map or
+   game view after it. Needs `undock.Serve` first in the game's `main`,
+   whose subcommands then serve viewers too.
+5. **The crash guard and the scale, for the other apps.** The editor's
+   are the models for phase 4; it keeps its own until the framework's
+   do what they do.
+
+Proposed, not confirmed: phase 4 takes the editor's crash guard and scale
+into the framework; phase 5 (the command line) waits for an app to ask;
+phases 6 and 8 are done (`sheet/`, `panel/`), and phase 7's dialogs are
+(`files/`), leaving undo and redo as actions, which waits; new work is
+the editor's previews undocked (4 above), then its dialogs on the window
+(2 and 3).
 
 Built ahead of the phases, before the split:
 
@@ -185,9 +242,10 @@ Built ahead of the phases, before the split:
    it (`v0.x.y`) once the other apps depend on it?
 3. **The payroll app's pin.** It moves to the new module in its own
    time; does phase 1 wait for it, or does the guide's note do?
-4. **UI scale.** The editor scales in UI units at the monitor's
-   density; coreframe has one `Scale`. Is one number enough, or does the
-   window need the device factor apart from the app's choice?
+4. **UI scale.** One `Scale` looked enough in the trial: the editor
+   lays out in device pixels itself (`LayoutScreen`) and sets `Scale` to
+   its density, UI scale times device factor, at each layout. Not seen
+   on screen.
 5. **A licence.** pixframe is public; goreview has no licence file and
    the ebitenui fork is MIT. Which licence, if any?
 
@@ -220,3 +278,7 @@ Built ahead of the phases, before the split:
   licence is an open question.
 - v6 (2026-12-13): phase 2 built: faces in the kit, constructors without
   them, the table monospaced.
+- v7 (2026-12-17): phase 3 tried and undone in pixelmaster: the window
+  only wrapped the editor. The window keeps `OnDraw`, `LayoutScreen`,
+  `EscapeStays` and the close button handed back. "Third app" records
+  what the trial found.

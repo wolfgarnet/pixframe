@@ -94,8 +94,18 @@ Each tick, in order:
 5. Otherwise **Ctrl+Q** and **Escape** handlers (`AddEscape`), then
    `OnUpdate(typing)`, then the ebitenui UI.
 
-It draws the UI, the overlays over it, the blocked screen over them, and
-the theme's effect over everything.
+It draws `OnDraw` (what the app draws itself), the UI over it, the
+overlays over that, the blocked screen over them, and the theme's effect
+over everything.
+
+**An app with a loop of its own,** as one that draws a scene or runs a UI
+of its own making, runs it in `OnUpdate` and draws it in `OnDraw`,
+leaving `UI` nil. A host that hands the window the screen's pixels
+rather than the window's size, as one that lays out at the monitor's
+density itself, calls `LayoutScreen(width, height)` from its own
+`Layout` in place of `Layout`; `Scale` stays the density the window's own
+parts are drawn at. When the window's run ends it hands the close button
+back, so a launcher it was opened from can be closed again.
 
 **Overlays** (`AddOverlay`) are modals: the menu when open, the help
 page, detail modals, forms. Their order is fixed by the order added, not
@@ -111,7 +121,9 @@ takers (`AddKeyTaker`) add to it; a table typing its filter is one.
 Single-letter keys must check it.
 
 **Escape** closes one thing per press, by the handlers' order of
-registration. With nothing left to close, Escape twice quits.
+registration. With nothing left to close, Escape twice quits, unless
+`EscapeStays` is set: for an app whose own parts take Escape where the
+window can't see them.
 
 **Quitting:** Ctrl+Q and `Quit()` take effect only while no block or
 overlay is up; Ctrl+Q also not while a text box has the keys.
