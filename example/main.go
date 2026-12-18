@@ -33,6 +33,7 @@ import (
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/clip"
 	"github.com/wolfgarnet/pixframe/columns"
+	"github.com/wolfgarnet/pixframe/command"
 	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
@@ -81,15 +82,17 @@ func main() {
 // example is the app: a list of fruit on the left, and beside it buttons
 // to count, to open an overlay about the fruit picked, and to work.
 type example struct {
-	window  *pixframe.Window
-	theme   look.Theme
-	list    *widget.List
-	count   *widget.Text
-	menus   *menu.Bar
-	status  *status.Bar
-	help    *help.Page
-	details *detail.Stack
-	sales   *table.Table
+	window *pixframe.Window
+	theme  look.Theme
+	list   *widget.List
+	count  *widget.Text
+	menus  *menu.Bar
+	status *status.Bar
+	help   *help.Page
+	// commands is the command line: Shift Shift or Ctrl+P.
+	commands *command.Line
+	details  *detail.Stack
+	sales    *table.Table
 	// sold charts the sales shown, and events graphs events as they
 	// come, each in place of the table; showing says which is shown,
 	// and beside holds it.
@@ -441,6 +444,13 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.details = detail.New(kit)
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
+	// The command line lists what the menus do, as they are now; added
+	// last, it lies over everything.
+	result.commands = command.New(kit, result.window, command.Options{
+		Actions:     func() []pixframe.Action { return menu.Actions(result.menuList()) },
+		Placeholder: "Find an action — Enter runs it, Escape closes",
+	})
+	result.commands.Register()
 	result.window.AddPoll(result.pollWork)
 	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
 	undock.Handle(result.undocks, "sales", result.answerSales)
@@ -641,6 +651,7 @@ var keySections = []help.Section{
 	{Name: "Anywhere", Keys: []help.Key{
 		{Key: "? or F1", Does: "this help"},
 		{Key: "alt+letter, F10", Does: "open a menu"},
+		{Key: "shift shift, ctrl+p", Does: "the command line: find an action and run it"},
 		{Key: "alt", Does: "light the menu bar; then a menu's letter opens it"},
 		{Key: "esc esc", Does: "quit"},
 		{Key: "ctrl+q", Does: "quit; with unsaved notes, it asks first"},
@@ -755,6 +766,7 @@ func (example *example) menuList() []menu.Menu {
 				example.openLink(detail.Link{Kind: "fruit", ID: picked})
 			}}),
 			{Name: "Fruit", Items: fruit},
+			menu.Action(pixframe.Action{Name: "Find an action…", Key: "ctrl+p", Run: func() { example.commands.Open() }}),
 			menu.Action(pixframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),

@@ -27,6 +27,7 @@ crash/         a panic at a goroutine's root as a report; the window's
                crash screen watches it
 clip/          clipboard
 palette/       fuzzy matching for a command line
+command/       the command line: a box that finds an action and runs it
 markdown/      Markdown as coloured text (BBCode)
 look/          window colours: theme, names, expressions, picker, effects
 notice/        the window's notice and problem, and how long a notice shows

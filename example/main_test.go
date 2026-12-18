@@ -803,3 +803,19 @@ func TestTheWholeExampleFollowsTheScale(t *testing.T) {
 	example.toggleFollowing()
 	assert.True(t, example.window.Following())
 }
+
+// TestTheCommandLineFindsWhatTheMenusDo: the command line lists the menus'
+// actions, a submenu's by its name, and runs the one found.
+func TestTheCommandLineFindsWhatTheMenusDo(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.commands.Open()
+	require.True(t, example.commands.IsOpen())
+	require.NotNil(t, example.window.TopOverlay())
+	example.commands.SetQuery("fruit: cherry")
+	require.NoError(t, example.window.Update())
+	assert.Equal(t, "Fruit: cherry", example.commands.Selected())
+	example.commands.RunSelected()
+	assert.False(t, example.commands.IsOpen())
+	assert.Equal(t, "cherry", example.list.SelectedEntry())
+}

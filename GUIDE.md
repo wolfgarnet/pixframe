@@ -26,7 +26,7 @@ In this order:
    to tell a framework feature from an app feature.
 2. **`example/main.go`:** the smallest app on the framework,
    in about 800 lines, its text in a proportional face. It shows the
-   window, the menu and status bars,
+   window, the menu and status bars, the command line,
    help, details, a table, forms, export, tabs in groups, a card and
    chips, a segmented switch, a dropdown, the colour picker, a live
    graph with a strip over it, a floating panel of totals, sales
@@ -363,7 +363,30 @@ a key to show and a func. Menus hold actions, submenus and separators;
 `&` in a name marks its Alt letter. Showing a key in a menu doesn't bind
 it: bind it with an opener, or in the part that owns it. The bar is in the
 theme's panel colours; set `Bar.Background` and `Bar.Text` for a bar in
-a colour of the app's own.
+a colour of the app's own. `menu.Actions(menus)` gives the menus' actions
+for a command line: a submenu's by its name and theirs ("Theme: Dark").
+
+**Command line** (`command`): a box over the window, the query on top
+and what matches it under it, in sections; Enter runs the entry
+selected. `command.New(kit, window, Options{Actions, Placeholder,
+RecentPath})`, then `Register()`: Shift Shift (two quick taps) or
+Ctrl+P open it while no text box has the keys. Register it last, so it
+lies over the other overlays.
+- **Actions** is a func asked each time the list is built, so it gives
+  what makes sense now; `menu.Actions(app.menuList())` is a start.
+  Matching is fuzzy, the runes matched drawn bright, the best first.
+- **Recent:** an entry run comes first under "Recent" next time, while
+  it is still offered. `RecentPath` keeps them in a file across runs; ""
+  keeps them while the app runs.
+- **Sections** show eight entries each while others show too, and
+  "… N more", which opens that section in full; Backspace with nothing
+  typed goes back to all of them.
+- **Keys:** ↑ ↓, Page Up and Down, Enter, Escape. A click on a row runs
+  it, the wheel scrolls, a press outside closes. It opens with what was
+  typed last, selected: Enter runs that again, typing replaces it.
+- It draws in the kit's `Mono` face, and follows the scale. `Open`,
+  `SetQuery`, `Selected` and `RunSelected` drive it from the app or a
+  test.
 
 **Status bar** (`status`): `Left` is the app's state, `Right` a quiet
 hint; a notice or problem replaces `Left` while it shows. `Alert` draws

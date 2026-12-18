@@ -213,6 +213,27 @@ func (bar *Bar) Selected() string {
 	return label(innermost.items[innermost.selected].Name)
 }
 
+// Actions are the menus' items that run, for a command line: a
+// submenu's by its name and theirs, "Theme: Dark"; separators left out.
+func Actions(menus []Menu) []pixframe.Action {
+	var actions []pixframe.Action
+	var walk func(prefix string, items []Item)
+	walk = func(prefix string, items []Item) {
+		for _, item := range items {
+			switch {
+			case item.Items != nil:
+				walk(prefix+label(item.Name)+": ", item.Items)
+			case item.Run != nil:
+				actions = append(actions, pixframe.Action{Name: prefix + label(item.Name), Key: item.Key, Run: item.Run})
+			}
+		}
+	}
+	for _, menu := range menus {
+		walk("", menu.Items)
+	}
+	return actions
+}
+
 // Letter is the letter a menu or an item is picked by: the one after &,
 // else the first, in lower case.
 func Letter(name string) rune {

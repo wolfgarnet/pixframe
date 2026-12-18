@@ -276,6 +276,50 @@ repository. Phase 3 is a gate, as the second app's was.
    files), each with its own sections, fuzzy matching and recent entries;
    picking modes as goreview's "Move to group…" uses. The editor finds
    any record or field across its tabs from one box.
+
+   **Plan** (confirmed 2026-12-18): goreview's command line, about 800
+   lines in its `cmd/goreview`, moves into `palette/`, beside the
+   matching it already uses.
+   - Drawn by hand, as goreview's is: a box over the window shaded, the
+     query on top, the matches under it in sections. It follows the scale
+     through `Factor()`.
+   - The app gives data: actions, as a func giving what makes sense now;
+     sources, named sections giving entries for the query, a slow one
+     saying when its results came so the list is built again without the
+     selection moving; and a file for recent entries, so one remembered
+     comes back while it still exists.
+   - The framework gives the behaviour: eight entries a section and
+     "… N more", which opens the rest; arrows, Page Up and Down, Enter,
+     Escape, Backspace out of a section opened in full; a click, the
+     wheel, a press outside to close; labels cut to fit; a detail line
+     for the entry selected; Shift Shift and Ctrl+P open it, with what
+     was last typed selected; a picking mode, as "Move to group…".
+   - Phases, each a commit:
+     1. The box: actions, recent entries, sections, keys, mouse, opening.
+        Tests, the guide, the example's actions in it.
+     2. Sources, at once and slow; the detail line; picking. The example
+        gets a source of fruit and "Move to a basket…".
+     3. goreview moves onto it, keeping grep, files, symbols and settings
+        as its sources. A change in goreview's repository: confirmed on
+        its own before it starts.
+   - The editor's use, a record or field across its tabs, is a source,
+     when the editor moves onto the framework.
+
+   Phase 5-1 as built ✅: the box is `command/`, not `palette/`:
+   `palette` keeps a test that holds it to the standard library, so the
+   box, which needs ebiten, the window and the editor, is a package of
+   its own that uses it. `command.New(kit, window, Options{Actions,
+   Placeholder, RecentPath})` and `Register()` (Shift Shift, Ctrl+P);
+   sections Recent and Actions, eight each and "… N more"; keys, mouse,
+   labels cut to fit (`Fit`, for sources to come), recent entries saved
+   whole through `atomicfile`. It draws by hand in the kit's `Mono`
+   face, so it follows the scale, and its query box is rescaled with a
+   `Keep`. `Selected` and `RunSelected` drive it from a test. New in
+   `menu`: `Actions(menus)`, the menus as actions, a submenu's by its
+   name ("Fruit: cherry"). The example's command line lists its menus;
+   View → Find an action… opens it too. Ported from goreview with its
+   tests: the double tap, label fitting. As goreview's, a page's move
+   wraps round a list shorter than a page.
 6. **The property grid.** An editable sheet of typed rows, non-modal,
    beside `detail` (read-only) and `form` (modal):
    - rows of a kind (text, number, duration, choice, yes/no, list,
@@ -426,3 +470,5 @@ Built ahead of the phases, before the split:
 - v11 (2026-12-18): phase 4b-2 built: the parts built of widgets follow.
 - v12 (2026-12-18): phase 4b-3 built: the example follows; `Relayout`
   reaches through wrappers; panes and the editor rescale.
+- v13 (2026-12-18): plan for phase 5, the command line, in three.
+- v14 (2026-12-18): phase 5-1 built: the box, in `command/`.

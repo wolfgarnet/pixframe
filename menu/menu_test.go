@@ -261,3 +261,22 @@ func TestBarColours(t *testing.T) {
 	assert.Equal(t, color.Color(white), ink)
 	assert.Equal(t, color.Color(white), underline)
 }
+
+func TestActions(t *testing.T) {
+	ran := ""
+	run := func(name string) func() { return func() { ran = name } }
+	actions := Actions([]Menu{
+		{Name: "&File", Items: []Item{
+			Action(pixframe.Action{Name: "Save", Key: "ctrl+s", Run: run("save")}),
+			Separator,
+			{Name: "&Recent", Items: []Item{{Name: "notes.txt", Run: run("notes")}}},
+		}},
+		{Name: "&View", Items: []Item{{Name: "Nothing to run"}}},
+	})
+	require.Len(t, actions, 2)
+	assert.Equal(t, "Save", actions[0].Name)
+	assert.Equal(t, "ctrl+s", actions[0].Key)
+	assert.Equal(t, "Recent: notes.txt", actions[1].Name, "by the submenu's name, without its &")
+	actions[1].Run()
+	assert.Equal(t, "notes", ran)
+}
