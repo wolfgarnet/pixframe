@@ -3,6 +3,7 @@ package widgets
 import (
 	"image/color"
 
+	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -27,26 +28,27 @@ const (
 // Card is an empty card: a column on the raised surface, edged and
 // rounded, as wide as what holds it. Add a CardTitle, then its parts.
 func (kit Kit) Card() *widget.Container {
-	scale := kit.Factor()
-	return widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(EdgedImage(kit.Theme.Raised, kit.Theme.Border, int(cardRadius*scale), max(1, int(scale)))),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+	theme := kit.Theme
+	card := widget.NewContainer(
+		widget.ContainerOpts.Layout(kit.RowLayout(cardGap,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(cardGap*scale)),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(cardPadding*scale))),
+			widget.RowLayoutOpts.Padding(kit.InsetsSimple(cardPadding)),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
+	kit.Background(card, func(scale float64) *image.NineSlice {
+		return EdgedImage(theme.Raised, theme.Border, int(cardRadius*scale), max(1, int(scale)))
+	})
+	return card
 }
 
 // CardTitle is a card's top line: its title at the left, in the strong
 // colour, and action, a FlatButton or nil, at the right.
 func (kit Kit) CardTitle(title string, action *widget.Button) *widget.Container {
 	row := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(cardGap, 0,
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{true, false}, []bool{false}),
-			widget.GridLayoutOpts.Spacing(int(cardGap*kit.Factor()), 0),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
@@ -70,17 +72,20 @@ func (kit Kit) CardTitle(title string, action *widget.Button) *widget.Container 
 // is its tooltip.
 func (kit Kit) FlatButton(label string, tip string, onClick func()) *widget.Button {
 	theme := kit.Theme
-	scale := kit.Factor()
+	look := func(scale float64) *widget.ButtonImage {
+		return RoundedButtonImage(nil, theme.ButtonHover, theme.ButtonPressed, nil, int(4*scale), 0)
+	}
 	button := widget.NewButton(
 		widget.ButtonOpts.Text(label, kit.TextFace(), &widget.ButtonTextColor{Idle: theme.Dim, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Top: int(2 * scale), Bottom: int(2 * scale), Left: int(6 * scale), Right: int(6 * scale)}),
-		widget.ButtonOpts.Image(RoundedButtonImage(nil, theme.ButtonHover, theme.ButtonPressed, nil, int(4*scale), 0)),
+		widget.ButtonOpts.TextPadding(kit.Insets(6, 6, 2, 2)),
+		widget.ButtonOpts.Image(look(kit.Factor())),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) {
 			if onClick != nil {
 				onClick()
 			}
 		}),
 	)
+	kit.ButtonLook(button, look)
 	if tip != "" {
 		button.GetWidget().ToolTips = []*widget.ToolTip{kit.Tooltip(tip)}
 	}
@@ -91,22 +96,27 @@ func (kit Kit) FlatButton(label string, tip string, onClick func()) *widget.Butt
 // its label is dim, a detail rather than a kind.
 func (kit Kit) Chip(label string, colour color.Color) *widget.Container {
 	theme := kit.Theme
-	scale := kit.Factor()
 	chip := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(EdgedImage(theme.Background, theme.Border, kit.chipHeight()/2, max(1, int(scale)))),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(5,
 			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(int(5*scale)),
-			widget.RowLayoutOpts.Padding(&widget.Insets{Top: int(2 * scale), Bottom: int(2 * scale), Left: int(8 * scale), Right: int(8 * scale)}),
+			widget.RowLayoutOpts.Padding(kit.Insets(8, 8, 2, 2)),
 		)),
 	)
+	// The chip's height comes from the face, made again before this.
+	kit.Background(chip, func(scale float64) *image.NineSlice {
+		return EdgedImage(theme.Background, theme.Border, kit.chipHeight()/2, max(1, int(scale)))
+	})
 	ink := theme.Dim
 	if colour != nil {
 		ink = theme.Text
-		chip.AddChild(widget.NewGraphic(
-			widget.GraphicOpts.Image(swatchImage(colour, int(chipSwatch*scale))),
+		swatch := widget.NewGraphic(
+			widget.GraphicOpts.Image(swatchImage(colour, int(chipSwatch*kit.Factor()))),
 			widget.GraphicOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter})),
-		))
+		)
+		Keep(kit, swatch, func(target *widget.Graphic, scale float64) {
+			target.Image = swatchImage(colour, int(chipSwatch*scale))
+		})
+		chip.AddChild(swatch)
 	}
 	chip.AddChild(widget.NewText(
 		widget.TextOpts.Text(label, kit.TextFace(), ink),
@@ -127,8 +137,10 @@ func (kit Kit) chipHeight() int {
 // make room for: relayout is called when its width changes, and is the
 // window's root container's RequestRelayout, or nil to leave it.
 func (kit Kit) Chips(relayout func(), chips ...widget.PreferredSizeLocateableWidget) *widget.Container {
+	flow := NewFlowLayout(int(chipGap*kit.Factor()), relayout)
+	Keep(kit, flow, func(target *FlowLayout, scale float64) { target.spacing = int(chipGap * scale) })
 	row := widget.NewContainer(
-		widget.ContainerOpts.Layout(NewFlowLayout(int(chipGap*kit.Factor()), relayout)),
+		widget.ContainerOpts.Layout(flow),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
 	for _, chip := range chips {

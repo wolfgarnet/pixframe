@@ -307,9 +307,25 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   faces are made again at it, in place, and the window stays sharp.
   Sizes, in points, stay: a bigger window still shows more. Parts read
   the scale with `kit.Factor()`, so what they draw by hand follows at
-  once; `Kit.OnRescale` tells a part of the app's that fixes sizes when
-  built. Parts of the framework built of widgets don't follow yet: they
-  keep the scale they were made at.
+  once. Parts built of ebitenui widgets put their sizes right and are
+  laid out again; the window lays its UI out again, and so do modals
+  (`WindowModal`), panels, the dock and tooltips, which are outside it.
+  Undocked viewers follow their own monitor when the app's window
+  follows its. Two sizes stay as they were made, as ebitenui keeps a
+  copy: the help page's and the guide's text padding, and the least size
+  of a resizable panel's scroll handle.
+
+  **The app's own widgets** follow when built with the kit's sizes:
+  `kit.Insets(left, right, top, bottom)` and `kit.InsetsSimple(size)`,
+  in points, are put right in place; `kit.Pixels(points)` for what
+  ebitenui keeps by pointer; `kit.RowLayout(spacing, …)` and
+  `kit.GridLayout(columnSpacing, rowSpacing, …)` for spacing;
+  `kit.Background(container, make)` and `kit.ButtonLook(button, make)`
+  for images sized by the scale. `widgets.Keep(kit, target, rescale)`
+  does the same for anything else, holding the target weakly: rescale
+  gets it back, and must not hold it. `Kit.OnRescale` tells of a change,
+  and gives what stops it. A tree outside the window's UI is laid out
+  again with `widgets.Relayout`.
 - **Faces** (`Kit.Text`, `Kit.Mono`): the parts draw with `Text`, which
   may be proportional. What lines up by counting characters draws with
   `Mono`: the table, a form's typed fields, the help page's keys and the

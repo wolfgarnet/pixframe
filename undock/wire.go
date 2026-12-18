@@ -64,6 +64,9 @@ type hello struct {
 	Outlive bool
 	// FrameWidth and FrameHeight are the frames' size, when the window
 	// has frames: their memory is the viewer's fifth file.
+	// Follow says the app's window follows its monitor's density, so the
+	// viewer follows its own.
+	Follow      bool
 	FrameWidth  int
 	FrameHeight int
 }

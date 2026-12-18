@@ -98,3 +98,33 @@ func TestFitAndKeepInside(t *testing.T) {
 	assert.Equal(t, "Sums", panel.Title())
 	assert.Equal(t, "Sums", panel.heading.Label)
 }
+
+// TestAPanelFollowsTheScale: at twice the scale a panel keeps its place in
+// points, twice as far from the corner in pixels, twice as wide, its
+// title bar as tall as its face.
+func TestAPanelFollowsTheScale(t *testing.T) {
+	window, kit := testWindow(t)
+	window.Layout(1600, 1000)
+	kit.Text = nil
+	kit.Scaling = widgets.NewScaling(1, func(scale float64) (text.Face, text.Face) {
+		plain, err := fonts.Face(0, 12*scale)
+		require.NoError(t, err)
+		return plain, nil
+	})
+	panel := New(kit, window, Options{Title: "Totals", Width: 200})
+	panel.Show()
+	panel.Content().AddChild(widget.NewText(widget.TextOpts.Text("a line", kit.TextFace(), kit.Theme.Text)))
+	panel.Fit()
+	panel.Place(stdimage.Pt(100, 50))
+	before := panel.Rect()
+	title := panel.titleHeight()
+
+	kit.Scaling.Set(2)
+	after := panel.Rect()
+	assert.Equal(t, stdimage.Pt(200, 100), after.Min, "where it was, in points")
+	assert.Equal(t, 400, after.Dx(), "its width in points")
+	assert.InDelta(t, 2, float64(after.Dy())/float64(before.Dy()), 0.3, "its body and title, taller")
+	assert.InDelta(t, 2*title, panel.titleHeight(), 2)
+	panel.moved, panel.at = true, after.Min
+	assert.Equal(t, State{Moved: true, X: 100, Y: 50}, panel.State(), "the state it is kept in stays in points")
+}

@@ -46,7 +46,7 @@ func NewGuide(kit widgets.Kit) *Guide {
 	guide := &Guide{theme: theme}
 
 	guide.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text),
-		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(8 * scale), Bottom: int(4 * scale)}))
+		widget.TextOpts.Padding(kit.Insets(10, 10, 8, 4)))
 	background := image.NewNineSliceColor(theme.Background)
 	guide.input = widget.NewTextInput(
 		widget.TextInputOpts.Face(face),
@@ -54,7 +54,7 @@ func NewGuide(kit widgets.Kit) *Guide {
 			Idle: theme.Text, Disabled: theme.Dim, Caret: theme.Text, DisabledCaret: theme.Dim,
 		}),
 		widget.TextInputOpts.Image(&widget.TextInputImage{Idle: background, Disabled: background}),
-		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
+		widget.TextInputOpts.Padding(kit.InsetsSimple(6)),
 		widget.TextInputOpts.Placeholder(guidePlaceholder),
 		widget.TextInputOpts.ChangedHandler(func(args *widget.TextInputChangedEventArgs) {
 			guide.area.SetText(GuideText(guide.theme, guide.source, args.InputText))
@@ -64,7 +64,7 @@ func NewGuide(kit widgets.Kit) *Guide {
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(8 * scale), Right: int(8 * scale), Bottom: int(4 * scale)}),
+			widget.GridLayoutOpts.Padding(kit.Insets(8, 8, 0, 4)),
 		)),
 	)
 	row.AddChild(guide.input)
@@ -76,6 +76,7 @@ func NewGuide(kit widgets.Kit) *Guide {
 		// Markdown renders for one monospaced font.
 		widget.TextAreaOpts.FontFace(kit.MonoFace()),
 		widget.TextAreaOpts.FontColor(theme.Text),
+		// ebitenui keeps a copy: this padding keeps the scale it was made at.
 		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
 		widget.TextAreaOpts.ProcessBBCode(true),
 	)
@@ -84,7 +85,7 @@ func NewGuide(kit widgets.Kit) *Guide {
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true}),
-			widget.GridLayoutOpts.Padding(&widget.Insets{Bottom: int(8 * scale)}),
+			widget.GridLayoutOpts.Padding(kit.Insets(0, 0, 0, 8)),
 		)),
 	)
 	guide.page.AddChild(guide.title, row, guide.area)

@@ -41,14 +41,18 @@ type Dock struct {
 // app's content, or a tab's page. Give it to panels with SetDock.
 func NewDock(kit widgets.Kit, window *pixframe.Window, area func() stdimage.Rectangle) *Dock {
 	dock := &Dock{kit: kit, window: window, area: area}
-	dock.row = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+	dock.row = widget.NewContainer(widget.ContainerOpts.Layout(kit.RowLayout(chipGap,
 		widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-		widget.RowLayoutOpts.Spacing(int(chipGap*kit.Factor())),
 	)))
 	dock.frame = widget.NewWindow(
 		widget.WindowOpts.CloseMode(widget.NONE),
 		widget.WindowOpts.Contents(dock.row),
 	)
+	// Outside the window's tree, so laid out again here.
+	widgets.Keep(kit, dock, func(target *Dock, _ float64) {
+		widgets.Relayout(target.row)
+		target.frame.RequestRelayout()
+	})
 	window.AddCover(pixframe.Cover{At: dock.Covers})
 	window.AddPoll(dock.sync)
 	return dock
@@ -106,16 +110,17 @@ func (dock *Dock) sync() {
 // make makes a chip for each panel put away.
 func (dock *Dock) make(docked []*Panel, labels []string) {
 	theme := dock.kit.Theme
-	scale := dock.kit.Factor()
 	dock.row.RemoveChildren()
 	dock.chips = dock.chips[:0]
 	for index, panel := range docked {
 		chip := widget.NewButton(
-			widget.ButtonOpts.Image(widgets.RoundedButtonImage(theme.Raised, theme.ButtonHover, theme.ButtonPressed, nil, int(chipRadius*scale), 0)),
 			widget.ButtonOpts.Text("▲ "+labels[index], dock.kit.TextFace(), &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
-			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(8 * scale), Right: int(8 * scale), Top: int(3 * scale), Bottom: int(3 * scale)}),
+			widget.ButtonOpts.TextPadding(dock.kit.Insets(8, 8, 3, 3)),
 			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { panel.SetPutAway(false) }),
 		)
+		dock.kit.ButtonLook(chip, func(scale float64) *widget.ButtonImage {
+			return widgets.RoundedButtonImage(theme.Raised, theme.ButtonHover, theme.ButtonPressed, nil, int(chipRadius*scale), 0)
+		})
 		chip.GetWidget().ToolTips = []*widget.ToolTip{dock.kit.Tooltip("Brings " + panel.Title() + " back where it was")}
 		dock.chips = append(dock.chips, chip)
 		dock.row.AddChild(chip)

@@ -203,7 +203,8 @@ func (host *Host) Windows() int { return len(host.viewers) }
 // hello is the window a viewer makes, in the app's look.
 func (host *Host) hello(options Options) (hello, error) {
 	header := hello{Version: version, Title: options.Title, Width: options.Width, Height: options.Height,
-		Scale: host.window.Scale, Class: host.options.Class, Outlive: host.options.Outlive}
+		Scale: host.window.Scale, Class: host.options.Class, Outlive: host.options.Outlive,
+		Follow: host.window.Following()}
 	left, top := host.position()
 	step := cascadeStep * (host.opened%cascadeSteps + 1)
 	header.X, header.Y = left+step, top+step

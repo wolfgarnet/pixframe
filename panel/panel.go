@@ -61,10 +61,14 @@ type Panel struct {
 	frame   *widget.Window
 	// edge holds the body inside the panel's edge; plain and lit are its
 	// looks, lit while an edge of a resizable panel is under the mouse.
-	edge    *widget.Container
-	plain   *image.NineSlice
-	lit     *image.NineSlice
-	lighted bool
+	edge *widget.Container
+	// edgeLayout lays the edge out, its padding the insets at the scale.
+	edgeLayout *widget.GridLayout
+	// scaledAt is the scale the panel's sizes in pixels are at.
+	scaledAt float64
+	plain    *image.NineSlice
+	lit      *image.NineSlice
+	lighted  bool
 	// scroll and slider scroll the body of a resizable panel; body holds
 	// them, the slider only while there is something to scroll.
 	body        *widget.Container
@@ -103,20 +107,18 @@ type Panel struct {
 // window.
 func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 	theme := kit.Theme
-	scale := kit.Factor()
-	panel := &Panel{kit: kit, window: window, options: options}
+	panel := &Panel{kit: kit, window: window, options: options, scaledAt: kit.Factor()}
 	panel.content = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(gap,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(gap*scale)),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(padding*scale))),
+			widget.RowLayoutOpts.Padding(kit.InsetsSimple(padding)),
 		)),
 	)
 	panel.title = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.Raised)),
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
-			widget.AnchorLayoutOpts.Padding(&widget.Insets{Left: int(titlePadding * scale), Right: int(titlePadding * scale)}),
+			widget.AnchorLayoutOpts.Padding(kit.Insets(titlePadding, titlePadding, 0, 0)),
 		)),
 	)
 	panel.heading = widget.NewText(
@@ -129,15 +131,15 @@ func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 	// An edge round the body, so it reads as apart from what is under it;
 	// the title bar's own colour sets off the top. A resizable panel's
 	// edge is as wide as what the mouse takes it by.
-	panel.plain = widgets.EdgedImage(theme.HeaderBackground, theme.Border, int(radius*scale), max(1, int(scale)))
-	panel.lit = widgets.EdgedImage(theme.HeaderBackground, theme.Accent, int(radius*scale), max(1, int(scale)))
+	panel.makeEdges()
+	panel.edgeLayout = widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+		widget.GridLayoutOpts.Padding(panel.insets()),
+	)
 	panel.edge = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(panel.plain),
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
-			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(panel.insets()),
-		)),
+		widget.ContainerOpts.Layout(panel.edgeLayout),
 	)
 	if options.Resizable {
 		panel.makeScrolling()
@@ -153,9 +155,48 @@ func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 		widget.WindowOpts.MoveHandler(func(*widget.WindowChangedEventArgs) { panel.dragged() }),
 	)
 	panel.frame.SetLocation(stdimage.Rect(0, 0, panel.Width(), panel.titleHeight()))
+	widgets.Keep(kit, panel, func(target *Panel, scale float64) { target.rescale(scale) })
 	window.AddCover(pixframe.Cover{At: panel.Covers, Cursor: panel.CursorAt})
 	window.AddPoll(panel.poll)
 	return panel
+}
+
+// makeEdges makes the edge's looks at the scale: plain, and lit while the
+// mouse is on a band of it.
+func (panel *Panel) makeEdges() {
+	theme := panel.kit.Theme
+	scale := panel.kit.Factor()
+	panel.plain = widgets.EdgedImage(theme.HeaderBackground, theme.Border, int(radius*scale), max(1, int(scale)))
+	panel.lit = widgets.EdgedImage(theme.HeaderBackground, theme.Accent, int(radius*scale), max(1, int(scale)))
+}
+
+// rescale puts the panel right at a new scale: its edge, its title bar,
+// and its place and size, which keep where they were in points.
+func (panel *Panel) rescale(scale float64) {
+	ratio := scale / max(panel.scaledAt, 1e-9)
+	panel.scaledAt = scale
+	panel.makeEdges()
+	if panel.lighted {
+		panel.edge.SetBackgroundImage(panel.lit)
+	} else {
+		panel.edge.SetBackgroundImage(panel.plain)
+	}
+	widget.GridLayoutOpts.Padding(panel.insets())(panel.edgeLayout)
+	height := panel.titleHeight()
+	widget.WindowOpts.TitleBar(panel.title, height)(panel.frame)
+	panel.title.GetWidget().MinHeight = height
+	panel.title.GetWidget().LayoutData = widget.GridLayoutData{MaxHeight: height}
+	times := func(point stdimage.Point) stdimage.Point {
+		return stdimage.Pt(int(math.Round(float64(point.X)*ratio)), int(math.Round(float64(point.Y)*ratio)))
+	}
+	rect := panel.frame.GetContainer().GetWidget().Rect
+	at := times(rect.Min)
+	panel.at = times(panel.at)
+	panel.frame.SetLocation(stdimage.Rectangle{Min: at, Max: at.Add(times(rect.Size()))})
+	widgets.Relayout(panel.edge)
+	widgets.Relayout(panel.title)
+	// Not sized by the user, its size is its content's.
+	panel.Fit()
 }
 
 // titleHeight is the title bar's height: a line of text and its room.

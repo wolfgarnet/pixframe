@@ -280,8 +280,18 @@ func (window *Window) follow() {
 	if density == nil {
 		density = monitorDensity
 	}
+	before := window.following.Scale()
 	window.following.Set(density())
 	window.Scale = window.following.Scale()
+	if window.Scale != before {
+		// After every part has put its sizes right.
+		widgets.RelayoutUI(window.UI)
+	}
+}
+
+// Following says whether the window follows the monitor's density.
+func (window *Window) Following() bool {
+	return window.following != nil
 }
 
 // monitorDensity is the device factor of the monitor the window is on,

@@ -41,7 +41,6 @@ type SidePane struct {
 
 // SidePane is an empty pane titled title.
 func (kit Kit) SidePane(title string) *SidePane {
-	scale := kit.Factor()
 	pane := &SidePane{kit: kit}
 	pane.container = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(kit.Theme.HeaderBackground)),
@@ -49,10 +48,9 @@ func (kit Kit) SidePane(title string) *SidePane {
 	)
 	// Title, count and actions: the middle column stretches, so the count
 	// sits beside the title and the actions at the right edge.
-	pane.header = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+	pane.header = widget.NewContainer(widget.ContainerOpts.Layout(kit.GridLayout(paneGap, 0,
 		widget.GridLayoutOpts.Columns(3),
 		widget.GridLayoutOpts.Stretch([]bool{false, true, false}, []bool{false}),
-		widget.GridLayoutOpts.Spacing(int(paneGap*scale), 0),
 	)))
 	centred := widget.GridLayoutData{VerticalPosition: widget.GridLayoutPositionCenter}
 	pane.title = widget.NewText(
@@ -64,7 +62,7 @@ func (kit Kit) SidePane(title string) *SidePane {
 		widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(centred)),
 	)
 	pane.actions = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(int(2*scale)))),
+		widget.ContainerOpts.Layout(kit.RowLayout(2)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.GridLayoutData{
 			HorizontalPosition: widget.GridLayoutPositionEnd,
 			VerticalPosition:   widget.GridLayoutPositionCenter,
@@ -79,7 +77,6 @@ func (kit Kit) SidePane(title string) *SidePane {
 // taking what height is left. Only rows with something in them are put
 // in: a widget left out of a grid takes no room, a hidden one does.
 func (pane *SidePane) layOut() {
-	scale := pane.kit.Factor()
 	rows := []widget.PreferredSizeLocateableWidget{pane.header}
 	stretch := []bool{false}
 	if pane.body != nil {
@@ -93,11 +90,10 @@ func (pane *SidePane) layOut() {
 	// A container's layout is fixed once made, and which rows stretch
 	// depends on which are there: the rows go in a grid made again.
 	grid := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(pane.kit.GridLayout(0, paneGap,
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, stretch),
-			widget.GridLayoutOpts.Spacing(0, int(paneGap*scale)),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(panePadding*scale))),
+			widget.GridLayoutOpts.Padding(pane.kit.InsetsSimple(panePadding)),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 			StretchHorizontal: true,
@@ -173,9 +169,8 @@ func (pane *SidePane) Footer() widget.PreferredSizeLocateableWidget { return pan
 // with the pane's gap between them.
 func (kit Kit) Column() *widget.Container {
 	return widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(paneGap,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(paneGap*kit.Factor())),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
@@ -199,12 +194,10 @@ type Section struct {
 
 // Section is an unfolded section with an empty body; fill Body().
 func (kit Kit) Section(title string) *Section {
-	scale := kit.Factor()
 	section := &Section{kit: kit, title: title}
 	section.container = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(sectionGap,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(sectionGap*scale)),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
@@ -213,7 +206,7 @@ func (kit Kit) Section(title string) *Section {
 			Idle: kit.Theme.Dim, Hover: kit.Theme.Text, Pressed: kit.Theme.Text,
 		}),
 		widget.ButtonOpts.TextPosition(widget.TextPositionStart, widget.TextPositionCenter),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Top: int(2 * scale), Bottom: int(2 * scale)}),
+		widget.ButtonOpts.TextPadding(kit.Insets(0, 0, 2, 2)),
 		widget.ButtonOpts.Image(ButtonImage(nil, nil, nil)),
 		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 			StretchHorizontal: true,
@@ -238,10 +231,11 @@ func (kit Kit) Section(title string) *Section {
 	line := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(kit.Theme.Border)),
 		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(0, max(1, int(scale))),
+			widget.WidgetOpts.MinSize(0, max(1, int(kit.Factor()))),
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
 		),
 	)
+	Keep(kit, line.GetWidget(), func(target *widget.Widget, scale float64) { target.MinHeight = max(1, int(scale)) })
 	section.body = kit.Column()
 	section.container.AddChild(heading, line, section.body)
 	return section
@@ -329,17 +323,15 @@ type PropertyRow struct {
 // PropertyRow is a row naming control. The control is as wide as the row
 // leaves it when it stretches, as a field or a switch does.
 func (kit Kit) PropertyRow(name string, control widget.PreferredSizeLocateableWidget) *PropertyRow {
-	scale := kit.Factor()
 	row := &PropertyRow{kit: kit}
 	row.container = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(propertyGap, 0,
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{false}),
-			widget.GridLayoutOpts.Spacing(int(propertyGap*scale), 0),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
-	width := int(PropertyNameWidth * scale)
+	width := int(PropertyNameWidth * kit.Factor())
 	row.name = widget.NewText(
 		widget.TextOpts.Text(name, kit.TextFace(), kit.Theme.Dim),
 		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
@@ -349,6 +341,11 @@ func (kit Kit) PropertyRow(name string, control widget.PreferredSizeLocateableWi
 			widget.WidgetOpts.LayoutData(widget.GridLayoutData{VerticalPosition: widget.GridLayoutPositionCenter}),
 		),
 	)
+	Keep(kit, row.name, func(target *widget.Text, scale float64) {
+		width := int(PropertyNameWidth * scale)
+		target.MaxWidth = float64(width)
+		target.GetWidget().MinWidth = width
+	})
 	row.container.AddChild(row.name)
 	row.SetControl(control)
 	return row

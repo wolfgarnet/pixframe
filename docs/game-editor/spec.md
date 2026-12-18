@@ -233,6 +233,29 @@ repository. Phase 3 is a gate, as the second app's was.
    Scaling; its blocked screen reads `Scale` as it draws, and its crash
    screen makes its face again when the scale changed. Faces are made
    again in place: a part holding the pointer draws with the new.
+
+   Phase 4b-2 as built ✅: sizes given to ebitenui are pointers it keeps
+   (insets, a handle's least size) or options applied to a layout kept
+   (spacing), so a part keeps them and they are put right in place; no
+   change to the fork. The kit gives them (`Insets`, `InsetsSimple`,
+   `Pixels`, `RowLayout`, `GridLayout`, `Background`, `ButtonLook`, and
+   `Keep` for the rest), each held weakly through `weak`, so what is let
+   go is let go. Moved onto them: widgets (cards, title rows, flat
+   buttons, chips, strips, the over layout, the segmented switch, tabs,
+   tooltips, scrolls, side panes, sections, property rows, the slider and
+   list styles), the dropdown, help and guide, the chart dialog, panels
+   (their edges, title bar, and place and size, kept in points) and the
+   dock, the sheet's colour picker. The window lays its UI out again
+   after a change, modals and the parts outside the tree their own. An
+   ebitenui text keeps its measure while its label and face pointer stay,
+   and the face is made again in place: `Relayout` has each text, and
+   each button's, measure again. Undocked viewers follow their own
+   monitor when the app's window follows (`Follow` in the hello). Not
+   followed, as ebitenui copies them: a text area's padding (the help
+   and guide pages) and a resizable panel's scroll handle's least size.
+   Tests: each part built at one scale is about twice the size at twice
+   it; sizes given; what is let go is let go; a panel keeps its place in
+   points; a viewer follows when the app does.
 5. **The command line.** Window-framework phase 10, resumed and shaped
    by both apps: providers the app registers (actions, records, fields,
    files), each with its own sections, fuzzy matching and recent entries;
@@ -385,3 +408,4 @@ Built ahead of the phases, before the split:
   opt-in; zoom left until asked.
 - v10 (2026-12-18): phase 4b-1 built: `Scaling`, `Factor`, the window
   following.
+- v11 (2026-12-18): phase 4b-2 built: the parts built of widgets follow.

@@ -38,12 +38,11 @@ type Scroll struct {
 
 // Scroll wraps a column to scroll it.
 func (kit Kit) Scroll(content *widget.Container) *Scroll {
-	scale := kit.Factor()
 	scroll := &Scroll{kit: kit, content: content}
 	scroll.view = widget.NewScrollContainer(
 		widget.ScrollContainerOpts.Content(content),
 		widget.ScrollContainerOpts.StretchContentWidth(),
-		widget.ScrollContainerOpts.Padding(&widget.Insets{Right: int((scrollBar + scrollGap) * scale)}),
+		widget.ScrollContainerOpts.Padding(kit.Insets(0, scrollBar+scrollGap, 0, 0)),
 		// Clear behind, so the column shows on what holds it.
 		widget.ScrollContainerOpts.Image(&widget.ScrollContainerImage{
 			Idle: image.NewNineSliceColor(color.NRGBA{}),

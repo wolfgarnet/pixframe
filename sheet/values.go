@@ -59,18 +59,18 @@ func (sheet *Sheet) makePicker() {
 	if theme == nil {
 		return
 	}
-	scale := sheet.scale()
-	sheet.picker = sheet.kit.ColourPicker(func() {})
+	kit := sheet.kit
+	sheet.picker = kit.ColourPicker(func() {})
 	panel := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(0, 8,
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
-			widget.GridLayoutOpts.Spacing(0, int(8*scale)),
+			widget.GridLayoutOpts.Padding(kit.InsetsSimple(16)),
 		)),
-		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(int(560*scale), 0)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(int(560*sheet.scale()), 0)),
 	)
+	widgets.Keep(kit, panel.GetWidget(), func(target *widget.Widget, scale float64) { target.MinWidth = int(560 * max(scale, 1)) })
 	panel.AddChild(sheet.picker, widget.NewText(widget.TextOpts.Text("Enter keeps it · Esc puts back what was there", sheet.face, theme.Dim)))
 	sheet.pickerUI = sheet.kit.WindowModal(panel)
 }

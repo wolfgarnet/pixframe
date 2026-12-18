@@ -103,7 +103,6 @@ const EntryPadding = 10
 func (kit Kit) SliderParams() *widget.SliderParams {
 	theme := kit.Theme
 	track := image.NewNineSliceColor(theme.HeaderBackground)
-	minimumHandle := int(12 * kit.Factor())
 	return &widget.SliderParams{
 		TrackImage: &widget.SliderTrackImage{Idle: track, Hover: track},
 		HandleImage: &widget.ButtonImage{
@@ -111,8 +110,8 @@ func (kit Kit) SliderParams() *widget.SliderParams {
 			Hover:   image.NewNineSliceColor(theme.ScrollHandleHover),
 			Pressed: image.NewNineSliceColor(theme.ScrollHandlePressed),
 		},
-		MinHandleSize: &minimumHandle,
-		TrackPadding:  widget.NewInsetsSimple(int(2 * kit.Factor())),
+		MinHandleSize: kit.Pixels(12),
+		TrackPadding:  kit.InsetsSimple(2),
 	}
 }
 
@@ -121,7 +120,6 @@ func (kit Kit) SliderParams() *widget.SliderParams {
 // set, again when the selected one is.
 func (kit Kit) List(minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
 	theme := kit.Theme
-	scale := kit.Factor()
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
 
 	options := []widget.ListOpt{
@@ -148,9 +146,8 @@ func (kit Kit) List(minimumWidth int, label func(entry any) string, selected fun
 			DisabledSelectedBackground: theme.HeaderBackground,
 		}),
 		widget.ListOpts.EntryLabelFunc(label),
-		widget.ListOpts.EntryTextPadding(&widget.Insets{
-			Left: int(EntryPadding * scale), Right: int(EntryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale),
-		}),
+		// Relayout makes the entries again, with these put right.
+		widget.ListOpts.EntryTextPadding(kit.Insets(EntryPadding, EntryPadding, 4, 4)),
 		widget.ListOpts.EntryTextPosition(widget.TextPositionStart, widget.TextPositionCenter),
 		widget.ListOpts.EntrySelectedHandler(func(args *widget.ListEntrySelectedEventArgs) {
 			selected(args.Entry)
@@ -198,5 +195,8 @@ func (kit Kit) WindowModal(panel *widget.Container) *ebitenui.UI {
 	)
 	root.AddChild(panel)
 	// Tab is the text boxes' own, not a move between widgets.
-	return &ebitenui.UI{Container: root, DisableDefaultFocus: true}
+	ui := &ebitenui.UI{Container: root, DisableDefaultFocus: true}
+	// Laid out again after what is in it was put right, made before it.
+	Keep(kit, ui, func(target *ebitenui.UI, _ float64) { RelayoutUI(target) })
+	return ui
 }

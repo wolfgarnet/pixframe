@@ -56,19 +56,18 @@ func NewDialog(kit widgets.Kit, source *table.Table, options DialogOptions) *Dia
 	face := kit.TextFace()
 	dialog := &Dialog{Options: options, kit: kit, source: source, view: New(kit), form: form.New(kit)}
 	theme := kit.Theme
-	scale := kit.Factor()
 	hint := widget.NewText(widget.TextOpts.Text("Esc back · c change · t numbers · ← → ↑ ↓ pick · a click on a name hides it", face, theme.Dim))
 	colours := &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text}
 	change := widget.NewButton(
 		widget.ButtonOpts.Image(kit.ToggleImage(false)),
 		widget.ButtonOpts.Text("Change…", face, colours),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
+		widget.ButtonOpts.TextPadding(kit.Insets(12, 12, 4, 4)),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { dialog.OpenForm() }),
 	)
 	bar := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(2),
 		widget.GridLayoutOpts.Stretch([]bool{true, false}, []bool{false}),
-		widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
+		widget.GridLayoutOpts.Padding(kit.InsetsSimple(8)),
 	)))
 	bar.AddChild(hint, change)
 	dialog.panel = widget.NewContainer(

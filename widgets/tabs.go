@@ -45,11 +45,9 @@ type Tabs struct {
 // Tabs makes an empty set of tabs; Add gives them. onShow, when not nil,
 // is told the value of a tab when a click or Pick shows it.
 func (kit Kit) Tabs(onShow func(value string)) *Tabs {
-	scale := kit.Factor()
 	row := func() *widget.Container {
-		return widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		return widget.NewContainer(widget.ContainerOpts.Layout(kit.RowLayout(2,
 			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(int(2*scale)),
 		)))
 	}
 	tabs := &Tabs{
@@ -58,10 +56,9 @@ func (kit Kit) Tabs(onShow func(value string)) *Tabs {
 		tabBar:   row(),
 		last:     map[string]string{},
 		onShow:   onShow,
-		bars: widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		bars: widget.NewContainer(widget.ContainerOpts.Layout(kit.RowLayout(2,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(2*scale)),
-			widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(4 * scale), Right: int(4 * scale), Top: int(4 * scale)}),
+			widget.RowLayoutOpts.Padding(kit.Insets(4, 4, 4, 0)),
 		))),
 		page: widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
@@ -69,10 +66,9 @@ func (kit Kit) Tabs(onShow func(value string)) *Tabs {
 		))),
 	}
 	tabs.container = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(0, 4,
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
-			widget.GridLayoutOpts.Spacing(0, int(4*scale)),
 		)),
 	)
 	tabs.bars.SetBackgroundImage(image.NewNineSliceColor(kit.Theme.HeaderBackground))
@@ -90,14 +86,13 @@ func (tabs *Tabs) Add(tab Tab) {
 	if tabs.index(tab.Value) >= 0 {
 		return
 	}
-	scale := tabs.kit.Factor()
 	theme := tabs.kit.Theme
 	value := tab.Value
 	tabs.tabs = append(tabs.tabs, tab)
 	tabs.buttons = append(tabs.buttons, widget.NewButton(
 		widget.ButtonOpts.Image(tabs.kit.ToggleImage(false)),
 		widget.ButtonOpts.Text(tab.Label, tabs.kit.TextFace(), &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
+		widget.ButtonOpts.TextPadding(tabs.kit.Insets(10, 10, 4, 4)),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { tabs.Pick(value) }),
 	))
 	if tab.Group != "" && !tabs.hasGroup(tab.Group) {
@@ -107,7 +102,7 @@ func (tabs *Tabs) Add(tab Tab) {
 		tabs.groupKeys = append(tabs.groupKeys, widget.NewButton(
 			widget.ButtonOpts.Image(tabs.kit.ToggleImage(false)),
 			widget.ButtonOpts.Text(group, tabs.kit.TextFace(), &widget.ButtonTextColor{Idle: theme.Dim, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
-			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(2 * scale), Bottom: int(2 * scale)}),
+			widget.ButtonOpts.TextPadding(tabs.kit.Insets(10, 10, 2, 2)),
 			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { tabs.Pick(tabs.last[group]) }),
 		))
 		if len(tabs.groups) == 1 {

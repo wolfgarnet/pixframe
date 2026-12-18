@@ -1,13 +1,17 @@
 package widgets
 
 import (
+	"image/color"
+	"runtime"
 	"testing"
 
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/look"
 )
 
 // goMonoAt is a face maker: Go Mono at 14 points, and at 12 for the
@@ -78,4 +82,84 @@ func TestFactor(t *testing.T) {
 	kit.Scaling.Set(2)
 	assert.InDelta(t, 2*TextSize, sizeOf(t, kit.TextFace()), 0.001)
 	assert.NotPanics(t, func() { Kit{Scale: 1}.OnRescale(func() {})() }, "no scaling: nothing to tell")
+}
+
+// TestWhatIsBuiltFollowsTheScale makes each part built of widgets at one
+// scale, sets twice that, and has it laid out again: it grows to about
+// twice the size, its sizes and its face alike.
+func TestWhatIsBuiltFollowsTheScale(t *testing.T) {
+	tests := []struct {
+		name  string
+		build func(kit Kit) widget.PreferredSizeLocateableWidget
+	}{
+		{name: "card", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			card := kit.Card()
+			card.AddChild(kit.CardTitle("Plants", kit.FlatButton("Rename", "", nil)))
+			return card
+		}},
+		{name: "chips", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			return kit.Chips(nil, kit.Chip("Fern", color.White), kit.Chip("Moss", nil))
+		}},
+		{name: "segmented", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			return kit.Segmented([]Choice{{Label: "Edit", Value: "edit"}, {Label: "View", Value: "view"}}, "edit", nil).Container()
+		}},
+		{name: "tabs", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			tabs := kit.Tabs(nil)
+			tabs.Add(Tab{Label: "Rules", Value: "rules", Group: "Game"})
+			tabs.Add(Tab{Label: "Waves", Value: "waves", Group: "Game"})
+			return tabs.Container()
+		}},
+		{name: "section and rows", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			section := kit.Section("Plants")
+			section.Body().AddChild(kit.PropertyRow("Name", kit.PropertyValue("Fern")).Container())
+			return section.Container()
+		}},
+		{name: "strip", build: func(kit Kit) widget.PreferredSizeLocateableWidget {
+			return kit.Strip(TopLeft, kit.FlatButton("Fit", "", nil))
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			theme := look.Dark
+			kit := Kit{Theme: &theme, Scale: 1, Scaling: NewScaling(1, goMonoAt(t))}
+			built := test.build(kit)
+			width, height := built.PreferredSize()
+			require.Positive(t, width)
+			kit.Scaling.Set(2)
+			Relayout(built)
+			grownWidth, grownHeight := built.PreferredSize()
+			assert.InDelta(t, 2, float64(grownWidth)/float64(width), 0.3, "wider by the scale")
+			assert.InDelta(t, 2, float64(grownHeight)/float64(height), 0.3, "taller by the scale")
+		})
+	}
+}
+
+func TestSizesGiven(t *testing.T) {
+	theme := look.Dark
+	kit := Kit{Theme: &theme, Scale: 1, Scaling: NewScaling(1, nil)}
+	insets := kit.Insets(10, 8, 4, 2)
+	pixels := kit.Pixels(12)
+	tip := kit.Tooltip("What it does")
+	kit.Scaling.Set(1.5)
+	assert.Equal(t, widget.Insets{Left: 15, Right: 12, Top: 6, Bottom: 3}, *insets)
+	assert.Equal(t, 18, *pixels)
+	assert.Equal(t, 30, tip.Offset.Y, "the tooltip's offset")
+
+	fixed := Kit{Theme: &theme, Scale: 2}
+	assert.Equal(t, widget.Insets{Left: 20, Right: 20, Top: 20, Bottom: 20}, *fixed.InsetsSimple(10), "without a scaling, at the scale given")
+}
+
+func TestWhatIsLetGoIsLetGo(t *testing.T) {
+	scaling := NewScaling(1, nil)
+	kit := Kit{Scaling: scaling}
+	kept := kit.Insets(1, 1, 1, 1)
+	func() {
+		for range 100 {
+			_ = kit.Insets(2, 2, 2, 2)
+		}
+	}()
+	runtime.GC()
+	scaling.Set(2)
+	assert.Less(t, len(scaling.rescales), 50, "the insets let go are let go")
+	assert.Equal(t, 2, kept.Left, "the insets held are kept")
 }

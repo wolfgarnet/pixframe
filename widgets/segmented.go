@@ -38,22 +38,21 @@ func (kit Kit) Segmented(choices []Choice, value string, onPick func(value strin
 	for index := range stretch {
 		stretch[index] = true
 	}
-	inset := int(segmentedInset * kit.Factor())
 	segmented.container = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(segmentedInset, 0,
 			widget.GridLayoutOpts.Columns(len(stretch)),
 			widget.GridLayoutOpts.Stretch(stretch, []bool{true}),
-			widget.GridLayoutOpts.Spacing(inset, 0),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(inset)),
+			widget.GridLayoutOpts.Padding(kit.InsetsSimple(segmentedInset)),
 		)),
 	)
+	padding := kit.Insets(10, 10, 3, 3)
 	for _, choice := range choices {
 		picked := choice.Value
 		button := widget.NewButton(
 			widget.ButtonOpts.Image(kit.ChoiceImage(choice.Value == value)),
 			widget.ButtonOpts.Text(choice.Label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
-			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * kit.Factor()), Right: int(10 * kit.Factor()), Top: int(3 * kit.Factor()), Bottom: int(3 * kit.Factor())}),
+			widget.ButtonOpts.TextPadding(padding),
 			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { segmented.Pick(picked) }),
 		)
 		segmented.buttons = append(segmented.buttons, button)

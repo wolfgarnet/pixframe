@@ -361,3 +361,22 @@ func TestAThemeIsSentAsText(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"accent": "#ff0000"}, written.chrome().Colours, "a colour of the app's own is the builder's")
 }
+
+// TestAViewerFollowsItsMonitorWhenTheAppDoes: a viewer follows its own
+// monitor's density when the app's window follows its, and keeps the
+// scale it was given when not.
+func TestAViewerFollowsItsMonitorWhenTheAppDoes(t *testing.T) {
+	still := newApp(t)
+	viewer := still.open(t, sales{Market: "North"})
+	assert.False(t, viewer.Window.Following())
+	assert.Nil(t, viewer.Kit.Scaling)
+
+	following := newApp(t)
+	following.window.Follow(widgets.NewScaling(2, nil))
+	viewer = following.open(t, sales{Market: "North"})
+	require.True(t, viewer.Window.Following(), "it follows its own")
+	require.NotNil(t, viewer.Kit.Scaling)
+	assert.Equal(t, 2.0, viewer.Kit.Factor(), "from the app's scale")
+	viewer.Kit.Scaling.Set(1)
+	assert.Equal(t, 1.0, viewer.Kit.Factor())
+}

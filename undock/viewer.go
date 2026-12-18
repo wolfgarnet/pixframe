@@ -203,8 +203,15 @@ func newViewer(header hello, link *channel, options ServeOptions, clipboard widg
 		}
 		kit.Text = face
 	}
+	if header.Follow {
+		kit.Scaling = viewerScaling(scale, kit.Text, options)
+		kit.Text = nil
+	}
 	viewer.Kit = kit
 	window := &pixframe.Window{Theme: &viewer.live, Face: kit.TextFace(), Scale: scale}
+	if kit.Scaling != nil {
+		window.Follow(kit.Scaling)
+	}
 	window.Effect = func() look.Effect { return viewer.theme.Effect }
 	viewer.Window = window
 
@@ -229,6 +236,23 @@ func newViewer(header hello, link *channel, options ServeOptions, clipboard widg
 	window.AddPoll(viewer.poll)
 	window.SetTitle(header.Title)
 	return viewer, nil
+}
+
+// viewerScaling is a viewer's scale when it follows its monitor's
+// density, the app's face made again at each; a face that fails keeps the
+// one it had.
+func viewerScaling(scale float64, face *text.Face, options ServeOptions) *widgets.Scaling {
+	if options.Text == nil {
+		return widgets.NewScaling(scale, nil)
+	}
+	held := *face
+	return widgets.NewScaling(scale, func(at float64) (text.Face, text.Face) {
+		made, err := options.Text(at)
+		if err == nil {
+			held = *made
+		}
+		return held, nil
+	})
 }
 
 // windowMenu is the menu every viewer has, last on its bar.

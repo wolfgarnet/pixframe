@@ -24,22 +24,32 @@ const TooltipDelay = 600 * time.Millisecond
 func (kit Kit) Tooltip(label string) *widget.ToolTip {
 	face := kit.TextFace()
 	theme := kit.Theme
-	scale := kit.Factor()
+	border := func(scale float64) *image.NineSlice {
+		return image.NewBorderedNineSliceColor(theme.TooltipBackground, theme.Border, max(1, int(scale)))
+	}
 	card := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.TooltipBackground, theme.Border, max(1, int(scale)))),
 		widget.ContainerOpts.AutoDisableChildren(),
-		widget.ContainerOpts.Layout(widget.NewAnchorLayout(widget.AnchorLayoutOpts.Padding(&widget.Insets{
-			Top: int(5 * scale), Bottom: int(5 * scale), Left: int(10 * scale), Right: int(10 * scale),
-		}))),
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(widget.AnchorLayoutOpts.Padding(kit.Insets(10, 10, 5, 5)))),
 	)
-	card.AddChild(widget.NewText(widget.TextOpts.Text(WrapWords(label, TooltipWidth*scale, *face), face, theme.Text)))
-	return widget.NewToolTip(
+	kit.Background(card, border)
+	words := widget.NewText(widget.TextOpts.Text(WrapWords(label, TooltipWidth*kit.Factor(), *face), face, theme.Text))
+	card.AddChild(words)
+	tip := widget.NewToolTip(
 		widget.ToolTipOpts.Content(card),
 		widget.ToolTipOpts.Delay(TooltipDelay),
-		widget.ToolTipOpts.Offset(stdimage.Pt(0, int(20*scale))),
+		widget.ToolTipOpts.Offset(stdimage.Pt(0, int(20*kit.Factor()))),
 		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_START),
 		widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_START),
 	)
+	// The card isn't in the window's tree: it is put right here.
+	Keep(kit, words, func(target *widget.Text, scale float64) {
+		target.Label = WrapWords(label, TooltipWidth*scale, *face)
+	})
+	Keep(kit, tip, func(target *widget.ToolTip, scale float64) {
+		target.Offset = stdimage.Pt(0, int(20*scale))
+	})
+	Keep(kit, card, func(target *widget.Container, _ float64) { Relayout(target) })
+	return tip
 }
 
 // WrapWords breaks text into lines no wider than width drawn in face,

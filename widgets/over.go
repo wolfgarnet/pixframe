@@ -3,6 +3,7 @@ package widgets
 import (
 	stdimage "image"
 
+	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 )
 
@@ -75,16 +76,17 @@ const (
 // kept with it rather than in a side pane, since it changes the view and
 // not what is viewed. Put it in an Over with the canvas.
 func (kit Kit) Strip(corner Corner, controls ...widget.PreferredSizeLocateableWidget) *widget.Container {
-	scale := kit.Factor()
+	theme := kit.Theme
 	strip := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(EdgedImage(kit.Theme.HeaderBackground, kit.Theme.Border, int(stripRadius*scale), max(1, int(scale)))),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(stripGap,
 			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(int(stripGap*scale)),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(stripPadding*scale))),
+			widget.RowLayoutOpts.Padding(kit.InsetsSimple(stripPadding)),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(Pin{Corner: corner})),
 	)
+	kit.Background(strip, func(scale float64) *image.NineSlice {
+		return EdgedImage(theme.HeaderBackground, theme.Border, int(stripRadius*scale), max(1, int(scale)))
+	})
 	for _, control := range controls {
 		control.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
 		strip.AddChild(control)
@@ -95,7 +97,9 @@ func (kit Kit) Strip(corner Corner, controls ...widget.PreferredSizeLocateableWi
 // Over puts strips over a canvas, which fills the whole of it. Give the
 // canvas OnStrip, so the mouse over a strip is the strip's alone.
 func (kit Kit) Over(canvas widget.PreferredSizeLocateableWidget, strips ...*widget.Container) *widget.Container {
-	over := widget.NewContainer(widget.ContainerOpts.Layout(OverLayout{Margin: int(stripMargin * kit.Factor())}))
+	layout := &OverLayout{Margin: int(stripMargin * kit.Factor())}
+	Keep(kit, layout, func(target *OverLayout, scale float64) { target.Margin = int(stripMargin * scale) })
+	over := widget.NewContainer(widget.ContainerOpts.Layout(layout))
 	over.AddChild(canvas)
 	for _, strip := range strips {
 		over.AddChild(strip)

@@ -83,13 +83,12 @@ type Dropdown struct {
 // choice.
 func (popup *Popup) Dropdown(label string, choices []widgets.Choice, value string, onPick func(value string)) *Dropdown {
 	theme := popup.kit.Theme
-	scale := popup.kit.Factor()
 	dropdown := &Dropdown{popup: popup, label: label, choices: choices, value: value, onPick: onPick}
 	dropdown.button = widget.NewButton(
 		widget.ButtonOpts.Image(popup.kit.ToggleImage(false)),
 		widget.ButtonOpts.Text(dropdown.text(), popup.face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPosition(widget.TextPositionStart, widget.TextPositionCenter),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(3 * scale), Bottom: int(3 * scale)}),
+		widget.ButtonOpts.TextPadding(popup.kit.Insets(10, 10, 3, 3)),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { dropdown.Open() }),
 	)
 	return dropdown
