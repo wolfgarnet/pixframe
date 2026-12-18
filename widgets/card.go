@@ -27,7 +27,7 @@ const (
 // Card is an empty card: a column on the raised surface, edged and
 // rounded, as wide as what holds it. Add a CardTitle, then its parts.
 func (kit Kit) Card() *widget.Container {
-	scale := kit.Scale
+	scale := kit.Factor()
 	return widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(EdgedImage(kit.Theme.Raised, kit.Theme.Border, int(cardRadius*scale), max(1, int(scale)))),
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
@@ -46,7 +46,7 @@ func (kit Kit) CardTitle(title string, action *widget.Button) *widget.Container 
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{true, false}, []bool{false}),
-			widget.GridLayoutOpts.Spacing(int(cardGap*kit.Scale), 0),
+			widget.GridLayoutOpts.Spacing(int(cardGap*kit.Factor()), 0),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
@@ -70,7 +70,7 @@ func (kit Kit) CardTitle(title string, action *widget.Button) *widget.Container 
 // is its tooltip.
 func (kit Kit) FlatButton(label string, tip string, onClick func()) *widget.Button {
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	button := widget.NewButton(
 		widget.ButtonOpts.Text(label, kit.TextFace(), &widget.ButtonTextColor{Idle: theme.Dim, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Top: int(2 * scale), Bottom: int(2 * scale), Left: int(6 * scale), Right: int(6 * scale)}),
@@ -91,7 +91,7 @@ func (kit Kit) FlatButton(label string, tip string, onClick func()) *widget.Butt
 // its label is dim, a detail rather than a kind.
 func (kit Kit) Chip(label string, colour color.Color) *widget.Container {
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	chip := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(EdgedImage(theme.Background, theme.Border, kit.chipHeight()/2, max(1, int(scale)))),
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
@@ -119,7 +119,7 @@ func (kit Kit) Chip(label string, colour color.Color) *widget.Container {
 // ends are round.
 func (kit Kit) chipHeight() int {
 	metrics := (*kit.TextFace()).Metrics()
-	return int(metrics.HAscent+metrics.HDescent) + int(4*kit.Scale)
+	return int(metrics.HAscent+metrics.HDescent) + int(4*kit.Factor())
 }
 
 // Chips lays chips out left to right, wrapping onto more lines when they
@@ -128,7 +128,7 @@ func (kit Kit) chipHeight() int {
 // window's root container's RequestRelayout, or nil to leave it.
 func (kit Kit) Chips(relayout func(), chips ...widget.PreferredSizeLocateableWidget) *widget.Container {
 	row := widget.NewContainer(
-		widget.ContainerOpts.Layout(NewFlowLayout(int(chipGap*kit.Scale), relayout)),
+		widget.ContainerOpts.Layout(NewFlowLayout(int(chipGap*kit.Factor()), relayout)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
 	for _, chip := range chips {

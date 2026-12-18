@@ -27,7 +27,7 @@ type layout struct {
 	reset      stdimage.Rectangle
 }
 
-func (dialog *Dialog) scale() float64 { return dialog.kit.Scale }
+func (dialog *Dialog) scale() float64 { return dialog.kit.Factor() }
 
 func (dialog *Dialog) lineHeight() float64 {
 	metrics := (*dialog.face).Metrics()

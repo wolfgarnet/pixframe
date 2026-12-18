@@ -30,7 +30,7 @@ func (example *example) makeNotes(kit widgets.Kit) *widget.Container {
 			Background: theme.Background, Text: theme.Text, Placeholder: theme.Dim,
 			Caret: theme.Text, Selection: theme.Selection,
 		},
-		Padding:     int(6 * kit.Scale),
+		Padding:     int(6 * kit.Factor()),
 		Placeholder: "Click to write notes",
 		MaxLines:    16,
 		TabWidth:    4,
@@ -50,7 +50,7 @@ func (example *example) makeNotes(kit widgets.Kit) *widget.Container {
 	page := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false}),
-		widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+		widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
 	)))
 	page.AddChild(example.notes)
 	example.window.AddKeyTaker(example.notes.IsFocused)

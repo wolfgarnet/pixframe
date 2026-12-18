@@ -124,7 +124,7 @@ func (window *Window) Ask(question widgets.Question, yes func()) {
 		if theme == nil {
 			theme = &look.Dark
 		}
-		window.ask = widgets.NewAsk(widgets.Kit{Theme: theme, Scale: window.Scale, Text: window.Face})
+		window.ask = widgets.NewAsk(widgets.Kit{Theme: theme, Scale: window.Scale, Scaling: window.following, Text: window.Face})
 		window.askOverlay = &Overlay{
 			Open:   window.ask.IsOpen,
 			Update: func() { window.ask.Update(window.Bounds()) },

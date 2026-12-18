@@ -27,7 +27,7 @@ func (table *Table) lineHeight() float64 {
 // character is a character's width; the face is monospaced.
 func (table *Table) character() float64 { return text.Advance("0", *table.face) }
 
-func (table *Table) padding() float64 { return 8 * table.kit.Scale }
+func (table *Table) padding() float64 { return 8 * table.kit.Factor() }
 
 // gutter is the width left of the columns: a row's mark, and whether it
 // opens.
@@ -57,7 +57,7 @@ func (table *Table) edgeAt(point stdimage.Point) int {
 	}
 	position += table.left
 	band := int(math.Floor(float64(point.Y-table.widget.Rect.Min.Y) / table.lineHeight()))
-	reach := max(3, 4*table.kit.Scale)
+	reach := max(3, 4*table.kit.Factor())
 	for index := len(table.columns) - 1; index >= 0; index-- {
 		if placed, _, end := table.columnPlace(index); placed == band && math.Abs(position-end) <= reach {
 			return index
@@ -174,7 +174,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 	height := table.slotHeight()
 	left := float64(rect.Min.X) + table.gutter()
 	wrapped := table.bands() > 1
-	divider := max(1, int(math.Round(table.kit.Scale)))
+	divider := max(1, int(math.Round(table.kit.Factor())))
 	right := rect.Max.X
 	if table.downShown {
 		right -= table.barSize()
@@ -218,7 +218,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 	zebra := tint(theme.Raised, theme.Background, 0.45)
 	hoverShade := tint(theme.ListFocused, theme.Background, 0.6)
 	hoverLine, hoverColumn := table.hovered()
-	stripe := float64(max(2, int(math.Round(3*table.kit.Scale))))
+	stripe := float64(max(2, int(math.Round(3*table.kit.Factor()))))
 	for row := range table.pageRows() {
 		at := table.top + row
 		if at >= len(table.lines) {
@@ -253,7 +253,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 				fill(columns, stdimage.Rect(int(left+start-table.left), cellTop, int(left+end-table.left), cellTop+int(table.lineHeight())), theme.ListSelected)
 			}
 			if marked {
-				frame(canvas, band, max(1, int(math.Round(2*table.kit.Scale))), theme.Accent)
+				frame(canvas, band, max(1, int(math.Round(2*table.kit.Factor()))), theme.Accent)
 			}
 			fill(canvas, stdimage.Rect(rect.Min.X, band.Min.Y, rect.Min.X+int(stripe), band.Max.Y), theme.Accent)
 		}
@@ -274,7 +274,7 @@ func (table *Table) Render(screen *ebiten.Image) {
 				case at == table.cursor:
 					paper = theme.ListFocused
 				}
-				widgets.DrawCopyIcon(columns, box, theme.Accent, paper, table.kit.Scale)
+				widgets.DrawCopyIcon(columns, box, theme.Accent, paper, table.kit.Factor())
 			}
 		case groupLine:
 			table.drawGroup(canvas, columns, current, top)
@@ -324,7 +324,7 @@ func (table *Table) drawColumnsIcon(canvas *ebiten.Image) {
 		return
 	}
 	theme := table.kit.Theme
-	divider := max(1, int(math.Round(table.kit.Scale)))
+	divider := max(1, int(math.Round(table.kit.Factor())))
 	paper, ink := theme.HeaderBackground, theme.Dim
 	if table.onColumnsIcon(table.pointer.point) {
 		paper, ink = theme.ListFocused, theme.Accent
@@ -333,7 +333,7 @@ func (table *Table) drawColumnsIcon(canvas *ebiten.Image) {
 	fill(canvas, stdimage.Rect(box.Min.X, box.Min.Y, box.Min.X+divider, box.Max.Y), theme.Border)
 	side := float64(box.Dy())
 	left, right := float64(box.Min.X)+side*0.3, float64(box.Max.X)-side*0.3
-	thickness := max(1, int(math.Round(1.5*table.kit.Scale)))
+	thickness := max(1, int(math.Round(1.5*table.kit.Factor())))
 	for _, at := range []float64{0.32, 0.5, 0.68} {
 		top := box.Min.Y + int(side*at) - thickness/2
 		fill(canvas, stdimage.Rect(int(left), top, int(right), top+thickness), ink)
@@ -567,7 +567,7 @@ func cut(value string, characters int) string {
 
 func (table *Table) underline(screen *ebiten.Image, x float64, top float64, width float64) {
 	y := table.textTop(top) + table.textHeight()
-	vector.FillRect(screen, float32(x), float32(y), float32(width), float32(max(1, math.Round(table.kit.Scale))), table.kit.Theme.Link, false)
+	vector.FillRect(screen, float32(x), float32(y), float32(width), float32(max(1, math.Round(table.kit.Factor()))), table.kit.Theme.Link, false)
 }
 
 func (table *Table) drawText(screen *ebiten.Image, value string, x float64, top float64, colour color.Color, align text.Align) {

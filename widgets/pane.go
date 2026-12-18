@@ -41,7 +41,7 @@ type SidePane struct {
 
 // SidePane is an empty pane titled title.
 func (kit Kit) SidePane(title string) *SidePane {
-	scale := kit.Scale
+	scale := kit.Factor()
 	pane := &SidePane{kit: kit}
 	pane.container = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(kit.Theme.HeaderBackground)),
@@ -79,7 +79,7 @@ func (kit Kit) SidePane(title string) *SidePane {
 // taking what height is left. Only rows with something in them are put
 // in: a widget left out of a grid takes no room, a hidden one does.
 func (pane *SidePane) layOut() {
-	scale := pane.kit.Scale
+	scale := pane.kit.Factor()
 	rows := []widget.PreferredSizeLocateableWidget{pane.header}
 	stretch := []bool{false}
 	if pane.body != nil {
@@ -175,7 +175,7 @@ func (kit Kit) Column() *widget.Container {
 	return widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(int(paneGap*kit.Scale)),
+			widget.RowLayoutOpts.Spacing(int(paneGap*kit.Factor())),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
@@ -199,7 +199,7 @@ type Section struct {
 
 // Section is an unfolded section with an empty body; fill Body().
 func (kit Kit) Section(title string) *Section {
-	scale := kit.Scale
+	scale := kit.Factor()
 	section := &Section{kit: kit, title: title}
 	section.container = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
@@ -329,7 +329,7 @@ type PropertyRow struct {
 // PropertyRow is a row naming control. The control is as wide as the row
 // leaves it when it stretches, as a field or a switch does.
 func (kit Kit) PropertyRow(name string, control widget.PreferredSizeLocateableWidget) *PropertyRow {
-	scale := kit.Scale
+	scale := kit.Factor()
 	row := &PropertyRow{kit: kit}
 	row.container = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(

@@ -83,7 +83,7 @@ type Dropdown struct {
 // choice.
 func (popup *Popup) Dropdown(label string, choices []widgets.Choice, value string, onPick func(value string)) *Dropdown {
 	theme := popup.kit.Theme
-	scale := popup.kit.Scale
+	scale := popup.kit.Factor()
 	dropdown := &Dropdown{popup: popup, label: label, choices: choices, value: value, onPick: onPick}
 	dropdown.button = widget.NewButton(
 		widget.ButtonOpts.Image(popup.kit.ToggleImage(false)),
@@ -296,7 +296,7 @@ func (popup *Popup) keepPickedShown() {
 	popup.top = max(0, min(popup.top, len(popup.open.choices)-rows))
 }
 
-func (popup *Popup) scale() float64 { return popup.kit.Scale }
+func (popup *Popup) scale() float64 { return popup.kit.Factor() }
 
 func (popup *Popup) lineHeight() float64 {
 	metrics := (*popup.face).Metrics()

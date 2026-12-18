@@ -103,7 +103,7 @@ type Panel struct {
 // window.
 func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	panel := &Panel{kit: kit, window: window, options: options}
 	panel.content = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
@@ -161,7 +161,7 @@ func New(kit widgets.Kit, window *pixframe.Window, options Options) *Panel {
 // titleHeight is the title bar's height: a line of text and its room.
 func (panel *Panel) titleHeight() int {
 	metrics := (*panel.kit.TextFace()).Metrics()
-	return int(metrics.HAscent+metrics.HDescent) + int(2*titlePadding*panel.kit.Scale)
+	return int(metrics.HAscent+metrics.HDescent) + int(2*titlePadding*panel.kit.Factor())
 }
 
 // Content is the panel's body, for the app to fill. Call Fit after
@@ -183,14 +183,14 @@ func (panel *Panel) Width() int {
 	if panel.sized {
 		return panel.frame.GetContainer().GetWidget().Rect.Dx()
 	}
-	return int(float64(panel.options.Width) * panel.kit.Scale)
+	return int(float64(panel.options.Width) * panel.kit.Factor())
 }
 
 // TextWidth is the width text in the body wraps at, in the screen's
 // pixels.
 func (panel *Panel) TextWidth() int {
 	insets := panel.insets()
-	width := panel.Width() - 2*int(padding*panel.kit.Scale) - insets.Left - insets.Right
+	width := panel.Width() - 2*int(padding*panel.kit.Factor()) - insets.Left - insets.Right
 	if panel.sliderShown {
 		width -= panel.sliderWidth()
 	}
@@ -200,7 +200,7 @@ func (panel *Panel) TextWidth() int {
 // insets are the room the edge takes round the body: its line, or for a
 // resizable panel, the band the mouse takes its sides and bottom by.
 func (panel *Panel) insets() *widget.Insets {
-	line := max(1, int(panel.kit.Scale))
+	line := max(1, int(panel.kit.Factor()))
 	if !panel.options.Resizable {
 		return widget.NewInsetsSimple(line)
 	}
@@ -314,7 +314,7 @@ func (panel *Panel) dragged() {
 // State is how the user has left the panel.
 func (panel *Panel) State() State {
 	state := State{PutAway: panel.putAway, Moved: panel.moved, Sized: panel.sized}
-	scale := max(panel.kit.Scale, 1e-9)
+	scale := max(panel.kit.Factor(), 1e-9)
 	if panel.moved {
 		state.X = int(math.Round(float64(panel.at.X) / scale))
 		state.Y = int(math.Round(float64(panel.at.Y) / scale))
@@ -336,11 +336,11 @@ func (panel *Panel) Restore(state State) {
 	if state.Moved {
 		panel.placed = true
 		panel.moved = true
-		panel.moveTo(stdimage.Pt(int(math.Round(float64(state.X)*panel.kit.Scale)), int(math.Round(float64(state.Y)*panel.kit.Scale))))
+		panel.moveTo(stdimage.Pt(int(math.Round(float64(state.X)*panel.kit.Factor())), int(math.Round(float64(state.Y)*panel.kit.Factor()))))
 	}
 	if state.Sized && panel.options.Resizable {
 		panel.sized = true
-		size := stdimage.Pt(int(math.Round(float64(state.Width)*panel.kit.Scale)), int(math.Round(float64(state.Height)*panel.kit.Scale)))
+		size := stdimage.Pt(int(math.Round(float64(state.Width)*panel.kit.Factor())), int(math.Round(float64(state.Height)*panel.kit.Factor())))
 		at := panel.frame.GetContainer().GetWidget().Rect.Min
 		panel.frame.SetLocation(panel.limit(stdimage.Rectangle{Min: at, Max: at.Add(size)}, rightEdge|bottomEdge))
 		panel.frame.RequestRelayout()

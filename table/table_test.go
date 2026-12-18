@@ -932,3 +932,15 @@ func TestColumnsIcon(t *testing.T) {
 	assert.Equal(t, 1, opened)
 	assert.NotEmpty(t, table.Sorts())
 }
+
+// TestWhatIsDrawnFollowsTheScale: a part reads the scale as it draws, so
+// a scaling changed reaches a table made before it.
+func TestWhatIsDrawnFollowsTheScale(t *testing.T) {
+	theme := look.Dark
+	scaling := widgets.NewScaling(1, nil)
+	table := New(widgets.Kit{Theme: &theme, Scale: 1, Scaling: scaling}, testColumns)
+	assert.Equal(t, 8.0, table.padding())
+	scaling.Set(2)
+	assert.Equal(t, 16.0, table.padding())
+	assert.Equal(t, 2, table.barSize()/max(1, New(widgets.Kit{Theme: &theme, Scale: 1}, testColumns).barSize()), "bars too")
+}

@@ -19,7 +19,7 @@ import (
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
-func (sheet *Sheet) scale() float64 { return max(sheet.kit.Scale, 1) }
+func (sheet *Sheet) scale() float64 { return max(sheet.kit.Factor(), 1) }
 
 func (sheet *Sheet) lineHeight() float64 {
 	metrics := (*sheet.face).Metrics()

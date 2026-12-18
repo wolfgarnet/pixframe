@@ -58,7 +58,7 @@ func (bar *Bar) Thumb(span Span) stdimage.Rectangle {
 		return stdimage.Rectangle{}
 	}
 	length, start := bar.along(span.Track)
-	thumb := min(length, max(int(float64(length)*span.Shown/span.Total), int(16*bar.kit.Scale)))
+	thumb := min(length, max(int(float64(length)*span.Shown/span.Total), int(16*bar.kit.Factor())))
 	room := float64(length - thumb)
 	offset := start + int(room*min(max(span.At/(span.Total-span.Shown), 0), 1))
 	if bar.Vertical {

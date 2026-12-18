@@ -94,6 +94,13 @@ type Window struct {
 	crashed     bool
 	crashReport crash.Report
 	crashFace   text.Face
+	// crashFaceScale is the scale crashFace was made at.
+	crashFaceScale float64
+	// following is the scale the window follows the monitor's density
+	// with, nil when it doesn't; density reads the monitor's, nil for
+	// ebiten's.
+	following *widgets.Scaling
+	density   func() float64
 }
 
 // AddPoll adds a poll: it takes what background work finished, on the
@@ -253,8 +260,42 @@ func (window *Window) draw(screen *ebiten.Image) {
 	window.effects.finish(screen, frame, effect, window.Scale)
 }
 
+// Follow has the window follow the density of the monitor it is on: at
+// each layout it reads the monitor's device factor and, when it changed,
+// sets scaling to it, which makes the faces again and tells the parts.
+// The window's Scale is the scaling's from then on. Give the kits of the
+// window's parts the same scaling, and Face the scaling's Text, so they
+// follow too. Sizes, in points, stay: a bigger window still shows more.
+func (window *Window) Follow(scaling *widgets.Scaling) {
+	window.following = scaling
+	window.Scale = scaling.Scale()
+}
+
+// follow takes the monitor's density, when the window follows it.
+func (window *Window) follow() {
+	if window.following == nil {
+		return
+	}
+	density := window.density
+	if density == nil {
+		density = monitorDensity
+	}
+	window.following.Set(density())
+	window.Scale = window.following.Scale()
+}
+
+// monitorDensity is the device factor of the monitor the window is on,
+// or 0 when there is none to ask.
+func monitorDensity() float64 {
+	if monitor := ebiten.Monitor(); monitor != nil {
+		return monitor.DeviceScaleFactor()
+	}
+	return 0
+}
+
 // Layout is ebiten's: the screen is the window's size times the scale.
 func (window *Window) Layout(outsideWidth int, outsideHeight int) (int, int) {
+	window.follow()
 	window.size = stdimage.Pt(int(float64(outsideWidth)*window.Scale), int(float64(outsideHeight)*window.Scale))
 	return window.size.X, window.size.Y
 }
@@ -263,6 +304,7 @@ func (window *Window) Layout(outsideWidth int, outsideHeight int) (int, int) {
 // pixels rather than the window's size: the screen is the size given.
 // Scale stays what the app's widgets are drawn at.
 func (window *Window) LayoutScreen(width int, height int) (int, int) {
+	window.follow()
 	window.size = stdimage.Pt(width, height)
 	return width, height
 }

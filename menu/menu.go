@@ -527,7 +527,7 @@ func nextItem(items []Item, from int, direction int) int {
 
 // geometry -----------------------------------------------------------
 
-func (bar *Bar) scale() float64 { return bar.kit.Scale }
+func (bar *Bar) scale() float64 { return bar.kit.Factor() }
 
 // lineHeight is the height of a line of text.
 func (bar *Bar) lineHeight() float64 {

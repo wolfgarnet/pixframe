@@ -64,7 +64,7 @@ func (view *View) Render(screen *ebiten.Image) {
 	// Marks are kept to the plot, as the oldest stretch slides out past
 	// its left edge; a line's width above it, so a line at the top shows
 	// whole.
-	room := lineWidth * view.kit.Scale
+	room := lineWidth * view.kit.Factor()
 	marks := canvas.SubImage(stdimage.Rect(int(math.Floor(plot.left)), int(math.Floor(plot.top-room)), int(math.Ceil(plot.right+room)), int(math.Ceil(plot.bottom)))).(*ebiten.Image)
 	for _, placed := range laid.bars {
 		colour := view.seriesColour(placed.series)
@@ -104,10 +104,10 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout) {
 	for _, entry := range laid.legend {
 		colour := view.seriesColour(entry.series)
 		view.path.Reset()
-		roundedBox(&view.path, entry.swatch, 2*view.kit.Scale)
+		roundedBox(&view.path, entry.swatch, 2*view.kit.Factor())
 		name := theme.Text
 		if entry.hidden {
-			view.strokeWidth(canvas, colour, max(1, view.kit.Scale))
+			view.strokeWidth(canvas, colour, max(1, view.kit.Factor()))
 			name = theme.Dim
 		} else {
 			view.fill(canvas, colour)
@@ -135,7 +135,7 @@ func (view *View) drawHoverBand(canvas *ebiten.Image, laid *layout) {
 		vector.FillRect(canvas, float32(left), float32(plot.top), float32(right-left), float32(plot.height()), tint(theme.ListFocused, theme.Background, 0.6), false)
 		return
 	}
-	width := float32(max(1, math.Round(view.kit.Scale)))
+	width := float32(max(1, math.Round(view.kit.Factor())))
 	vector.FillRect(canvas, float32(math.Round(laid.cross)), float32(plot.top), width, float32(plot.height()), tint(theme.Dim, theme.Background, 0.5), false)
 }
 
@@ -145,7 +145,7 @@ func (view *View) drawHoverPoints(canvas *ebiten.Image, laid *layout) {
 	if laid.hovered < 0 {
 		return
 	}
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	for _, placed := range laid.lines {
 		if laid.hovered >= len(placed.points) {
 			continue
@@ -205,7 +205,7 @@ func (view *View) drawTooltip(canvas *ebiten.Image, laid *layout) {
 		return
 	}
 	theme := view.kit.Theme
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	line := view.lineHeight()
 	measure := func(value string) float64 { return text.Advance(value, *view.face) }
 	swatch := math.Round(line * 0.45)
@@ -261,7 +261,7 @@ func (view *View) drawTooltip(canvas *ebiten.Image, laid *layout) {
 // down it at the times', and the base line stronger.
 func (view *View) drawGrid(canvas *ebiten.Image, laid *layout) {
 	theme := view.kit.Theme
-	width := float32(max(1, math.Round(view.kit.Scale)))
+	width := float32(max(1, math.Round(view.kit.Factor())))
 	plot := laid.plot
 	across := tint(theme.Dim, theme.Background, 0.18)
 	for _, y := range laid.valueTicks {
@@ -360,7 +360,7 @@ func (view *View) fill(canvas *ebiten.Image, colour color.Color) {
 }
 
 func (view *View) stroke(canvas *ebiten.Image, colour color.Color) {
-	view.strokeWidth(canvas, colour, lineWidth*view.kit.Scale)
+	view.strokeWidth(canvas, colour, lineWidth*view.kit.Factor())
 }
 
 func (view *View) strokeWidth(canvas *ebiten.Image, colour color.Color, width float64) {

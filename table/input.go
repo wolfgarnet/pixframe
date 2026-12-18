@@ -539,7 +539,7 @@ func (table *Table) watchMouse() {
 		if ebiten.IsKeyPressed(ebiten.KeyShift) {
 			horizontal, vertical = vertical, 0
 		}
-		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Scale)
+		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Factor())
 	}
 	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, pixframe.HeldModifiers())
 }

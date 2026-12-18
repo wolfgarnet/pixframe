@@ -21,7 +21,9 @@ import (
 
 // Kit makes widgets in the house style. Theme is read each time a widget
 // is made; a live theme (look.Live) has what is made follow a change.
-// Scale is the window's: sizes are given before it. Clipboard is what
+// Scale is the window's: sizes are given before it. Scaling, when set,
+// is a scale that can change, and overrides Scale: parts read the scale
+// with Factor. Clipboard is what
 // every part made with the kit copies to and pastes from; nil for none.
 //
 // Text is the face the parts draw their text with, and may be
@@ -33,6 +35,7 @@ import (
 type Kit struct {
 	Theme     *look.Theme
 	Scale     float64
+	Scaling   *Scaling
 	Clipboard Clipboard
 	Text      *text.Face
 	Mono      *text.Face
@@ -47,7 +50,10 @@ func (kit Kit) TextFace() *text.Face {
 	if kit.Text != nil {
 		return kit.Text
 	}
-	return goMono(TextSize * max(kit.Scale, 1))
+	if kit.Scaling != nil && kit.Scaling.Text != nil {
+		return kit.Scaling.Text
+	}
+	return goMono(TextSize * max(kit.Factor(), 1))
 }
 
 // MonoFace is the monospaced face, at the text face's size when it falls
@@ -56,7 +62,10 @@ func (kit Kit) MonoFace() *text.Face {
 	if kit.Mono != nil {
 		return kit.Mono
 	}
-	size := TextSize * max(kit.Scale, 1)
+	if kit.Scaling != nil && kit.Scaling.Mono != nil {
+		return kit.Scaling.Mono
+	}
+	size := TextSize * max(kit.Factor(), 1)
 	if face, ok := (*kit.TextFace()).(*text.GoTextFace); ok {
 		size = face.Size
 	}
@@ -94,7 +103,7 @@ const EntryPadding = 10
 func (kit Kit) SliderParams() *widget.SliderParams {
 	theme := kit.Theme
 	track := image.NewNineSliceColor(theme.HeaderBackground)
-	minimumHandle := int(12 * kit.Scale)
+	minimumHandle := int(12 * kit.Factor())
 	return &widget.SliderParams{
 		TrackImage: &widget.SliderTrackImage{Idle: track, Hover: track},
 		HandleImage: &widget.ButtonImage{
@@ -103,7 +112,7 @@ func (kit Kit) SliderParams() *widget.SliderParams {
 			Pressed: image.NewNineSliceColor(theme.ScrollHandlePressed),
 		},
 		MinHandleSize: &minimumHandle,
-		TrackPadding:  widget.NewInsetsSimple(int(2 * kit.Scale)),
+		TrackPadding:  widget.NewInsetsSimple(int(2 * kit.Factor())),
 	}
 }
 
@@ -112,7 +121,7 @@ func (kit Kit) SliderParams() *widget.SliderParams {
 // set, again when the selected one is.
 func (kit Kit) List(minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
 
 	options := []widget.ListOpt{

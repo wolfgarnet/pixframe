@@ -9,6 +9,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // switchOverlay is an overlay opened and closed by hand, counting its
@@ -257,4 +259,32 @@ func TestCursorAt(t *testing.T) {
 			assert.Equal(t, test.expected, window.CursorAt(stdimage.Pt(1, 1)))
 		})
 	}
+}
+
+func TestTheWindowFollowsTheMonitorsDensity(t *testing.T) {
+	density := 1.0
+	scaling := widgets.NewScaling(1, nil)
+	window := Window{Scale: 1, density: func() float64 { return density }}
+	window.Follow(scaling)
+	told := 0
+	scaling.OnRescale(func() { told++ })
+
+	width, height := window.Layout(400, 300)
+	assert.Equal(t, []int{400, 300}, []int{width, height})
+	assert.Zero(t, told, "the same density")
+
+	density = 2
+	width, height = window.Layout(400, 300)
+	assert.Equal(t, []int{800, 600}, []int{width, height}, "the same size, in twice the pixels")
+	assert.Equal(t, 2.0, window.Scale)
+	assert.Equal(t, 2.0, scaling.Scale())
+	assert.Equal(t, 1, told)
+
+	density = 0
+	window.Layout(400, 300)
+	assert.Equal(t, 2.0, window.Scale, "no monitor to ask: as it was")
+
+	unfollowed := Window{Scale: 1.5, density: func() float64 { return 3 }}
+	unfollowed.Layout(400, 300)
+	assert.Equal(t, 1.5, unfollowed.Scale, "without Follow the scale stays the app's")
 }

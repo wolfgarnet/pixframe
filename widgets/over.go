@@ -75,7 +75,7 @@ const (
 // kept with it rather than in a side pane, since it changes the view and
 // not what is viewed. Put it in an Over with the canvas.
 func (kit Kit) Strip(corner Corner, controls ...widget.PreferredSizeLocateableWidget) *widget.Container {
-	scale := kit.Scale
+	scale := kit.Factor()
 	strip := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(EdgedImage(kit.Theme.HeaderBackground, kit.Theme.Border, int(stripRadius*scale), max(1, int(scale)))),
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
@@ -95,7 +95,7 @@ func (kit Kit) Strip(corner Corner, controls ...widget.PreferredSizeLocateableWi
 // Over puts strips over a canvas, which fills the whole of it. Give the
 // canvas OnStrip, so the mouse over a strip is the strip's alone.
 func (kit Kit) Over(canvas widget.PreferredSizeLocateableWidget, strips ...*widget.Container) *widget.Container {
-	over := widget.NewContainer(widget.ContainerOpts.Layout(OverLayout{Margin: int(stripMargin * kit.Scale)}))
+	over := widget.NewContainer(widget.ContainerOpts.Layout(OverLayout{Margin: int(stripMargin * kit.Factor())}))
 	over.AddChild(canvas)
 	for _, strip := range strips {
 		over.AddChild(strip)

@@ -169,6 +169,70 @@ repository. Phase 3 is a gate, as the second app's was.
    the framework has no build stamp. `Window.CrashLines` gives what the
    screen says, for tests. A crash in the drawing shows from the next
    frame; in the update, from the next tick. Not seen on screen yet.
+
+   **Following the monitor's density** (phase 4b, planned, to confirm):
+   - What it is: apps set `Scale` to the monitor's device factor (2 on
+     Retina, 1.5 at Windows' 150%) once, at the start. A window dragged
+     to a monitor of another factor keeps the old one: the right size,
+     but blurred or jagged. Following it keeps the window sharp. Sizes,
+     in points, don't change: a bigger window or monitor still shows
+     more. Zoom, the editor's other scale (the user's 1×, 2×, 3×, or
+     one picked by the monitor's size), shows less, bigger: not built
+     until an app asks; it would ride on the same plumbing.
+   - Opt-in. By default the scale stays what the app gave, as today. An
+     app that never opts in changes nothing.
+   - Where the work is: every part keeps a copy of the kit and reads
+     `kit.Scale` (about 130 places, while drawing or when built); parts
+     built of ebitenui widgets fix paddings, spacing and button images
+     at the scale when built. Faces are shared already: the kit holds
+     pointers, so a face made again at the new size reaches every part
+     that holds the pointer.
+   - The design: a `widgets.Scaling`, shared by pointer through every
+     copy of a kit: the scale, the faces, and who to tell of a change.
+     Parts read the scale through `kit.Factor()` (the Scaling's, or
+     `Scale` without one), so what they draw by hand follows at once.
+     Parts built of widgets register a rescale with the Scaling and put
+     their paddings and images right when it changes; parts that measure
+     and keep it (column widths, line heights) measure again. The window,
+     told to follow (`window.Follow(scaling)`), reads the monitor's
+     factor at each layout and, when it changes, sets the Scaling: the
+     faces are made again at the new size (the app gives how,
+     `Scaling.Faces`), then the parts are told.
+   - Rebuilding the app at the new scale instead was weighed and left:
+     every part's state (a table's sort and filter, an open form) would
+     have to be carried across, and every overlay and key taker the old
+     parts registered taken out of the window.
+   - Phases, each a commit:
+     1. The plumbing and the window: `Scaling`, `kit.Factor()` in every
+        part that draws by hand, the window following the monitor, its
+        own blocked screen, question and crash screen; tests that a
+        change reaches them.
+     2. The parts built of widgets: widgets/ (lists, buttons, cards,
+        tabs, panes, scrolls, segmented, dock), then menu, status,
+        modals, forms, dialogs (files, export, columns), help, panels,
+        dropdown, sheet, undocked viewers. Each rescales without losing
+        what it shows or holds.
+     3. The example follows (View → Follow the monitor's density, on by
+        default there), the guide, and a test that rescales the whole
+        example at once.
+   - Risks: an ebitenui widget whose size can't be set after it is built
+     would have to be built again in place, as the editor does for a few;
+     a part missed shows at the old scale until rebuilt, so phase 3's
+     whole-example test is the net. Monitor changes can't be tested
+     without a second monitor: the tests set the factor by hand.
+
+   Phase 4b-1 as built ✅: `widgets.Scaling` (`NewScaling(scale,
+   faces)`, `Set`, `OnRescale`, which gives what stops it), `Kit.Scaling`
+   and `Kit.Factor()`; every read of the kit's scale in the parts became
+   `Factor()` (104 places), so what they draw by hand follows, and what
+   they fix when built takes the scale of the moment, for phase 2 to put
+   right. A kit with a Scaling and no faces of its own draws with the
+   Scaling's, or Go Mono at the scale. `window.Follow(scaling)` reads the
+   monitor's device factor at each layout (`LayoutScreen` too); with no
+   monitor to ask, the scale stays. The window's question takes the
+   Scaling; its blocked screen reads `Scale` as it draws, and its crash
+   screen makes its face again when the scale changed. Faces are made
+   again in place: a part holding the pointer draws with the new.
 5. **The command line.** Window-framework phase 10, resumed and shaped
    by both apps: providers the app registers (actions, records, fields,
    files), each with its own sections, fuzzy matching and recent entries;
@@ -317,3 +381,7 @@ Built ahead of the phases, before the split:
   what the trial found.
 - v8 (2026-12-18): phase 4 split: the crash guard built (`crash/`,
   `GuardCrashes`); the UI scale waits for a plan of its own.
+- v9 (2026-12-18): plan for phase 4b, following the monitor's density,
+  opt-in; zoom left until asked.
+- v10 (2026-12-18): phase 4b-1 built: `Scaling`, `Factor`, the window
+  following.

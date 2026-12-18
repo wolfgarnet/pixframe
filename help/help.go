@@ -54,7 +54,7 @@ const placeholder = "Filter keys — Escape, ? or F1 closes"
 func New(kit widgets.Kit, sections []Section) *Page {
 	face := kit.TextFace()
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	help := &Page{theme: theme, sections: sections}
 
 	title := widget.NewText(widget.TextOpts.Text("Keys", face, theme.Text),

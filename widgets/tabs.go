@@ -45,7 +45,7 @@ type Tabs struct {
 // Tabs makes an empty set of tabs; Add gives them. onShow, when not nil,
 // is told the value of a tab when a click or Pick shows it.
 func (kit Kit) Tabs(onShow func(value string)) *Tabs {
-	scale := kit.Scale
+	scale := kit.Factor()
 	row := func() *widget.Container {
 		return widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
@@ -90,7 +90,7 @@ func (tabs *Tabs) Add(tab Tab) {
 	if tabs.index(tab.Value) >= 0 {
 		return
 	}
-	scale := tabs.kit.Scale
+	scale := tabs.kit.Factor()
 	theme := tabs.kit.Theme
 	value := tab.Value
 	tabs.tabs = append(tabs.tabs, tab)

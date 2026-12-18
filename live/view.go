@@ -486,7 +486,7 @@ func (view *View) metrics() metrics {
 	return metrics{
 		width: func(value string) float64 { return text.Advance(value, *view.face) },
 		line:  view.lineHeight(),
-		scale: view.kit.Scale,
+		scale: view.kit.Factor(),
 	}
 }
 

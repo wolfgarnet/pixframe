@@ -10,7 +10,7 @@ import (
 )
 
 // barSize is a scrollbar's thickness on the screen.
-func (table *Table) barSize() int { return max(2, int(math.Round(widgets.BarSize*table.kit.Scale))) }
+func (table *Table) barSize() int { return max(2, int(math.Round(widgets.BarSize*table.kit.Factor()))) }
 
 // viewWidth is the room the columns have: the table less its gutter and,
 // while it shows, the bar at its right.

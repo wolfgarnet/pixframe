@@ -989,7 +989,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	tabs := kit.Tabs(nil)
 	example.card = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
 	)))
 	// The garden in sections: the plants the fruit grow on, as chips, and
 	// how they are grown, in property rows. The column scrolls when the
@@ -1030,7 +1030,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Scale))),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
 		)),
 	)
 	page.AddChild(kit.Scroll(plants))
@@ -1101,7 +1101,7 @@ func (example *example) pollTotals() {
 	}
 	area := example.sales.GetWidget().Rect
 	if !example.totals.Placed() && !area.Empty() {
-		margin := int(24 * example.kit.Scale)
+		margin := int(24 * example.kit.Factor())
 		example.totals.Place(stdimage.Pt(area.Max.X-example.totals.Width()-margin, area.Min.Y+2*margin))
 	}
 }

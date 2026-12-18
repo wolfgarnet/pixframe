@@ -75,7 +75,7 @@ func (bar *Bar) SetLocation(rect stdimage.Rectangle) { bar.widget.Rect = rect }
 // PreferredSize is part of ebitenui's widget interface: a line high, as
 // wide as the layout makes it.
 func (bar *Bar) PreferredSize() (int, int) {
-	return 0, int(math.Ceil(bar.lineHeight() + 10*bar.kit.Scale))
+	return 0, int(math.Ceil(bar.lineHeight() + 10*bar.kit.Factor()))
 }
 
 // Validate is part of ebitenui's widget interface.
@@ -96,7 +96,7 @@ func (bar *Bar) Render(screen *ebiten.Image) {
 	rect := bar.widget.Rect
 	background, left, right := bar.colours()
 	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), background, false)
-	padding := 12 * bar.kit.Scale
+	padding := 12 * bar.kit.Factor()
 	top := float64(rect.Min.Y) + (float64(rect.Dy())-bar.lineHeight())/2
 	canvas := screen.SubImage(rect).(*ebiten.Image)
 	shown, _ := bar.Shown()

@@ -295,6 +295,21 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   `Kit.Clipboard` (`Write`, `Read`), so it is given once. A part that
   copies says "Copied “…”" in the window's notices once registered, or
   "Not copied: …" as a passing notice, never a problem that stays.
+- **A scale that follows the monitor** (`widgets.Scaling`,
+  `window.Follow`), opt-in: without it the scale stays what the app
+  gave. `widgets.NewScaling(scale, faces)` is a scale that can change,
+  and the app's faces made at it (`faces(scale)` gives the text face and
+  the monospaced one, nil for Go Mono). Put it in the kit
+  (`Kit.Scaling`), leave `Kit.Text` and `Kit.Mono` unset so the kit
+  draws with the Scaling's, set `window.Face` to `scaling.Text`, and call
+  `window.Follow(scaling)`. At each layout the window reads the monitor's
+  device factor; when the window has moved to a monitor of another, the
+  faces are made again at it, in place, and the window stays sharp.
+  Sizes, in points, stay: a bigger window still shows more. Parts read
+  the scale with `kit.Factor()`, so what they draw by hand follows at
+  once; `Kit.OnRescale` tells a part of the app's that fixes sizes when
+  built. Parts of the framework built of widgets don't follow yet: they
+  keep the scale they were made at.
 - **Faces** (`Kit.Text`, `Kit.Mono`): the parts draw with `Text`, which
   may be proportional. What lines up by counting characters draws with
   `Mono`: the table, a form's typed fields, the help page's keys and the

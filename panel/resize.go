@@ -42,10 +42,10 @@ type resizeState struct {
 }
 
 // band is the width of the band along a side the mouse takes it by.
-func (panel *Panel) band() int { return max(3, int(bandWidth*panel.kit.Scale)) }
+func (panel *Panel) band() int { return max(3, int(bandWidth*panel.kit.Factor())) }
 
 // sliderWidth is the scrollbar's width.
-func (panel *Panel) sliderWidth() int { return max(4, int(sliderSize*panel.kit.Scale)) }
+func (panel *Panel) sliderWidth() int { return max(4, int(sliderSize*panel.kit.Factor())) }
 
 // makeScrolling puts the body in a scroll container, with a scrollbar
 // beside it for when there is more than fits.
@@ -125,7 +125,7 @@ func (panel *Panel) Wheel(notches float64) {
 	if over <= 0 {
 		return
 	}
-	step := wheelScrolls * panel.kit.Scale / float64(over)
+	step := wheelScrolls * panel.kit.Factor() / float64(over)
 	panel.scroll.ScrollTop = min(max(panel.scroll.ScrollTop-notches*step, 0), 1)
 	panel.slider.Current = int(math.Round(panel.scroll.ScrollTop * 1000))
 }
@@ -224,8 +224,8 @@ func (panel *Panel) resizeTo(point stdimage.Point) {
 func (panel *Panel) limit(rect stdimage.Rectangle, dragged edges) stdimage.Rectangle {
 	insets := panel.insets()
 	metrics := (*panel.kit.TextFace()).Metrics()
-	leastHeight := panel.titleHeight() + int(metrics.HAscent+metrics.HDescent) + 2*int(padding*panel.kit.Scale) + insets.Top + insets.Bottom
-	leastWide := int(leastWidth * panel.kit.Scale)
+	leastHeight := panel.titleHeight() + int(metrics.HAscent+metrics.HDescent) + 2*int(padding*panel.kit.Factor()) + insets.Top + insets.Bottom
+	leastWide := int(leastWidth * panel.kit.Factor())
 	bounds := panel.window.Bounds()
 	if !bounds.Empty() {
 		rect.Min.X = max(rect.Min.X, bounds.Min.X)

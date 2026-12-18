@@ -131,12 +131,12 @@ func (window *Window) CrashLines() []string {
 func (window *Window) drawCrashed(screen *ebiten.Image) {
 	screen.Fill(crashBackground)
 	scale := window.crashScale()
-	if window.crashFace == nil {
+	if window.crashFace == nil || window.crashFaceScale != scale {
 		face, err := fonts.Face(0, 14*scale)
 		if err != nil {
 			return
 		}
-		window.crashFace = face
+		window.crashFace, window.crashFaceScale = face, scale
 	}
 	margin := 32 * scale
 	advance := text.Advance("m", window.crashFace)

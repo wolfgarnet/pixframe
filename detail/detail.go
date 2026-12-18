@@ -397,7 +397,7 @@ func (stack *Stack) keepPickedShown(top *modal) {
 
 // geometry -----------------------------------------------------------
 
-func (stack *Stack) scale() float64 { return stack.kit.Scale }
+func (stack *Stack) scale() float64 { return stack.kit.Factor() }
 
 func (stack *Stack) lineHeight() float64 {
 	metrics := (*stack.face).Metrics()

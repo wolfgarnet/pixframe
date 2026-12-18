@@ -178,7 +178,7 @@ type askLayout struct {
 	hintTop float64
 }
 
-func (ask *Ask) scale() float64 { return max(ask.kit.Scale, 1) }
+func (ask *Ask) scale() float64 { return max(ask.kit.Factor(), 1) }
 
 func (ask *Ask) lineHeight() float64 {
 	metrics := (*ask.face).Metrics()

@@ -246,7 +246,7 @@ func (view *View) Pointer(point stdimage.Point, released bool) {
 func (view *View) Hovered() (int, int) { return view.hovered.index, view.hovered.series }
 
 // reach is how near the mouse must come to a mark to be on it.
-func (view *View) reach() float64 { return 8 * view.kit.Scale }
+func (view *View) reach() float64 { return 8 * view.kit.Factor() }
 
 // layout is the chart laid out in the widget's area, worked out again
 // only when the area, the data or the series hidden change.
@@ -264,7 +264,7 @@ func (view *View) metrics() metrics {
 	return metrics{
 		width: func(value string) float64 { return text.Advance(value, *view.face) },
 		line:  view.lineHeight(),
-		scale: view.kit.Scale,
+		scale: view.kit.Factor(),
 	}
 }
 

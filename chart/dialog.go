@@ -56,7 +56,7 @@ func NewDialog(kit widgets.Kit, source *table.Table, options DialogOptions) *Dia
 	face := kit.TextFace()
 	dialog := &Dialog{Options: options, kit: kit, source: source, view: New(kit), form: form.New(kit)}
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	hint := widget.NewText(widget.TextOpts.Text("Esc back · c change · t numbers · ← → ↑ ↓ pick · a click on a name hides it", face, theme.Dim))
 	colours := &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text}
 	change := widget.NewButton(

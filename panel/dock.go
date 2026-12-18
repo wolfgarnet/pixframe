@@ -43,7 +43,7 @@ func NewDock(kit widgets.Kit, window *pixframe.Window, area func() stdimage.Rect
 	dock := &Dock{kit: kit, window: window, area: area}
 	dock.row = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-		widget.RowLayoutOpts.Spacing(int(chipGap*kit.Scale)),
+		widget.RowLayoutOpts.Spacing(int(chipGap*kit.Factor())),
 	)))
 	dock.frame = widget.NewWindow(
 		widget.WindowOpts.CloseMode(widget.NONE),
@@ -106,7 +106,7 @@ func (dock *Dock) sync() {
 // make makes a chip for each panel put away.
 func (dock *Dock) make(docked []*Panel, labels []string) {
 	theme := dock.kit.Theme
-	scale := dock.kit.Scale
+	scale := dock.kit.Factor()
 	dock.row.RemoveChildren()
 	dock.chips = dock.chips[:0]
 	for index, panel := range docked {
@@ -130,7 +130,7 @@ func (dock *Dock) make(docked []*Panel, labels []string) {
 func (dock *Dock) pin() {
 	area := dock.area()
 	width, height := dock.row.PreferredSize()
-	margin := int(dockMargin * dock.kit.Scale)
+	margin := int(dockMargin * dock.kit.Factor())
 	at := stdimage.Pt(area.Min.X+margin, area.Max.Y-margin-height)
 	rect := stdimage.Rectangle{Min: at, Max: at.Add(stdimage.Pt(width, height))}
 	if rect != dock.frame.GetContainer().GetWidget().Rect {

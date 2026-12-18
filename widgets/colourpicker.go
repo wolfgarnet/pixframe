@@ -191,7 +191,7 @@ type pickerGeometry struct {
 
 func (picker *ColourPicker) rowHeight() float64 { return math.Round(picker.lineHeight * 1.5) }
 
-func (picker *ColourPicker) padding() float64 { return math.Round(6 * picker.kit.Scale) }
+func (picker *ColourPicker) padding() float64 { return math.Round(6 * picker.kit.Factor()) }
 
 // inUseLabel heads the row of colours in use.
 const inUseLabel = "In use"
@@ -383,7 +383,7 @@ func (picker *ColourPicker) Render(screen *ebiten.Image) {
 			vector.FillRect(area, float32(x), float32(strip.Min.Y), slice, float32(strip.Dy()), look.Over(at.Colour(), panel), false)
 		}
 		mark := float32(float64(strip.Min.X) + picker.value(index)*float64(strip.Dx()))
-		width := float32(max(2, 2*picker.kit.Scale))
+		width := float32(max(2, 2*picker.kit.Factor()))
 		vector.StrokeRect(area, mark-width, float32(strip.Min.Y)-1, 2*width, float32(strip.Dy())+2, 1, theme.Background, false)
 		vector.FillRect(area, mark-width/2, float32(strip.Min.Y)-1, width, float32(strip.Dy())+2, theme.Text, false)
 		if index == picker.slider && picker.focused {

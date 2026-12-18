@@ -24,7 +24,7 @@ const TooltipDelay = 600 * time.Millisecond
 func (kit Kit) Tooltip(label string) *widget.ToolTip {
 	face := kit.TextFace()
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	card := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.TooltipBackground, theme.Border, max(1, int(scale)))),
 		widget.ContainerOpts.AutoDisableChildren(),

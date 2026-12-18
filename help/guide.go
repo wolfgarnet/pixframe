@@ -42,7 +42,7 @@ const guidePlaceholder = "Filter sections — Escape or F1 closes"
 func NewGuide(kit widgets.Kit) *Guide {
 	face := kit.TextFace()
 	theme := kit.Theme
-	scale := kit.Scale
+	scale := kit.Factor()
 	guide := &Guide{theme: theme}
 
 	guide.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text),

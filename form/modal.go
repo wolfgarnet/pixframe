@@ -776,7 +776,7 @@ func (modal *Modal) browseBox(index int, box stdimage.Rectangle) stdimage.Rectan
 
 // geometry -----------------------------------------------------------
 
-func (modal *Modal) scale() float64 { return modal.kit.Scale }
+func (modal *Modal) scale() float64 { return modal.kit.Factor() }
 
 func (modal *Modal) lineHeight() float64 {
 	metrics := (*modal.face).Metrics()

@@ -38,7 +38,7 @@ type Scroll struct {
 
 // Scroll wraps a column to scroll it.
 func (kit Kit) Scroll(content *widget.Container) *Scroll {
-	scale := kit.Scale
+	scale := kit.Factor()
 	scroll := &Scroll{kit: kit, content: content}
 	scroll.view = widget.NewScrollContainer(
 		widget.ScrollContainerOpts.Content(content),
@@ -66,7 +66,7 @@ func (kit Kit) Scroll(content *widget.Container) *Scroll {
 // scroll gets is what is left where it is put.
 func (scroll *Scroll) PreferredSize() (int, int) {
 	width, _ := scroll.view.PreferredSize()
-	return width, int(scrollNotch * scroll.kit.Scale)
+	return width, int(scrollNotch * scroll.kit.Factor())
 }
 
 // Content is the column scrolled.
@@ -103,10 +103,10 @@ func (scroll *Scroll) thumb() (stdimage.Rectangle, stdimage.Rectangle) {
 	if overflow == 0 || rect.Empty() {
 		return stdimage.Rectangle{}, stdimage.Rectangle{}
 	}
-	width := int(scrollBar * scroll.kit.Scale)
+	width := int(scrollBar * scroll.kit.Factor())
 	track := stdimage.Rect(rect.Max.X-width, rect.Min.Y, rect.Max.X, rect.Max.Y)
 	height := track.Dy()
-	length := max(height*height/(height+overflow), int(16*scroll.kit.Scale))
+	length := max(height*height/(height+overflow), int(16*scroll.kit.Factor()))
 	top := track.Min.Y + int(float64(height-length)*scroll.view.ScrollTop)
 	return stdimage.Rect(track.Min.X, top, track.Max.X, top+length), track
 }
@@ -118,7 +118,7 @@ func (scroll *Scroll) Update(update *widget.UpdateObject) {
 	thumb, track := scroll.thumb()
 	if point.In(scroll.GetWidget().Rect) {
 		if _, wheel := ebiten.Wheel(); wheel != 0 {
-			scroll.ScrollBy(-int(wheel * scrollNotch * scroll.kit.Scale))
+			scroll.ScrollBy(-int(wheel * scrollNotch * scroll.kit.Factor()))
 		}
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && point.In(track) {

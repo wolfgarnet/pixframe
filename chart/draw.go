@@ -93,12 +93,12 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color
 	theme := view.kit.Theme
 	for _, entry := range laid.legend {
 		colour := view.seriesColour(entry.series, palette)
-		radius := 2 * view.kit.Scale
+		radius := 2 * view.kit.Factor()
 		view.path.Reset()
 		roundedBox(&view.path, entry.swatch, [4]float64{radius, radius, radius, radius})
 		name := theme.Text
 		if view.hidden[entry.series] {
-			view.stroke(canvas, colour, max(1, view.kit.Scale))
+			view.stroke(canvas, colour, max(1, view.kit.Factor()))
 			name = theme.Dim
 		} else {
 			view.fill(canvas, colour)
@@ -115,7 +115,7 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color
 func (view *View) drawGrid(canvas *ebiten.Image, laid *layout) {
 	theme := view.kit.Theme
 	grid := tint(theme.Dim, theme.Background, 0.18)
-	width := float32(max(1, math.Round(view.kit.Scale)))
+	width := float32(max(1, math.Round(view.kit.Factor())))
 	plot := laid.plot
 	across := func(at float64, colour color.Color) {
 		at = math.Round(at)
@@ -145,7 +145,7 @@ func (view *View) drawHoverBand(canvas *ebiten.Image, laid *layout) {
 	plot := laid.plot
 	if laid.kind == Lines || laid.kind == Area {
 		x := laid.crossAt(view.data, view.hovered)
-		width := float32(max(1, math.Round(view.kit.Scale)))
+		width := float32(max(1, math.Round(view.kit.Factor())))
 		vector.FillRect(canvas, float32(math.Round(x)), float32(plot.top), width, float32(plot.height()), tint(theme.Dim, theme.Background, 0.5), false)
 		return
 	}
@@ -184,7 +184,7 @@ func (view *View) markColour(series int, palette []color.Color) color.Color {
 }
 
 func (view *View) drawBars(canvas *ebiten.Image, laid *layout, palette []color.Color) {
-	corner := cornerSize * view.kit.Scale
+	corner := cornerSize * view.kit.Factor()
 	for _, placed := range laid.bars {
 		view.path.Reset()
 		radius := 0.0
@@ -220,7 +220,7 @@ func endCorners(end side, radius float64) [4]float64 {
 func (result *layout) pointHover() bool { return result.x != nil || result.kind == Scatter }
 
 func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.Color) {
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	theme := view.kit.Theme
 	for _, run := range laid.lines {
 		colour := view.markColour(run[0].series, palette)
@@ -261,7 +261,7 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 // drawPoints draws a scatter plot's points: dots ringed in the
 // background, so those that overlap stay apart; the one hovered larger.
 func (view *View) drawPoints(canvas *ebiten.Image, laid *layout, run []linePoint, colour color.Color) {
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	background := view.kit.Theme.Background
 	for _, point := range run {
 		radius := float64(scatterRadius)
@@ -355,7 +355,7 @@ func areaTriangles(vertices []ebiten.Vertex, indices []uint16, points [][2]float
 // whiskers out to the furthest values within reach, with caps; and the
 // values past them as dots ringed in the background.
 func (view *View) drawBoxes(canvas *ebiten.Image, laid *layout, palette []color.Color) {
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	background := view.kit.Theme.Background
 	thin := float32(max(1, 1.5*scale))
 	for _, mark := range laid.boxes {
@@ -438,7 +438,7 @@ const sliceLift = 6
 // between them, the one under the mouse slid out; and in a donut's hole,
 // the total, or the slice under the mouse.
 func (view *View) drawSlices(canvas *ebiten.Image, laid *layout, palette []color.Color) {
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	theme := view.kit.Theme
 	gap := float32(barGap * scale)
 	hovered := -1
@@ -573,7 +573,7 @@ func (view *View) drawTooltip(canvas *ebiten.Image, laid *layout, palette []colo
 		return
 	}
 	theme := view.kit.Theme
-	scale := view.kit.Scale
+	scale := view.kit.Factor()
 	line := view.lineHeight()
 	measure := func(value string) float64 { return text.Advance(value, *view.face) }
 	swatch := math.Round(line * 0.45)
