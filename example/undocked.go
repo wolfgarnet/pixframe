@@ -201,9 +201,8 @@ func buildApple(viewer *undock.Viewer, _ appleWindow) error {
 	reverse := viewerButton(viewer, "Reverse", func() {
 		undock.Ask(viewer, "apple.reverse", appleAsk{}, func(struct{}, error) {})
 	})
-	controls := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*viewer.Kit.Factor()))),
-		widget.RowLayoutOpts.Spacing(int(8*viewer.Kit.Factor())),
+	controls := widget.NewContainer(widget.ContainerOpts.Layout(viewer.Kit.RowLayout(8,
+		widget.RowLayoutOpts.Padding(viewer.Kit.InsetsSimple(8)),
 	)))
 	controls.AddChild(pause, reverse)
 	content := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -220,11 +219,10 @@ func viewerButton(viewer *undock.Viewer, label string, clicked func()) *widget.B
 	kit := viewer.Kit
 	theme := kit.Theme
 	colours := &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text}
-	padding := int(12 * kit.Factor())
 	return widget.NewButton(
 		widget.ButtonOpts.Image(kit.ToggleImage(false)),
 		widget.ButtonOpts.Text(label, kit.TextFace(), colours),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: padding, Right: padding, Top: padding / 2, Bottom: padding / 2}),
+		widget.ButtonOpts.TextPadding(kit.Insets(12, 12, 6, 6)),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
 	)
 }

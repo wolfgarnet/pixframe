@@ -206,11 +206,13 @@ func (kit Kit) ButtonLook(button *widget.Button, make func(scale float64) *widge
 // their new sizes.
 func Relayout(root widget.PreferredSizeLocateableWidget) {
 	switch node := root.(type) {
-	case *widget.Container:
+	case holder:
 		for _, child := range node.Children() {
 			Relayout(child)
 		}
 		node.RequestRelayout()
+	case *widget.ScrollContainer:
+		Relayout(node.Content())
 	case *widget.List:
 		node.SetEntries(node.Entries())
 	case *widget.Button:
@@ -222,15 +224,29 @@ func Relayout(root widget.PreferredSizeLocateableWidget) {
 	}
 }
 
+// holder is a container, or a widget made around one (a pane that
+// keeps its size, a scroll), which Relayout reaches through.
+type holder interface {
+	Children() []widget.PreferredSizeLocateableWidget
+	RequestRelayout()
+}
+
 // remeasure has a text measure itself again. ebitenui keeps a text's
 // measure while its label and its face's pointer stay, and a face made
 // again in place keeps its pointer: so it is measured once with another
 // label, which the next measure, with its own, can't take for its own.
+//
+// A text not yet in a UI (a modal never opened) has no face to measure
+// with, and nothing kept: ebitenui doesn't say so, and fails on its nil
+// face, so that is let pass.
 func remeasure(text *widget.Text) {
 	label := text.Label
+	defer func() {
+		text.Label = label
+		_ = recover()
+	}()
 	text.Label = label + " "
 	text.PreferredSize()
-	text.Label = label
 }
 
 // RelayoutUI is Relayout for a whole UI, as a modal's.

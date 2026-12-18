@@ -23,6 +23,7 @@ import (
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/undock"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // TestBuilds makes the example's window without opening it.
@@ -771,4 +772,34 @@ func TestCrashOnPurpose(t *testing.T) {
 	require.True(t, example.window.Crashed())
 	assert.Contains(t, example.window.CrashLines()[2], "crashed on purpose, from the View menu")
 	assert.Contains(t, example.window.CrashLines()[4], "The report is in ")
+}
+
+// TestTheWholeExampleFollowsTheScale sets the example's scale to twice
+// what it was built at, as a monitor of twice the density would: the
+// window, its bars and its content grow to about twice their size, and
+// the menu toggles following.
+func TestTheWholeExampleFollowsTheScale(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	root := example.window.UI.Container
+	width, height := root.PreferredSize()
+	_, menuHeight := example.menus.PreferredSize()
+	_, statusHeight := example.status.PreferredSize()
+	require.True(t, example.window.Following(), "on by default")
+
+	example.scaling.Set(2)
+	widgets.RelayoutUI(example.window.UI)
+	grownWidth, grownHeight := root.PreferredSize()
+	assert.InDelta(t, 2, float64(grownWidth)/float64(width), 0.35, "the window's content, wider")
+	assert.InDelta(t, 2, float64(grownHeight)/float64(height), 0.35, "and taller")
+	_, grownMenuHeight := example.menus.PreferredSize()
+	assert.InDelta(t, 2, float64(grownMenuHeight)/float64(menuHeight), 0.35, "the menu bar")
+	_, grownStatusHeight := example.status.PreferredSize()
+	assert.InDelta(t, 2, float64(grownStatusHeight)/float64(statusHeight), 0.35, "the status bar")
+
+	example.toggleFollowing()
+	assert.False(t, example.window.Following())
+	assert.Equal(t, "The scale stays at 2", example.window.Notices.Notice())
+	example.toggleFollowing()
+	assert.True(t, example.window.Following())
 }

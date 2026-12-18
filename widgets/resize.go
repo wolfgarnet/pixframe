@@ -3,6 +3,7 @@ package widgets
 import (
 	stdimage "image"
 	"image/color"
+	"math"
 
 	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
@@ -51,6 +52,18 @@ func NewResizable(container *widget.Container, height int, scale float64, theme 
 		minimum:   int(80 * scale),
 		keepAbove: int(160 * scale),
 	}
+}
+
+// Rescale puts the pane right at a new scale: its height, as dragged, and
+// its grip keep their size in points. Follow a kit's scale with
+// Keep(kit, pane, func(target *FixedHeight, scale float64) { target.Rescale(scale) }).
+func (wrapper *FixedHeight) Rescale(scale float64) {
+	ratio := scale / max(wrapper.scale, 1e-9)
+	wrapper.Height = int(math.Round(float64(wrapper.Height) * ratio))
+	wrapper.scale = scale
+	wrapper.grab = int(6 * scale)
+	wrapper.minimum = int(80 * scale)
+	wrapper.keepAbove = int(160 * scale)
 }
 
 func (wrapper *FixedHeight) PreferredSize() (int, int) {
@@ -149,6 +162,18 @@ func NewSideWidth(container *widget.Container, width int, gap int, scale float64
 		minimum:    int(160 * scale),
 		keepBeside: int(400 * scale),
 	}
+}
+
+// Rescale puts the column right at a new scale: its width, as dragged,
+// and its gap keep their size in points. Follow a kit's scale with
+// Keep(kit, column, func(target *SideWidth, scale float64) { target.Rescale(scale) }).
+func (wrapper *SideWidth) Rescale(scale float64) {
+	ratio := scale / max(wrapper.scale, 1e-9)
+	wrapper.width = int(math.Round(float64(wrapper.width) * ratio))
+	wrapper.gap = int(math.Round(float64(wrapper.gap) * ratio))
+	wrapper.scale = scale
+	wrapper.minimum = int(160 * scale)
+	wrapper.keepBeside = int(400 * scale)
 }
 
 func (wrapper *SideWidth) PreferredSize() (int, int) {

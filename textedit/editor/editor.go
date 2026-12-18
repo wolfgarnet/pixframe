@@ -100,6 +100,16 @@ func New(options Options) *Editor {
 	return result
 }
 
+// Rescale changes the face and the padding, as when the window's scale
+// changes, and measures the face again.
+func (editor *Editor) Rescale(face text.Face, padding int) {
+	editor.options.Face = face
+	editor.options.Padding = padding
+	editor.characterWidth = text.Advance("x", face)
+	metrics := face.Metrics()
+	editor.lineHeight = math.Ceil(metrics.HAscent + metrics.HDescent)
+}
+
 // Text is the text being edited, to read and change directly.
 func (editor *Editor) Text() *textedit.Text { return editor.text }
 

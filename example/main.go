@@ -27,6 +27,7 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
@@ -164,6 +165,9 @@ type example struct {
 	// palette is the colours theme reads: switching it switches the
 	// window's, and the undocked windows follow.
 	palette *look.Theme
+	// scaling is the scale, following the monitor's density while View →
+	// Follow the monitor's density is ticked.
+	scaling *widgets.Scaling
 	// turning is the apple streamed to a window of its own, when it is.
 	turning *turning
 }
@@ -178,16 +182,25 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 
 	// Text in Go's proportional face; what lines up by characters (the
 	// table, typed fields, keys) stays in Go Mono, the kit's fallback.
-	regular, err := regularFace(scale)
-	if err != nil {
+	// The scale follows the monitor's density, the face made again at it.
+	if _, err := regularFace(scale); err != nil {
 		return nil, err
 	}
-	face := *regular
-	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Clipboard: clipboard, Text: &face}
-	result.window = &pixframe.Window{Theme: &result.theme, Face: &face, Scale: scale}
+	result.scaling = widgets.NewScaling(scale, func(at float64) (text.Face, text.Face) {
+		made, err := regularFace(at)
+		if err != nil {
+			// Read once already: it can't fail now.
+			panic(fmt.Errorf("the window's face: %w", err))
+		}
+		return *made, nil
+	})
+	kit := widgets.Kit{Theme: &result.theme, Scale: scale, Scaling: result.scaling, Clipboard: clipboard}
+	face := kit.TextFace()
+	result.window = &pixframe.Window{Theme: &result.theme, Face: face, Scale: scale}
+	result.window.Follow(result.scaling)
 	result.kit = kit
 
-	result.list = kit.List(int(200*scale),
+	result.list = kit.List(int(200*kit.Factor()),
 		func(entry any) string { return entry.(string) },
 		func(entry any) {
 			result.showPicked()
@@ -199,6 +212,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		},
 		widget.ListOpts.AllowReselect(),
 	)
+	widgets.Keep(kit, result.list.GetWidget(), func(target *widget.Widget, scale float64) { target.MinWidth = int(200 * scale) })
 	result.list.SetEntries([]any{"apple", "banana", "cherry", "damson"})
 	result.list.SetSelectedEntry("apple")
 
@@ -206,8 +220,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		colours := &widget.ButtonTextColor{Idle: result.theme.Text, Hover: result.theme.Text, Pressed: result.theme.Text}
 		return widget.NewButton(
 			widget.ButtonOpts.Image(kit.ToggleImage(false)),
-			widget.ButtonOpts.Text(label, &face, colours),
-			widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
+			widget.ButtonOpts.Text(label, face, colours),
+			widget.ButtonOpts.TextPadding(kit.Insets(12, 12, 6, 6)),
 			widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(kit.Tooltip(tip))),
 			widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
 		)
@@ -222,10 +236,9 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	side.SetBody(result.sides.Container())
 	side.SetFooter(widget.NewText(widget.TextOpts.Text("Drag the edge to make it wider", kit.TextFace(), result.theme.Dim)))
 	result.side = side
-	result.count = widget.NewText(widget.TextOpts.Text("Pressed 0 times", &face, result.theme.Dim))
-	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
-		widget.RowLayoutOpts.Spacing(int(8*scale)),
+	result.count = widget.NewText(widget.TextOpts.Text("Pressed 0 times", face, result.theme.Dim))
+	buttons := widget.NewContainer(widget.ContainerOpts.Layout(kit.RowLayout(8,
+		widget.RowLayoutOpts.Padding(kit.InsetsSimple(8)),
 	)))
 	buttons.AddChild(
 		button("Press", "Counts how often it is pressed", result.press),
@@ -263,10 +276,11 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	buttons.AddChild(result.view.Container(), result.fruit.Button(),
 		button("Colour", "Picks a colour; the theme's colours are swatches to start from", result.openColour))
 	result.shopSettings = newShop()
-	result.shop, err = sheet.From(kit, &result.shopSettings)
+	shop, err := sheet.From(kit, &result.shopSettings)
 	if err != nil {
 		return nil, fmt.Errorf("making the shop's sheet: %w", err)
 	}
+	result.shop = shop
 	result.shop.Inherit("VAT", &sheet.Inherited{From: "Country", Value: countryVAT})
 	result.shop.OnChange = func(path string, value string) {
 		result.status.Left = "Shop: " + path + " is " + value
@@ -302,13 +316,14 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.beside = beside
 
 	content := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(6, 0,
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
-			widget.GridLayoutOpts.Spacing(int(6*scale), 0),
 		)),
 	)
-	content.AddChild(widgets.NewSideWidth(side.Container(), int(220*scale), int(6*scale), scale, &result.theme), beside)
+	column := widgets.NewSideWidth(side.Container(), int(220*kit.Factor()), int(6*kit.Factor()), kit.Factor(), &result.theme)
+	widgets.Keep(kit, column, func(target *widgets.SideWidth, scale float64) { target.Rescale(scale) })
+	content.AddChild(column, beside)
 
 	result.help = help.New(kit, keySections)
 	result.menus = menu.New(kit, result.menuList())
@@ -331,14 +346,13 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 
 	panel := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.HeaderBackground)),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.ContainerOpts.Layout(kit.RowLayout(8,
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
-			widget.RowLayoutOpts.Spacing(int(8*scale)),
+			widget.RowLayoutOpts.Padding(kit.InsetsSimple(16)),
 		)),
 	)
-	result.aboutText = widget.NewText(widget.TextOpts.Text("", &face, result.theme.Text))
-	panel.AddChild(result.aboutText, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
+	result.aboutText = widget.NewText(widget.TextOpts.Text("", face, result.theme.Text))
+	panel.AddChild(result.aboutText, widget.NewText(widget.TextOpts.Text("Escape closes this", face, result.theme.Dim)))
 	result.about = kit.WindowModal(panel)
 	result.window.AddOverlay(pixframe.Overlay{
 		Open:   func() bool { return result.aboutOpen },
@@ -408,15 +422,15 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	// keys would show; added last, they lie over everything.
 	colourPanel := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.HeaderBackground)),
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.ContainerOpts.Layout(kit.GridLayout(0, 8,
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(16*scale))),
-			widget.GridLayoutOpts.Spacing(0, int(8*scale)),
+			widget.GridLayoutOpts.Padding(kit.InsetsSimple(16)),
 		)),
-		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(int(560*scale), 0)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(int(560*kit.Factor()), 0)),
 	)
-	colourPanel.AddChild(result.colour, widget.NewText(widget.TextOpts.Text("Escape closes this", &face, result.theme.Dim)))
+	widgets.Keep(kit, colourPanel.GetWidget(), func(target *widget.Widget, scale float64) { target.MinWidth = int(560 * scale) })
+	colourPanel.AddChild(result.colour, widget.NewText(widget.TextOpts.Text("Escape closes this", face, result.theme.Dim)))
 	result.colourUI = kit.WindowModal(colourPanel)
 	result.window.AddOverlay(pixframe.Overlay{
 		Open:   func() bool { return result.colourOpen },
@@ -745,6 +759,7 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
+			menu.Action(pixframe.Action{Name: "Follow the monitor's density", Run: example.toggleFollowing}),
 			// To see the crash screen, and the report it names.
 			menu.Action(pixframe.Action{Name: "Crash on purpose", Run: func() { panic("crashed on purpose, from the View menu") }}),
 		}},
@@ -989,7 +1004,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	tabs := kit.Tabs(nil)
 	example.card = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-		widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
+		widget.RowLayoutOpts.Padding(kit.InsetsSimple(6)),
 	)))
 	// The garden in sections: the plants the fruit grow on, as chips, and
 	// how they are grown, in property rows. The column scrolls when the
@@ -1030,7 +1045,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
+			widget.GridLayoutOpts.Padding(kit.InsetsSimple(6)),
 		)),
 	)
 	page.AddChild(kit.Scroll(plants))
@@ -1104,4 +1119,16 @@ func (example *example) pollTotals() {
 		margin := int(24 * example.kit.Factor())
 		example.totals.Place(stdimage.Pt(area.Max.X-example.totals.Width()-margin, area.Min.Y+2*margin))
 	}
+}
+
+// toggleFollowing has the window follow the monitor's density, or stay at
+// the scale it has, and says which.
+func (example *example) toggleFollowing() {
+	if example.window.Following() {
+		example.window.Follow(nil)
+		example.window.Notices.Notify(fmt.Sprintf("The scale stays at %g", example.scaling.Scale()))
+		return
+	}
+	example.window.Follow(example.scaling)
+	example.window.Notices.Notify("Following the monitor's density")
 }

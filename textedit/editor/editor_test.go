@@ -144,3 +144,14 @@ func TestEnterAddsALineWithoutSubmit(t *testing.T) {
 	editor.Text().Type("two")
 	assert.Equal(t, "one\ntwo", editor.GetText())
 }
+
+func TestRescale(t *testing.T) {
+	editor := newEditor(t, Options{Padding: 2})
+	width, height := editor.characterWidth, editor.lineHeight
+	face := *editor.options.Face.(*text.GoTextFace)
+	face.Size = 20
+	editor.Rescale(&face, 4)
+	assert.InDelta(t, 2*width, editor.characterWidth, 0.5, "measured again")
+	assert.InDelta(t, 2*height, editor.lineHeight, 1.5)
+	assert.Equal(t, 4, editor.options.Padding)
+}

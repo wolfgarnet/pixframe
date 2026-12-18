@@ -50,8 +50,11 @@ func (example *example) makeNotes(kit widgets.Kit) *widget.Container {
 	page := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false}),
-		widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(6*kit.Factor()))),
+		widget.GridLayoutOpts.Padding(kit.InsetsSimple(6)),
 	)))
+	widgets.Keep(kit, example.notes, func(target *editor.Editor, scale float64) {
+		target.Rescale(*kit.MonoFace(), int(6*scale))
+	})
 	page.AddChild(example.notes)
 	example.window.AddKeyTaker(example.notes.IsFocused)
 	// A press elsewhere gives the window its keys back.

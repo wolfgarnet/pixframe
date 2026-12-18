@@ -170,7 +170,7 @@ repository. Phase 3 is a gate, as the second app's was.
    screen says, for tests. A crash in the drawing shows from the next
    frame; in the update, from the next tick. Not seen on screen yet.
 
-   **Following the monitor's density** (phase 4b, planned, to confirm):
+   **Following the monitor's density** (phase 4b, built ✅):
    - What it is: apps set `Scale` to the monitor's device factor (2 on
      Retina, 1.5 at Windows' 150%) once, at the start. A window dragged
      to a monitor of another factor keeps the old one: the right size,
@@ -256,6 +256,21 @@ repository. Phase 3 is a gate, as the second app's was.
    Tests: each part built at one scale is about twice the size at twice
    it; sizes given; what is let go is let go; a panel keeps its place in
    points; a viewer follows when the app does.
+
+   Phase 4b-3 as built ✅: the example follows, on by default, with View
+   → Follow the monitor's density to turn it off and on
+   (`window.Follow(nil)` stops; `Following()` says which). Its own sizes
+   moved onto the kit's. The whole-example test found what phase 2 had
+   missed: `Relayout` went down only through `*widget.Container`, so
+   nothing inside a resizable pane or a scroll measured again; it now
+   goes through anything that holds children, and ebitenui's scroll
+   container. The resizable panes and `textedit/editor` took their
+   scale only when built: they have `Rescale`, which the app calls from
+   a `Keep`. A modal never opened has texts with no face yet; they are
+   passed by. Tests: the whole example at twice its scale is about twice
+   the size, its menu bar, status bar and content, and every part in it
+   (checked by hand once, part by part); the toggle; the panes and the
+   editor rescaled.
 5. **The command line.** Window-framework phase 10, resumed and shaped
    by both apps: providers the app registers (actions, records, fields,
    files), each with its own sections, fuzzy matching and recent entries;
@@ -409,3 +424,5 @@ Built ahead of the phases, before the split:
 - v10 (2026-12-18): phase 4b-1 built: `Scaling`, `Factor`, the window
   following.
 - v11 (2026-12-18): phase 4b-2 built: the parts built of widgets follow.
+- v12 (2026-12-18): phase 4b-3 built: the example follows; `Relayout`
+  reaches through wrappers; panes and the editor rescale.

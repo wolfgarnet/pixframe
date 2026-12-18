@@ -266,9 +266,12 @@ func (window *Window) draw(screen *ebiten.Image) {
 // The window's Scale is the scaling's from then on. Give the kits of the
 // window's parts the same scaling, and Face the scaling's Text, so they
 // follow too. Sizes, in points, stay: a bigger window still shows more.
+// Follow(nil) stops following: the scale stays where it is.
 func (window *Window) Follow(scaling *widgets.Scaling) {
 	window.following = scaling
-	window.Scale = scaling.Scale()
+	if scaling != nil {
+		window.Scale = scaling.Scale()
+	}
 }
 
 // follow takes the monitor's density, when the window follows it.

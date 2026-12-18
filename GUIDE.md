@@ -302,7 +302,8 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   the monospaced one, nil for Go Mono). Put it in the kit
   (`Kit.Scaling`), leave `Kit.Text` and `Kit.Mono` unset so the kit
   draws with the Scaling's, set `window.Face` to `scaling.Text`, and call
-  `window.Follow(scaling)`. At each layout the window reads the monitor's
+  `window.Follow(scaling)`; `window.Follow(nil)` stops following, and
+  `window.Following()` says which. At each layout the window reads the monitor's
   device factor; when the window has moved to a monitor of another, the
   faces are made again at it, in place, and the window stays sharp.
   Sizes, in points, stay: a bigger window still shows more. Parts read
@@ -325,7 +326,11 @@ it, and takes the clipboard, as `newExample` does: `main` gives it
   does the same for anything else, holding the target weakly: rescale
   gets it back, and must not hold it. `Kit.OnRescale` tells of a change,
   and gives what stops it. A tree outside the window's UI is laid out
-  again with `widgets.Relayout`.
+  again with `widgets.Relayout`; it reaches through containers and what
+  embeds one. A resizable pane (`NewResizable`, `NewSideWidth`) and a
+  `textedit/editor` are given the scale with their `Rescale`, from a
+  `Keep`: the pane keeps the size it was dragged to, in points; the
+  editor takes its face again, as it measures it once.
 - **Faces** (`Kit.Text`, `Kit.Mono`): the parts draw with `Text`, which
   may be proportional. What lines up by counting characters draws with
   `Mono`: the table, a form's typed fields, the help page's keys and the
