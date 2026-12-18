@@ -56,6 +56,11 @@ type Column struct {
 	// Copy shows a copy icon in the cell under the mouse, and a click on
 	// it copies the cell, as Ctrl+C does.
 	Copy bool
+	// Format writes the column's sums, for numbers its cells write in a
+	// way of their own: seconds as 1:02:03. Nil writes them with as many
+	// decimals as the cells have. A func, it doesn't cross to an undocked
+	// window, whose sums are written plainly.
+	Format func(sum float64) string
 }
 
 // Cell is a value as shown, and what it sorts and adds by: Number for the
@@ -600,6 +605,9 @@ func (table *Table) addRow(index int) {
 // column's values have, so a sum of money reads as money, not as float
 // noise.
 func (table *Table) sumText(column int, sum float64) string {
+	if format := table.columns[column].Format; format != nil {
+		return format(sum)
+	}
 	switch table.columns[column].Kind {
 	case Integer:
 		return strconv.FormatInt(int64(math.Round(sum)), 10)

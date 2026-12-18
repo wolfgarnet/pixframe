@@ -439,7 +439,9 @@ a number or time to sort and add by. `DecimalCell(shown, value)` keeps
 the app's own decimal type out of the framework: the app writes the
 text, the framework sorts by the float. A column with `Link` makes its
 cells links (`LinkID` when the shown text is shortened); `Sum` totals it
-per group and in the footer. `Row.Detail` gives the fields a row shows when opened, asked
+per group and in the footer, with as many decimals as its cells have, or
+as its `Format` writes it, for numbers shown their own way, such as
+seconds as 1:02:03 (a func, so an undocked window's sums are plain). `Row.Detail` gives the fields a row shows when opened, asked
 only then; a long value, or one with line breaks, takes as many lines as
 it needs at the table's width; the cursor or the mouse on any of them
 lights them all, ↑ and ↓ step over them as one, and Ctrl+C copies it

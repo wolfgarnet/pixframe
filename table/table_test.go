@@ -221,6 +221,19 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+func TestSumFormat(t *testing.T) {
+	columns := []Column{{Name: "Run", Kind: Text}, {Name: "Moving", Kind: Decimal, Sum: true,
+		Format: func(sum float64) string { return fmt.Sprintf("%d:%02d", int(sum)/60, int(sum)%60) }}}
+	table := New(widgets.Kit{Theme: &look.Dark, Scale: 1, Clipboard: &recorder{}}, columns)
+	table.SetRows([]Row{
+		{Cells: []Cell{TextCell("easy"), DecimalCell("30:00", 1800)}},
+		{Cells: []Cell{TextCell("long"), DecimalCell("90:05", 5405)}},
+	})
+	assert.Equal(t, "Sum: Moving 120:05", table.sumsText(), "written by the column, not as seconds")
+	table.GroupBy(0)
+	assert.Equal(t, "30:00", table.sumText(1, table.lines[0].sums[1]), "and in a group's header")
+}
+
 func TestGroups(t *testing.T) {
 	table, _, _ := testTable(t)
 	table.SortBy(0, false)
