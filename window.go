@@ -10,6 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/keys"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/notice"
@@ -87,6 +88,12 @@ type Window struct {
 	title      string
 	shownTitle string
 	titleTick  int
+	// guarded says the window puts up the crash screen on a crash, and
+	// crashed that it has, with crashReport's report.
+	guarded     bool
+	crashed     bool
+	crashReport crash.Report
+	crashFace   text.Face
 }
 
 // AddPoll adds a poll: it takes what background work finished, on the
@@ -143,6 +150,22 @@ func (window *Window) TakesKeys() bool {
 
 // Update is ebiten's.
 func (window *Window) Update() error {
+	if !window.guarded {
+		return window.update()
+	}
+	if window.noticeCrash() {
+		return window.updateCrashed()
+	}
+	err := window.guardedUpdate()
+	if window.noticeCrash() {
+		// The crash screen from the next tick.
+		return nil
+	}
+	return err
+}
+
+// update is the window's tick.
+func (window *Window) update() error {
 	// Blocked when the tick began: a key pressed then was pressed at the
 	// blocked screen, even when a poll ends the block now.
 	blocked := window.ShownBlock() != nil
@@ -197,6 +220,21 @@ func (window *Window) Update() error {
 
 // Draw is ebiten's.
 func (window *Window) Draw(screen *ebiten.Image) {
+	if !window.guarded {
+		window.draw(screen)
+		return
+	}
+	if window.noticeCrash() {
+		window.drawCrashed(screen)
+		return
+	}
+	// A panic leaves a frame half drawn: the crash screen replaces it
+	// from the next.
+	window.guardedDraw(screen)
+}
+
+// draw draws the window.
+func (window *Window) draw(screen *ebiten.Image) {
 	var effect look.Effect
 	if window.Effect != nil {
 		effect = window.Effect()

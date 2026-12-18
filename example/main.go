@@ -17,6 +17,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ import (
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/clip"
 	"github.com/wolfgarnet/pixframe/columns"
+	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
@@ -59,6 +61,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// A crash puts up the crash screen, its report kept with the user's
+	// cache; with no cache, the report goes to stderr.
+	if cache, err := os.UserCacheDir(); err == nil {
+		crash.SetDirectory(filepath.Join(cache, "pixframe-example", "crashes"))
+	}
+	example.window.GuardCrashes()
 	ebiten.SetWindowSize(800, 500)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	pixframe.SetIcon(appleIcon())
@@ -737,6 +745,8 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
+			// To see the crash screen, and the report it names.
+			menu.Action(pixframe.Action{Name: "Crash on purpose", Run: func() { panic("crashed on purpose, from the View menu") }}),
 		}},
 		{Name: "&Sales", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Find…", Key: "ctrl+f", Run: func() { example.openFind() }}),

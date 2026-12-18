@@ -136,6 +136,39 @@ repository. Phase 3 is a gate, as the second app's was.
    app hands it). The UI scale follows the monitor unless the app sets
    one, and the window opens at a size that reads well. goreview gets
    both.
+
+   Split (2026-12-18): the crash guard first, in the framework alone;
+   the UI scale later, with a plan of its own. Every part is built at
+   the kit's scale once, so a scale that follows the monitor rebuilds
+   them all as the window moves: the editor's way (a density read at
+   each layout, faces made again at it, a resize swept through every
+   part) reaches every package. goreview takes either when asked.
+
+   **The crash guard** (`crash/`, and the window), after the editor's:
+   - `crash.Recover(where, onCrash)`, deferred at a goroutine's root:
+     the first panic of the process writes a report and trips a latch
+     (`Crashed()`, `Last()`); later ones are only consequences.
+   - The report: when, where, the panic, Go and the platform, the
+     app's context (`SetContext(key, value)`), the app's own sections
+     (`AddSection(title, write)`: its build, its recent log), the
+     panicking goroutine's stack, then every goroutine's. Written to
+     `SetDirectory`'s folder, the newest ten kept; with none, or when
+     it can't be, to stderr.
+   - `window.GuardCrashes()` turns the guard on: a panic in the
+     window's update or draw, the app's included, or any goroutine's
+     recovered by `crash.Recover`, puts up the crash screen in place of
+     the app. Off by default, so an app's tests still see a panic.
+   - The crash screen: plain colours and Go Mono, nothing of the theme
+     or the app's widgets, which may be what broke. What happened, and
+     where the report is; Quit, or Escape, ends the run with a
+     `*crash.Error`, so the program exits non-zero naming the report.
+   - Example: View → Crash on purpose.
+
+   As built ✅ (the crash guard): as planned. The report's first lines
+   say Go and the platform; the app's build is a section of its own, as
+   the framework has no build stamp. `Window.CrashLines` gives what the
+   screen says, for tests. A crash in the drawing shows from the next
+   frame; in the update, from the next tick. Not seen on screen yet.
 5. **The command line.** Window-framework phase 10, resumed and shaped
    by both apps: providers the app registers (actions, records, fields,
    files), each with its own sections, fuzzy matching and recent entries;
@@ -282,3 +315,5 @@ Built ahead of the phases, before the split:
   only wrapped the editor. The window keeps `OnDraw`, `LayoutScreen`,
   `EscapeStays` and the close button handed back. "Third app" records
   what the trial found.
+- v8 (2026-12-18): phase 4 split: the crash guard built (`crash/`,
+  `GuardCrashes`); the UI scale waits for a plan of its own.

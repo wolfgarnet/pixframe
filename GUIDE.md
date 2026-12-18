@@ -140,6 +140,25 @@ what replaces work, as opening another file over one being edited, and
 runs `proceed` at once when nothing is unsaved. Name the window with
 `SetTitle`, not ebiten's, so the mark follows.
 
+**Crashes** (`crash`, `GuardCrashes`): call `window.GuardCrashes()` in
+`main` and a panic in the window's update or drawing, the app's code
+included, writes a report and puts up the crash screen in place of the
+app. So does a panic in a goroutine of the app's whose root defers
+`crash.Recover(where, onCrash)`, deferred itself, not inside another
+function; `onCrash` tells what depends on it. Only the first crash of the
+process is reported; later ones go to stderr. The screen is drawn in its
+own colours and Go Mono, nothing of the theme or the app's widgets: it
+says what happened and where the report is. Escape or Quit ends the run
+with a `*crash.Error`, so `log.Fatal(err)` exits naming the report.
+`crash.SetDirectory(folder)` is where reports go, the newest ten kept;
+unset, they go to stderr. A report has the time, where, the panic, Go
+and the platform, then `crash.SetContext(key, value)`'s facts (the file
+open), `crash.AddSection(title, write)`'s sections (the app's build, its
+recent log), the stack that panicked, and every goroutine's.
+`window.Crashed()` and `CrashLines()` say what the screen shows. Leave
+the guard off in tests, where a panic should stay one; `crash.Isolate`
+gives a test that crashes on purpose a crash state of its own.
+
 **Questions:** `window.Ask(widgets.Question{Title, Text, Yes, No},
 yes)` asks over everything but a block and runs `yes` if the answer is
 yes: Enter or the first letter of Yes, or Escape or that of No for no. A

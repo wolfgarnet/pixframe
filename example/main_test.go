@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	stdimage "image"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/live"
@@ -743,4 +745,30 @@ func TestTheTurningApple(t *testing.T) {
 	example.turning.stream.Close()
 	require.NoError(t, example.window.Update())
 	assert.Nil(t, example.turning, "a stream closed is let go")
+}
+
+// TestCrashOnPurpose runs View → Crash on purpose in a guarded window: the
+// crash screen goes up in place of the app, naming the report.
+func TestCrashOnPurpose(t *testing.T) {
+	var stderr bytes.Buffer
+	t.Cleanup(crash.Isolate(t.TempDir(), &stderr))
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.window.GuardCrashes()
+	var run func()
+	for _, bar := range example.menuList() {
+		for _, item := range bar.Items {
+			if bar.Name == "&View" && item.Name == "Crash on purpose" {
+				run = item.Run
+			}
+		}
+	}
+	require.NotNil(t, run, "the View menu has it")
+	example.window.OnUpdate = func(bool) { run() }
+
+	require.NoError(t, example.window.Update())
+	require.NoError(t, example.window.Update())
+	require.True(t, example.window.Crashed())
+	assert.Contains(t, example.window.CrashLines()[2], "crashed on purpose, from the View menu")
+	assert.Contains(t, example.window.CrashLines()[4], "The report is in ")
 }

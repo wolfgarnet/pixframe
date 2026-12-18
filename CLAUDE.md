@@ -23,6 +23,8 @@ pixframe       Window: the loop, overlays, Escape, polls, blocks, effects,
                the title, unsaved work asked about before quitting, its
                questions; Action, Modifiers, Cursor, the app's icon
 atomicfile/    files written whole or not at all
+crash/         a panic at a goroutine's root as a report; the window's
+               crash screen watches it
 clip/          clipboard
 palette/       fuzzy matching for a command line
 markdown/      Markdown as coloured text (BBCode)
