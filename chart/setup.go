@@ -291,7 +291,9 @@ func FromTable(columns []table.Column, rows []table.Row, places []int, setup Set
 			if x.Time.IsZero() {
 				continue
 			}
-			placeKey = setup.Period.Start(x.Time).Format(time.RFC3339)
+			// By the calendar's day, so rows in other zones meet (see
+			// categoriesOf).
+			placeKey = setup.Period.Start(x.Time).Format(time.DateOnly)
 		case Numbers:
 			placeKey = fmt.Sprint(x.Number)
 		}

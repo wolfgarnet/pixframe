@@ -104,13 +104,17 @@ func (chart Chart) categoriesOf() ([]string, func(Point) (int, bool)) {
 		}
 		starts := chart.Period.Periods(first, last, periodLimit)
 		labels := make([]string, len(starts))
-		places := make(map[time.Time]int, len(starts))
+		// A period is known by its first day as the calendar reads it,
+		// not by its time.Time: points in other zones than the first, as
+		// summer and winter time, have other locations and instants for
+		// the same day, and would match no period.
+		places := make(map[string]int, len(starts))
 		for index, start := range starts {
 			labels[index] = chart.Period.Label(start)
-			places[start] = index
+			places[start.Format(time.DateOnly)] = index
 		}
 		return labels, func(point Point) (int, bool) {
-			at, ok := places[chart.Period.Start(point.Time)]
+			at, ok := places[chart.Period.Start(point.Time).Format(time.DateOnly)]
 			return at, ok
 		}
 	case Numbers:

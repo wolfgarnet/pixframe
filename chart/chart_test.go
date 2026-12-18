@@ -149,6 +149,23 @@ func TestEvery(t *testing.T) {
 	}
 }
 
+func TestPeriodsAcrossZones(t *testing.T) {
+	winter := time.FixedZone("CET", 3600)
+	summer := time.FixedZone("CEST", 7200)
+	chart := Chart{Kind: Bars, X: Times, Period: Month, Series: []Series{{Name: "Runs", Points: []Point{
+		{Time: time.Date(2026, 1, 10, 8, 0, 0, 0, winter), Y: 1},
+		{Time: time.Date(2026, 3, 30, 0, 30, 0, 0, summer), Y: 2}, // still March by the calendar there
+		{Time: time.Date(2026, 3, 2, 8, 0, 0, 0, time.FixedZone("CET", 3600)), Y: 4}, // CET again, another location
+	}}}}
+	labels, place := chart.categoriesOf()
+	assert.Equal(t, []string{"2026-01", "2026-02", "2026-03"}, labels)
+	for _, point := range chart.Series[0].Points {
+		at, ok := place(point)
+		require.True(t, ok, "%s falls in a period", point.Time)
+		assert.Equal(t, labels[at], point.Time.Format("2006-01"))
+	}
+}
+
 func TestPeriods(t *testing.T) {
 	moment := time.Date(2026, time.November, 17, 13, 45, 0, 0, time.UTC)
 	tests := []struct {

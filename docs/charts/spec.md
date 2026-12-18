@@ -328,3 +328,7 @@ app's own `Format`.
   Monday, as ISO 8601, labelled "2026 W53" by the ISO year and week.
   Added after Year so the others keep their numbers; the form offers
   the periods shortest first.
+- 2026-12-18: Periods are matched by the calendar day they start on, not
+  by `time.Time`: points in another zone than the first (summer and
+  winter time, as a running log's runs are) matched no period and were
+  dropped. "Show as chart" groups rows by the same day.
