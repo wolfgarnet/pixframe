@@ -229,17 +229,7 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 			continue
 		}
 		view.path.Reset()
-		view.path.MoveTo(float32(run[0].x), float32(run[0].y))
-		if view.chart.Smooth {
-			for index, control := range smoothControls(run) {
-				next := run[index+1]
-				view.path.CubicTo(float32(control[0]), float32(control[1]), float32(control[2]), float32(control[3]), float32(next.x), float32(next.y))
-			}
-		} else {
-			for _, point := range run[1:] {
-				view.path.LineTo(float32(point.x), float32(point.y))
-			}
-		}
+		linePath(&view.path, run, view.chart.Smooth)
 		if len(run) > 1 {
 			view.stroke(canvas, colour, lineWidth*scale)
 		}
@@ -255,6 +245,33 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 				vector.FillCircle(canvas, float32(point.x), float32(point.y), float32(dotRadius*scale), colour, true)
 			}
 		}
+	}
+}
+
+// linePath adds a line through a run's points to a path, each segment
+// a sub-path of its own, their round caps joining them. As one sub-path,
+// a long line that wiggles leaves holes: ebiten fills a stroke's outline
+// as a fan of triangles from its first point, counting them in 4 bits a
+// pixel, and past 15 over one pixel the count wraps and the pixel is
+// left empty.
+func linePath(path *vector.Path, run []linePoint, smooth bool) {
+	if len(run) == 1 {
+		path.MoveTo(float32(run[0].x), float32(run[0].y))
+		return
+	}
+	var controls [][4]float64
+	if smooth {
+		controls = smoothControls(run)
+	}
+	for index, point := range run[1:] {
+		from := run[index]
+		path.MoveTo(float32(from.x), float32(from.y))
+		if smooth {
+			control := controls[index]
+			path.CubicTo(float32(control[0]), float32(control[1]), float32(control[2]), float32(control[3]), float32(point.x), float32(point.y))
+			continue
+		}
+		path.LineTo(float32(point.x), float32(point.y))
 	}
 }
 

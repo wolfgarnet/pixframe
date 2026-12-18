@@ -332,3 +332,6 @@ app's own `Format`.
   by `time.Time`: points in another zone than the first (summer and
   winter time, as a running log's runs are) matched no period and were
   dropped. "Show as chart" groups rows by the same day.
+- 2026-12-18: Lines are drawn a segment a sub-path: as one, a long
+  wiggly line had holes, as ebiten counts a stroke's fan of triangles in
+  4 bits a pixel and wraps past 15.
