@@ -16,9 +16,15 @@ const (
 	Day
 	Quarter
 	Year
+	// Week starts on Monday, as ISO 8601's does. Added last, so the
+	// values before it keep their numbers.
+	Week
 )
 
-var periodNames = []string{"month", "day", "quarter", "year"}
+var periodNames = []string{"month", "day", "quarter", "year", "week"}
+
+// periodOrder is the periods shortest first, as a form offers them.
+var periodOrder = []Period{Day, Week, Month, Quarter, Year}
 
 func (period Period) String() string {
 	if period < 0 || int(period) >= len(periodNames) {
@@ -44,6 +50,9 @@ func (period Period) Start(moment time.Time) time.Time {
 	year, month, day := moment.Date()
 	switch period {
 	case Day:
+	case Week:
+		// Go's weeks start on Sunday: Monday is 0 days back, Sunday 6.
+		day -= (int(moment.Weekday()) + 6) % 7
 	case Quarter:
 		month, day = month-(month-1)%3, 1
 	case Year:
@@ -60,6 +69,8 @@ func (period Period) Next(moment time.Time) time.Time {
 	switch period {
 	case Day:
 		return start.AddDate(0, 0, 1)
+	case Week:
+		return start.AddDate(0, 0, 7)
 	case Quarter:
 		return start.AddDate(0, 3, 0)
 	case Year:
@@ -68,12 +79,16 @@ func (period Period) Next(moment time.Time) time.Time {
 	return start.AddDate(0, 1, 0)
 }
 
-// Label names the period that holds a moment: 2026-12-31, 2026-12,
-// 2026 Q4 or 2026.
+// Label names the period that holds a moment: 2026-12-31, 2026 W53,
+// 2026-12, 2026 Q4 or 2026. A week is numbered as ISO 8601 numbers it,
+// in the year that holds its Thursday, so 2027-01-01 is in 2026 W53.
 func (period Period) Label(moment time.Time) string {
 	switch period {
 	case Day:
 		return moment.Format(time.DateOnly)
+	case Week:
+		year, week := moment.ISOWeek()
+		return fmt.Sprintf("%d W%02d", year, week)
 	case Quarter:
 		return fmt.Sprintf("%d Q%d", moment.Year(), (int(moment.Month())+2)/3)
 	case Year:

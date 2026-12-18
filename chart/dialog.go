@@ -232,7 +232,7 @@ func (dialog *Dialog) openForm(start Setup) {
 		split = noSplit
 	}
 	var periods, combines []string
-	for period := Month; int(period) < len(periodNames); period++ {
+	for _, period := range periodOrder {
 		periods = append(periods, period.String())
 	}
 	combines = append(combines, combineNames...)

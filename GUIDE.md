@@ -706,8 +706,10 @@ plot to three series: past that, colours are hard to tell apart where
 points mix. Past eight series, the seven largest keep their colours
 and the rest fold into one, Other, in a quiet colour (`Fold`): a split
 by a column of many values still reads. X is `Categories` (a point's
-`Label`), `Times` (grouped by `Period`: day, month, quarter, year, every
-period from the first to the last shown) or `Numbers`. Points at one
+`Label`), `Times` (grouped by `Period`: day, week, month, quarter,
+year, every period from the first to the last shown) or `Numbers`. A
+week starts on Monday and is labelled as ISO 8601 numbers it, "2026
+W53", in the year that holds its Thursday. Points at one
 place add up, so the app can hand over rows as they are. `Format`
 writes values in tooltips, as money; the axes label their ticks
 themselves. `Horizontal` lays bars along; `Smooth` curves lines without

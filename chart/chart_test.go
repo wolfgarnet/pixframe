@@ -158,6 +158,7 @@ func TestPeriods(t *testing.T) {
 		label  string
 	}{
 		{Day, time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC), "2026-11-17"},
+		{Week, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC), "2026 W47"},
 		{Month, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "2026-11"},
 		{Quarter, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "2026 Q4"},
 		{Year, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "2026"},
@@ -172,6 +173,25 @@ func TestPeriods(t *testing.T) {
 			assert.Equal(t, test.period, parsed)
 		})
 	}
+	weeks := []struct {
+		name   string
+		moment time.Time
+		start  time.Time
+		label  string
+	}{
+		{"a Monday starts its week", time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC), "2026 W47"},
+		{"a Sunday ends it", time.Date(2026, 11, 22, 23, 59, 0, 0, time.UTC), time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC), "2026 W47"},
+		{"a week across the new year is the year of its Thursday", time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC), time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), "2026 W53"},
+		{"a week starting in the old year can be the new year's first", time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC), time.Date(2025, 12, 29, 0, 0, 0, 0, time.UTC), "2026 W01"},
+		{"in the moment's own location", time.Date(2026, 11, 16, 0, 30, 0, 0, time.FixedZone("CET", 3600)), time.Date(2026, 11, 16, 0, 0, 0, 0, time.FixedZone("CET", 3600)), "2026 W47"},
+	}
+	for _, test := range weeks {
+		t.Run(test.name, func(t *testing.T) {
+			assert.True(t, test.start.Equal(Week.Start(test.moment)), "start %s", Week.Start(test.moment))
+			assert.Equal(t, test.label, Week.Label(Week.Start(test.moment)))
+		})
+	}
+
 	_, err := ParsePeriod("fortnight")
 	assert.ErrorContains(t, err, "not a period")
 
@@ -182,6 +202,7 @@ func TestPeriods(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), starts[1])
 	assert.Equal(t, starts, Month.Periods(last, first, 100))
 	assert.Len(t, Day.Periods(first, last, 10), 10)
+	assert.Len(t, Week.Periods(first, last, 100), 10, "weeks from 2026-01-31 (W05) to 2026-04-02 (W14)")
 }
 
 func TestSummarize(t *testing.T) {

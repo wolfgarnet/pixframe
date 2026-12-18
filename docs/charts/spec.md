@@ -163,7 +163,7 @@ Both, as decided:
 | Field | Asks | Choices |
 |---|---|---|
 | Kind | Which chart | Bars, stacked bars, lines, area, scatter, box plot, donut, pie |
-| X | What runs along the bottom; for a donut the slices, for box plots the boxes | Date, text or number columns; a date by day, month, quarter or year |
+| X | What runs along the bottom; for a donut the slices, for box plots the boxes | Date, text or number columns; a date by day, week, month, quarter or year |
 | Values | What is measured, a series each | Number columns, one or more; one for a donut or pie |
 | Split by | Optional: a column whose values become series | Text columns, or none |
 | Combine | How rows on the same spot add up | Sum (default), count, average, min, max |
@@ -324,3 +324,7 @@ app's own `Format`.
   hidden series are in it. `View.IgnoreKeys` for a chart beside a
   table. Not done: naming up to four lines at their ends instead of a
   legend; the legend stays (see Later).
+- 2026-12-18: Week added as a period, asked for by a running log: from
+  Monday, as ISO 8601, labelled "2026 W53" by the ISO year and week.
+  Added after Year so the others keep their numbers; the form offers
+  the periods shortest first.

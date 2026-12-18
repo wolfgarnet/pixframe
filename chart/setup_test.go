@@ -163,7 +163,9 @@ func TestSetupJSON(t *testing.T) {
 	assert.Equal(t, setup, read)
 	assert.Error(t, json.Unmarshal([]byte(`{"kind":"radar"}`), &read))
 	assert.Error(t, json.Unmarshal([]byte(`{"combine":"median"}`), &read))
-	assert.Error(t, json.Unmarshal([]byte(`{"period":"week"}`), &read))
+	assert.Error(t, json.Unmarshal([]byte(`{"period":"fortnight"}`), &read))
+	require.NoError(t, json.Unmarshal([]byte(`{"period":"week"}`), &read))
+	assert.Equal(t, Week, read.Period)
 }
 
 func newDialog(t *testing.T) (*Dialog, *table.Table, *[]string) {
