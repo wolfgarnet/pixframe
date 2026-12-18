@@ -91,8 +91,11 @@ type example struct {
 	help   *help.Page
 	// commands is the command line: Shift Shift or Ctrl+P.
 	commands *command.Line
-	details  *detail.Stack
-	sales    *table.Table
+	// baskets are the basket each fruit was moved to, from the command
+	// line.
+	baskets map[string]string
+	details *detail.Stack
+	sales   *table.Table
 	// sold charts the sales shown, and events graphs events as they
 	// come, each in place of the table; showing says which is shown,
 	// and beside holds it.
@@ -444,13 +447,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.details = detail.New(kit)
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
-	// The command line lists what the menus do, as they are now; added
-	// last, it lies over everything.
-	result.commands = command.New(kit, result.window, command.Options{
-		Actions:     func() []pixframe.Action { return menu.Actions(result.menuList()) },
-		Placeholder: "Find an action — Enter runs it, Escape closes",
-	})
-	result.commands.Register()
+	result.makeCommands(kit)
 	result.window.AddPoll(result.pollWork)
 	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
 	undock.Handle(result.undocks, "sales", result.answerSales)
@@ -651,7 +648,7 @@ var keySections = []help.Section{
 	{Name: "Anywhere", Keys: []help.Key{
 		{Key: "? or F1", Does: "this help"},
 		{Key: "alt+letter, F10", Does: "open a menu"},
-		{Key: "shift shift, ctrl+p", Does: "the command line: find an action and run it"},
+		{Key: "shift shift, ctrl+p", Does: "the command line: find an action or a fruit, and run it"},
 		{Key: "alt", Does: "light the menu bar; then a menu's letter opens it"},
 		{Key: "esc esc", Does: "quit"},
 		{Key: "ctrl+q", Does: "quit; with unsaved notes, it asks first"},

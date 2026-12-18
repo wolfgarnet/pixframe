@@ -369,14 +369,40 @@ for a command line: a submenu's by its name and theirs ("Theme: Dark").
 **Command line** (`command`): a box over the window, the query on top
 and what matches it under it, in sections; Enter runs the entry
 selected. `command.New(kit, window, Options{Actions, Placeholder,
-RecentPath})`, then `Register()`: Shift Shift (two quick taps) or
+RecentPath, Sources})`, then `Register()`: Shift Shift (two quick taps) or
 Ctrl+P open it while no text box has the keys. Register it last, so it
 lies over the other overlays.
 - **Actions** is a func asked each time the list is built, so it gives
   what makes sense now; `menu.Actions(app.menuList())` is a start.
   Matching is fuzzy, the runes matched drawn bright, the best first.
+- **Sources** are what the app lists beside the actions, a section
+  each, in order after them: files, records, fields. `Source{Name,
+  Entries, Recall, Lead, Closed}`: `Entries(query)` gives the entries
+  for what is typed, best first, matched with `palette.Match`; nil hides
+  the section, as a source does that lists only for what is typed.
+  `Lead` puts a section before Recent, as a "go to line" for a query of
+  its own. A slow source starts its search in `Entries` when the query
+  is new, gives what it has, and calls `line.Refresh()` from a poll when
+  more came: the list is built again, the selection kept. `Closed` is
+  told when the box closes, to stop a search.
+- **Entries** (`command.Entry`): `Label`, `Hint` at the right (an
+  action's key), `Positions` matched, `Run`. `Recent` is the key one is
+  remembered by, "" for none; `Detail` shows under the list while it is
+  selected; `Stay` runs it and keeps the box open, built again; `ShowAll`
+  runs nothing and opens its section in full, the query emptied, as
+  "Show all settings" ("Expanded()" says which section is, so a source
+  can list all then). `Fit` and `Prefix` say how a long label is cut:
+  the end, the start (a path), or around the match after a prefix (a
+  line of text after its place).
+- **Picks:** `line.Pick(&command.Pick{Heading, Entries, Back})` asks for
+  one of a list, as "Move to a basket…" does: the box opens empty, the
+  heading over the entries for what is typed. Picked from an entry that
+  stays, it lies over the list it came from; with `Back`, Escape goes
+  back there, the query as it was, rather than closing. After a pick the
+  box opens next with what was typed before it.
 - **Recent:** an entry run comes first under "Recent" next time, while
-  it is still offered. `RecentPath` keeps them in a file across runs; ""
+  it is still offered: an action, or an entry a source's `Recall` gives
+  back for its key. `RecentPath` keeps them in a file across runs; ""
   keeps them while the app runs.
 - **Sections** show eight entries each while others show too, and
   "… N more", which opens that section in full; Backspace with nothing

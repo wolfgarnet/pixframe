@@ -16,6 +16,9 @@ type geometry struct {
 	input     stdimage.Rectangle
 	list      stdimage.Rectangle
 	rowHeight int
+	// detail is the row under the list for the selected entry's detail,
+	// empty when no entry has one.
+	detail stdimage.Rectangle
 }
 
 // rowAt is the row index at a point in the list, -1 outside it.
@@ -46,12 +49,18 @@ func (line *Line) geometry() geometry {
 	rows := max(1, min(len(line.rows), shownRows))
 	input := stdimage.Rect(x+padding, y+padding, x+width-padding, y+padding+inputHeight)
 	list := stdimage.Rect(x+padding, input.Max.Y+padding, x+width-padding, input.Max.Y+padding+rows*rowHeight)
-	return geometry{
-		box:       stdimage.Rect(x, y, x+width, list.Max.Y+padding),
-		input:     input,
-		list:      list,
-		rowHeight: rowHeight,
+	placed := geometry{input: input, list: list, rowHeight: rowHeight}
+	bottom := list.Max.Y
+	for _, row := range line.rows {
+		if row.Detail != "" {
+			// Kept while any entry has one, so the box doesn't jump.
+			placed.detail = stdimage.Rect(list.Min.X, list.Max.Y, list.Max.X, list.Max.Y+rowHeight)
+			bottom = placed.detail.Max.Y
+			break
+		}
 	}
+	placed.box = stdimage.Rect(x, y, x+width, bottom+padding)
+	return placed
 }
 
 // Draw draws the box over everything, the window shaded under it.
@@ -73,6 +82,7 @@ func (line *Line) Draw(screen *ebiten.Image) {
 
 	face := *line.kit.MonoFace()
 	characterWidth := text.Advance("x", face)
+	line.drawDetail(screen, geometry, face, characterWidth)
 	list := geometry.list
 	// Rows are drawn clipped to the list, whatever their text.
 	clipped := screen.SubImage(list.Inset(-1)).(*ebiten.Image)
@@ -129,6 +139,23 @@ func (line *Line) Draw(screen *ebiten.Image) {
 		offset := float64(list.Dy()) * float64(line.top) / float64(len(line.rows))
 		vector.FillRect(screen, float32(list.Max.X)+border, float32(float64(list.Min.Y)+offset), 2*border, float32(height), theme.ScrollThumb, false)
 	}
+}
+
+// drawDetail draws the selected entry's detail under the list, dim, cut
+// to fit.
+func (line *Line) drawDetail(screen *ebiten.Image, geometry geometry, face text.Face, characterWidth float64) {
+	if geometry.detail.Empty() || line.selected < 0 || line.selected >= len(line.rows) {
+		return
+	}
+	detail := line.rows[line.selected].Detail
+	if detail == "" {
+		return
+	}
+	padding := 8 * line.kit.Factor()
+	columns := int((float64(geometry.detail.Dx()) - 2*padding) / characterWidth)
+	shown, _ := fitLabel(detail, nil, columns, FitEnd, 0)
+	top := float64(geometry.detail.Min.Y) + (float64(geometry.rowHeight)-line.lineHeight())/2
+	drawText(screen, shown, face, float64(geometry.detail.Min.X)+padding/2, top, line.kit.Theme.Dim)
 }
 
 func drawText(screen *ebiten.Image, value string, face text.Face, x float64, y float64, colour color.Color) {

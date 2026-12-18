@@ -1,6 +1,7 @@
 package command
 
 import (
+	"fmt"
 	stdimage "image"
 	"path/filepath"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/palette"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -231,4 +233,171 @@ func TestTheLineDraws(t *testing.T) {
 	line.Draw(screen)
 	line.SetQuery("nothing like it")
 	line.Draw(screen)
+}
+
+// fruitSource lists fruit that match, remembered by name, and notes when
+// the box closed.
+func fruitSource(names []string, closed *int) Source {
+	entry := func(name string) Entry {
+		return Entry{Label: name, Recent: "fruit:" + name, Detail: "a fruit called " + name, Run: func() {}}
+	}
+	return Source{
+		Name: "Fruit",
+		Entries: func(query string) []Entry {
+			if query == "" {
+				return nil
+			}
+			var found []Entry
+			for _, name := range names {
+				if _, positions, ok := palette.Match(query, name); ok {
+					one := entry(name)
+					one.Positions = positions
+					found = append(found, one)
+				}
+			}
+			return found
+		},
+		Recall: func(key string) (Entry, bool) {
+			for _, name := range names {
+				if key == "fruit:"+name {
+					return entry(name), true
+				}
+			}
+			return Entry{}, false
+		},
+		Closed: func() { *closed++ },
+	}
+}
+
+func TestSources(t *testing.T) {
+	test := newTestLine(t, "", "Open a file", "Quit")
+	closed := 0
+	goTo := Source{Name: "Go to", Lead: true, Entries: func(query string) []Entry {
+		if query == ":4" {
+			return []Entry{{Label: "Line 4", Run: func() {}}}
+		}
+		return nil
+	}}
+	test.line.options.Sources = []Source{fruitSource([]string{"apple", "apricot", "fig"}, &closed), goTo}
+	line := test.line
+	line.Open()
+	assert.Equal(t, []string{"[Actions]", "Open a file", "Quit"}, labels(line), "a source can list nothing for nothing typed")
+
+	line.SetQuery("ap")
+	assert.Equal(t, []string{"[Fruit]", "apple", "apricot"}, labels(line), "after the actions")
+	line.SetQuery(":4")
+	assert.Equal(t, []string{"[Go to]", "Line 4"}, labels(line), "a leading source first")
+
+	line.SetQuery("apri")
+	line.RunSelected()
+	assert.Equal(t, 1, closed, "told the box closed")
+	line.Open()
+	line.SetQuery("ap")
+	assert.Equal(t, []string{"[Recent]", "apricot", "[Fruit]", "apple"}, labels(line), "recalled, and not twice")
+	assert.Equal(t, "fruit:apricot", line.rows[1].Recent, "remembered again by its key")
+}
+
+func TestTheDetailLine(t *testing.T) {
+	test := newTestLine(t, "", "Quit")
+	closed := 0
+	test.line.options.Sources = []Source{fruitSource([]string{"apple"}, &closed)}
+	line := test.line
+	line.Open()
+	assert.True(t, line.geometry().detail.Empty(), "no entry has one")
+	line.SetQuery("a")
+	geometry := line.geometry()
+	assert.False(t, geometry.detail.Empty())
+	assert.Equal(t, geometry.list.Max.Y, geometry.detail.Min.Y, "under the list")
+	assert.GreaterOrEqual(t, geometry.box.Max.Y, geometry.detail.Max.Y)
+	line.Draw(ebiten.NewImage(1000, 700))
+}
+
+func TestShowAllAndStay(t *testing.T) {
+	test := newTestLine(t, "", "Quit")
+	count := 0
+	settings := Source{Name: "Settings", Entries: func(query string) []Entry {
+		if query == "" && test.line.Expanded() != "Settings" {
+			return nil
+		}
+		if query != "" && test.line.Expanded() != "Settings" {
+			return []Entry{{Label: "Show all settings", ShowAll: true}}
+		}
+		return []Entry{
+			{Label: fmt.Sprintf("Counted %d", count), Stay: true, Run: func() { count++ }},
+			{Label: "Width"},
+		}
+	}}
+	test.line.options.Sources = []Source{settings}
+	line := test.line
+	line.Open()
+	line.SetQuery("set")
+	require.Equal(t, "Show all settings", line.Selected())
+	line.RunSelected()
+	assert.Empty(t, line.Query(), "the query emptied")
+	assert.Equal(t, []string{"[Settings]", "Counted 0", "Width"}, labels(line))
+
+	line.RunSelected()
+	assert.True(t, line.IsOpen(), "it stays")
+	assert.Equal(t, 1, count)
+	assert.Equal(t, "Counted 1", labels(line)[1], "built again")
+}
+
+func TestPicks(t *testing.T) {
+	test := newTestLine(t, "", "Quit")
+	line := test.line
+	var moved string
+	baskets := func(typed string) []Entry {
+		var found []Entry
+		for _, name := range []string{"Left basket", "Right basket"} {
+			if _, positions, ok := palette.Match(typed, name); ok {
+				found = append(found, Entry{Label: name, Positions: positions, Run: func() { moved = name }})
+			}
+		}
+		return found
+	}
+	line.Open()
+	line.SetQuery("qu")
+	line.Close()
+	line.lastQuery = "qu"
+	line.Pick(&Pick{Heading: "Move apple to…", Entries: baskets})
+	assert.True(t, line.IsOpen())
+	assert.Equal(t, []string{"[Move apple to…]", "Left basket", "Right basket"}, labels(line))
+	line.SetQuery("right")
+	line.RunSelected()
+	assert.Equal(t, "Right basket", moved)
+	assert.False(t, line.IsOpen())
+	line.Open()
+	assert.Equal(t, "qu", line.Query(), "a pick is no search to come back to")
+	assert.Nil(t, line.Picking())
+
+	// A pick from an entry that stays lies over the list, and Escape
+	// with Back goes back to it.
+	line.SetQuery("qu")
+	line.Pick(&Pick{Heading: "Set width", Entries: baskets, Back: true})
+	line.SetQuery("left")
+	line.back()
+	assert.Nil(t, line.Picking())
+	assert.Equal(t, "qu", line.Query())
+	assert.Equal(t, []string{"[Actions]", "Quit"}, labels(line))
+}
+
+func TestRefreshKeepsTheSelection(t *testing.T) {
+	test := newTestLine(t, "", "Quit")
+	found := []string{"apple", "apricot"}
+	test.line.options.Sources = []Source{{Name: "Slow", Entries: func(query string) []Entry {
+		var entries []Entry
+		for _, name := range found {
+			entries = append(entries, Entry{Label: name, Run: func() {}})
+		}
+		return entries
+	}}}
+	line := test.line
+	line.Open()
+	line.SetQuery("ap")
+	line.move(1)
+	require.Equal(t, "apricot", line.Selected())
+	found = []string{"ape", "apple", "apricot"}
+	line.Refresh()
+	assert.Equal(t, "apricot", line.Selected(), "more came: the selection stays")
+	assert.Len(t, line.rows, 4)
 }

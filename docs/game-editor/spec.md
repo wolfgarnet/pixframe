@@ -320,6 +320,20 @@ repository. Phase 3 is a gate, as the second app's was.
    View → Find an action… opens it too. Ported from goreview with its
    tests: the double tap, label fitting. As goreview's, a page's move
    wraps round a list shorter than a page.
+
+   Phase 5-2 as built ✅: `Options.Sources`, each `Source{Name, Entries,
+   Recall, Lead, Closed}`; `Refresh` for a slow one, the selection kept;
+   entries a source gives are left out of its section while under
+   Recent. Entries gained `Detail` (a row under the list, kept while any
+   entry has one), `Stay` and `ShowAll`, which goreview's settings need
+   ("Show all settings", a value set without closing). Picks are
+   general: `Pick{Heading, Entries, Back}`, stacked, so goreview's
+   setting edit is a pick with `Back`, and "Move to group…" one
+   without; `Picking()` and `Expanded()` for a source to ask. The
+   example lists its fruit as a source (recalled when recent, a detail
+   each) and moves the fruit picked to a basket by a pick, a new one by
+   the name typed; it leaves its Fruit submenu out of the actions, as
+   the source lists them.
 6. **The property grid.** An editable sheet of typed rows, non-modal,
    beside `detail` (read-only) and `form` (modal):
    - rows of a kind (text, number, duration, choice, yes/no, list,
@@ -472,3 +486,4 @@ Built ahead of the phases, before the split:
   reaches through wrappers; panes and the editor rescale.
 - v13 (2026-12-18): plan for phase 5, the command line, in three.
 - v14 (2026-12-18): phase 5-1 built: the box, in `command/`.
+- v15 (2026-12-18): phase 5-2 built: sources, the detail line, picks.

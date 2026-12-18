@@ -49,6 +49,50 @@ type Entry struct {
 	// FitMatch keeps.
 	Fit    Fit
 	Prefix int
+	// Detail shows under the list while the entry is selected, dim.
+	Detail string
+	// Stay keeps the box open after the entry runs, the list built again:
+	// for an entry that opens a pick, or changes what is listed.
+	Stay bool
+	// ShowAll makes the entry a way into its section: it runs nothing,
+	// and opens the section in full, the query emptied.
+	ShowAll bool
+}
+
+// Source is a section of what the app lists, beside the actions: files,
+// records, fields.
+type Source struct {
+	// Name is the section's heading.
+	Name string
+	// Entries are the entries for what is typed, best first; nil hides
+	// the section. A slow source starts its search here when the query
+	// is new, gives what it has so far, and calls Refresh when more came.
+	Entries func(query string) []Entry
+	// Recall is the entry a key remembered stands for, for the Recent
+	// section; false when it is gone or not possible now. Nil for a
+	// source whose entries are not remembered.
+	Recall func(key string) (Entry, bool)
+	// Lead puts the section before Recent, as a "go to line" that shows
+	// only for a query of its own.
+	Lead bool
+	// Closed is told when the box closes, so a slow search can stop.
+	Closed func()
+}
+
+// Pick asks in the box for one of a list, as "Move to group…" asks for a
+// group: the heading says what for, and Entries gives the rows for what
+// is typed.
+type Pick struct {
+	Heading string
+	Entries func(typed string) []Entry
+	// Back has Escape go back to where the pick began, the query as it
+	// was, rather than close the box.
+	Back bool
+	// from is the query before the pick, and expanded the section then
+	// in full; under is the pick it was made from, nil for the list.
+	from     string
+	expanded string
+	under    *Pick
 }
 
 // Options are what the app gives the command line.
@@ -61,6 +105,9 @@ type Options struct {
 	// RecentPath is the file the entries run are remembered in, across
 	// runs; "" keeps them while the app runs.
 	RecentPath string
+	// Sources are the sections after the actions, in order; those with
+	// Lead come first.
+	Sources []Source
 }
 
 // Line is the command line: a box over the window, the query on top and
@@ -91,6 +138,8 @@ type Line struct {
 	// lastQuery is what was typed for the last entry run: the box opens
 	// with it, selected, so Enter runs it again and typing replaces it.
 	lastQuery string
+	// picking asks for one of a list instead of anything, nil for none.
+	picking *Pick
 }
 
 // row is an entry, a section's heading, or "… N more".
@@ -167,7 +216,7 @@ func (line *Line) IsOpen() bool { return line.open }
 // Open opens the box with what was typed last, selected, so typing
 // replaces it; recent entries first.
 func (line *Line) Open() {
-	line.open, line.expanded, line.pressed = true, "", -1
+	line.open, line.expanded, line.pressed, line.picking = true, "", -1, nil
 	line.input.SetText(line.lastQuery)
 	line.input.Text().SelectAll()
 	line.input.Focus(true)
@@ -177,9 +226,59 @@ func (line *Line) Open() {
 
 // Close closes the box.
 func (line *Line) Close() {
-	line.open = false
+	if !line.open {
+		return
+	}
+	line.open, line.picking = false, nil
 	line.input.Focus(false)
+	for _, source := range line.options.Sources {
+		if source.Closed != nil {
+			source.Closed()
+		}
+	}
 }
+
+// Pick asks for one of a list in the box, opening it, the query empty.
+// Picked from an entry with Stay, the pick lies over the list, or the
+// pick, it was made from.
+func (line *Line) Pick(pick *Pick) {
+	if !line.open {
+		line.Open()
+		pick.from, pick.under = line.lastQuery, nil
+	} else {
+		pick.from, pick.under = line.input.GetText(), line.picking
+	}
+	pick.expanded = line.expanded
+	line.picking = pick
+	line.expanded = ""
+	line.input.SetText("")
+	line.build()
+}
+
+// back leaves a pick for what it was made from, the query as it was.
+func (line *Line) back() {
+	pick := line.picking
+	line.picking = pick.under
+	line.expanded = pick.expanded
+	line.input.SetText(pick.from)
+	line.build()
+}
+
+// Picking is the pick being asked, nil for none.
+func (line *Line) Picking() *Pick { return line.picking }
+
+// Refresh builds the list again while the box is open, as when a slow
+// source has more; the selection stays on its entry. Call it on the
+// window's goroutine, from a poll.
+func (line *Line) Refresh() {
+	if line.open {
+		line.build()
+	}
+}
+
+// Expanded is the section shown in full, "" for none: a source that lists
+// nothing for an empty query lists all of it then.
+func (line *Line) Expanded() string { return line.expanded }
 
 // Query is what is typed.
 func (line *Line) Query() string { return line.input.GetText() }
@@ -247,6 +346,15 @@ func (line *Line) build() {
 		kept = line.rows[line.selected]
 	}
 	line.query, line.built = query, true
+	if line.picking != nil {
+		line.rows = []*row{{heading: true, Entry: Entry{Label: line.picking.Heading}}}
+		for _, entry := range line.picking.Entries(query) {
+			line.rows = append(line.rows, &row{Entry: entry})
+		}
+		line.selected, line.top = -1, 0
+		line.reselect(kept)
+		return
+	}
 
 	var actions []pixframe.Action
 	if line.options.Actions != nil {
@@ -264,14 +372,27 @@ func (line *Line) build() {
 	var recent []Entry
 	inRecent := map[string]bool{}
 	for _, key := range line.recent {
-		action, ok := byKey[key]
+		if action, ok := byKey[key]; ok {
+			if entry, _, matches := actionEntry(action); matches {
+				recent = append(recent, entry)
+				inRecent[key] = true
+			}
+			continue
+		}
+		entry, ok := line.recall(key)
 		if !ok {
 			continue // not possible now, or gone: left out, not forgotten
 		}
-		if entry, _, matches := actionEntry(action); matches {
-			recent = append(recent, entry)
-			inRecent[key] = true
+		_, positions, matches := palette.Match(query, entry.Label)
+		if !matches {
+			continue
 		}
+		if query != "" {
+			entry.Positions = positions
+		}
+		entry.Recent = key
+		recent = append(recent, entry)
+		inRecent[key] = true
 	}
 
 	type scored struct {
@@ -295,8 +416,43 @@ func (line *Line) build() {
 		listed = append(listed, one.entry)
 	}
 
-	line.fill([]section{{SectionRecent, recent}, {SectionActions, listed}})
+	var leading, trailing []section
+	for _, source := range line.options.Sources {
+		var entries []Entry
+		for _, entry := range source.Entries(query) {
+			if entry.Recent == "" || !inRecent[entry.Recent] {
+				entries = append(entries, entry)
+			}
+		}
+		if source.Lead {
+			leading = append(leading, section{source.Name, entries})
+		} else {
+			trailing = append(trailing, section{source.Name, entries})
+		}
+	}
+	sections := append(leading, section{SectionRecent, recent}, section{SectionActions, listed})
+	line.fill(append(sections, trailing...))
 	line.selected, line.top = -1, 0
+	line.reselect(kept)
+}
+
+// recall is the entry a key remembered stands for, from the first source
+// that knows it.
+func (line *Line) recall(key string) (Entry, bool) {
+	for _, source := range line.options.Sources {
+		if source.Recall == nil {
+			continue
+		}
+		if entry, ok := source.Recall(key); ok {
+			return entry, true
+		}
+	}
+	return Entry{}, false
+}
+
+// reselect selects the row kept from before when it is still listed, or
+// else the first.
+func (line *Line) reselect(kept *row) {
 	if kept != nil {
 		for index, row := range line.rows {
 			if row.section == kept.section && row.Label == kept.Label && !row.heading {
@@ -423,15 +579,33 @@ func (line *Line) run() {
 		return
 	}
 	row := line.rows[line.selected]
-	if row.more > 0 {
+	if row.more > 0 || row.ShowAll {
 		line.expanded = row.section
+		if row.ShowAll {
+			line.input.SetText("")
+		}
 		line.build()
 		return
 	}
 	if row.Run == nil {
 		return
 	}
-	line.lastQuery = line.query
+	if row.Stay {
+		row.Run()
+		if line.open {
+			line.Refresh()
+		}
+		return
+	}
+	if line.picking != nil {
+		// A pick is no search to come back to: what was typed before it is.
+		line.lastQuery = line.picking.from
+		for under := line.picking.under; under != nil; under = under.under {
+			line.lastQuery = under.from
+		}
+	} else {
+		line.lastQuery = line.query
+	}
 	line.Close()
 	if row.Recent != "" {
 		line.remember(row.Recent)
@@ -455,7 +629,11 @@ func (line *Line) remember(key string) {
 func (line *Line) Update() {
 	line.tick++
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		line.Close()
+		if line.picking != nil && line.picking.Back {
+			line.back()
+		} else {
+			line.Close()
+		}
 		return
 	}
 	geometry := line.geometry()

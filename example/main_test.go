@@ -805,17 +805,54 @@ func TestTheWholeExampleFollowsTheScale(t *testing.T) {
 }
 
 // TestTheCommandLineFindsWhatTheMenusDo: the command line lists the menus'
-// actions, a submenu's by its name, and runs the one found.
+// actions, and runs the one found.
 func TestTheCommandLineFindsWhatTheMenusDo(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
 	example.commands.Open()
 	require.True(t, example.commands.IsOpen())
 	require.NotNil(t, example.window.TopOverlay())
-	example.commands.SetQuery("fruit: cherry")
+	example.commands.SetQuery("alert")
 	require.NoError(t, example.window.Update())
-	assert.Equal(t, "Fruit: cherry", example.commands.Selected())
+	assert.Equal(t, "Alert", example.commands.Selected())
 	example.commands.RunSelected()
 	assert.False(t, example.commands.IsOpen())
-	assert.Equal(t, "cherry", example.list.SelectedEntry())
+	assert.True(t, example.status.Alert)
+}
+
+// TestTheCommandLineFindsFruitAndMovesIt: a fruit typed is found in its
+// own section and picked; then a basket is picked for it, a new one by
+// the name typed.
+func TestTheCommandLineFindsFruitAndMovesIt(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	line := example.commands
+	line.Open()
+	line.SetQuery("damson")
+	assert.Equal(t, "damson", line.Selected())
+	line.RunSelected()
+	assert.Equal(t, "damson", example.list.SelectedEntry())
+
+	line.Open()
+	line.SetQuery("move the fruit")
+	assert.Equal(t, "Move the fruit picked to a basket…", line.Selected())
+	line.RunSelected()
+	require.NotNil(t, line.Picking(), "it asks for a basket")
+	assert.Equal(t, "Move the damson to…", line.Picking().Heading)
+	line.SetQuery("Top shelf")
+	assert.Equal(t, "New basket: Top shelf", line.Selected())
+	line.RunSelected()
+	assert.False(t, line.IsOpen())
+	assert.Equal(t, "Top shelf", example.baskets["damson"])
+	assert.Equal(t, "The damson is in the Top shelf", example.window.Notices.Notice())
+
+	line.Open()
+	line.SetQuery("")
+	assert.Equal(t, "Move the fruit picked to a basket…", line.Selected(), "the last run first")
+	line.Close()
+	line.Open()
+	line.SetQuery("dam")
+	assert.Equal(t, "damson", line.Selected(), "the fruit run is recent, recalled from its source")
+	line.SetQuery("Fruit: ")
+	assert.Empty(t, line.Selected(), "not the Fruit submenu too")
 }
