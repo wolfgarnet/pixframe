@@ -283,6 +283,10 @@ func abs(value int) int {
 // none.
 func (view *View) Hovered() (int, int) { return view.hovered.index, view.hovered.series }
 
+// LegendHovered is the series whose legend entry the mouse is on, -1 for
+// none: for a host to say more of the series than its name.
+func (view *View) LegendHovered() int { return view.legendHovered }
+
 // reach is how near the mouse must come to a mark to be on it.
 func (view *View) reach() float64 { return 8 * view.kit.Factor() }
 

@@ -378,3 +378,17 @@ func TestDoubleClick(t *testing.T) {
 	view.Pointer(inside, false)
 	assert.Equal(t, 1, doubled, "moving isn't clicking")
 }
+
+func TestLegendHovered(t *testing.T) {
+	view := newView(t, &look.Dark)
+	chart := Chart{Kind: Bars}
+	for _, name := range []string{"Ada", "Bob"} {
+		chart.Series = append(chart.Series, Series{Name: name, Points: []Point{{Label: "a", Y: 1}}})
+	}
+	view.SetChart(chart)
+	entry := view.layout().legend[1].area
+	view.Pointer(stdimage.Pt(int((entry.left+entry.right)/2), int((entry.top+entry.bottom)/2)), false)
+	assert.Equal(t, 1, view.LegendHovered())
+	view.Pointer(stdimage.Pt(-5, -5), false)
+	assert.Equal(t, -1, view.LegendHovered())
+}
