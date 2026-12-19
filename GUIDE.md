@@ -1053,7 +1053,9 @@ written whole or not at all), `notice`, `fonts`.
 - **A hidden widget still takes space in a grid.** Add and remove rows
   instead. A widget removed keeps its last place, and so still takes
   the mouse and a table's Escape there: give it `SetLocation(image.Rectangle{})`
-  as it goes.
+  as it goes. A table given no place also stops typing its filter (the
+  filter stays), so it doesn't hold the window's keys from a page not
+  shown.
 - **A `List` asks for the height of every entry.** Wrap it in
   `widgets.FixedHeight`.
 - **The UI's update doesn't run while an overlay is open,** so widgets

@@ -144,6 +144,11 @@ func (table *Table) GetWidget() *widget.Widget { return table.widget }
 func (table *Table) SetLocation(rect stdimage.Rectangle) {
 	table.widget.Rect = rect
 	table.fitBars()
+	if rect.Empty() {
+		// Swapped out of the layout, it stops typing its filter, keeping
+		// it: else it would hold the window's keys from a page not shown.
+		table.filtering = false
+	}
 }
 
 // PreferredSize is part of ebitenui's widget interface: as large as the

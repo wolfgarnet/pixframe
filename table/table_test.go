@@ -1008,3 +1008,19 @@ func TestTips(t *testing.T) {
 	table.Render(screen)
 	widget.RenderDeferred(screen)
 }
+
+// A table swapped out of the layout while its filter is typed stops
+// typing it, keeping the filter: else it would hold the window's keys
+// from a page not shown.
+func TestHiddenTableLeavesTheKeys(t *testing.T) {
+	table, _, _ := testTable(t)
+	var window pixframe.Window
+	table.Register(&window)
+	table.StartFilter()
+	table.SetFilter("red")
+	require.True(t, window.TakesKeys())
+	table.SetLocation(stdimage.Rectangle{})
+	assert.False(t, window.TakesKeys())
+	assert.Equal(t, "red", table.Filter(), "the filter kept")
+	assert.Len(t, table.Shown(), 2)
+}
