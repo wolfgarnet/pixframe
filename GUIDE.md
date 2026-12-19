@@ -696,7 +696,9 @@ marks grow in over a third of a second; set `View.Still` for none.
 
 The mouse, or ← → and ↑ ↓, picks a place, point or slice, and the
 tooltip gives its numbers; a point's `Link` opens through
-`View.OnLink` on a click or Enter. From a table, a place in a column
+`View.OnLink` on a click or Enter. `View.OnDoubleClick` is a double
+click off the legend, for an app to open the chart larger or undocked
+(`host.OpenChart`); the first click does what a click does. From a table, a place in a column
 with `Link` links as its cells do. `t` shows the chart's numbers as a
 table in its place, which sorts, filters, marks and copies as any;
 `View.Table()` gives it to an export dialog. Escape goes from the

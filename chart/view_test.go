@@ -342,3 +342,39 @@ func TestViewRenders(t *testing.T) {
 		}
 	}
 }
+
+func TestDoubleClick(t *testing.T) {
+	view := newView(t, &look.Dark)
+	view.SetChart(accounts(Lines))
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	view.now = func() time.Time { return now }
+	doubled := 0
+	view.OnDoubleClick = func() { doubled++ }
+	inside := stdimage.Pt(300, 200)
+	click := func(point stdimage.Point, after time.Duration) {
+		now = now.Add(after)
+		view.Pointer(point, true)
+	}
+
+	click(inside, 0)
+	click(inside.Add(stdimage.Pt(2, 1)), 200*time.Millisecond)
+	assert.Equal(t, 1, doubled, "two clicks close together")
+	click(inside, 100*time.Millisecond)
+	assert.Equal(t, 1, doubled, "a third starts again")
+
+	click(inside, time.Second)
+	click(inside, 600*time.Millisecond)
+	assert.Equal(t, 1, doubled, "too slow")
+	click(inside.Add(stdimage.Pt(40, 0)), 100*time.Millisecond)
+	assert.Equal(t, 1, doubled, "too far apart")
+
+	entry := view.layout().legend[0].area
+	legend := stdimage.Pt(int(entry.left)+2, int(entry.top)+2)
+	click(legend, time.Second)
+	click(legend, 100*time.Millisecond)
+	assert.Equal(t, 1, doubled, "the legend's clicks hide and show")
+	view.SetHidden(0, false)
+
+	view.Pointer(inside, false)
+	assert.Equal(t, 1, doubled, "moving isn't clicking")
+}

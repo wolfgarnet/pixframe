@@ -34,6 +34,13 @@ type View struct {
 	// IgnoreKeys leaves the keys to others: for a chart shown beside a
 	// table, which takes the same keys.
 	IgnoreKeys bool
+	// OnDoubleClick, when set, is a double click on the chart, off its
+	// legend: to open it larger, or in a window of its own. The first
+	// click does what a click does.
+	OnDoubleClick func()
+	// lastClick is when and where the last click was, for a double click.
+	lastClick   time.Time
+	lastClickAt stdimage.Point
 	// keyed says the pick was made by keys, so the mouse keeps it until
 	// it moves.
 	keyed bool
@@ -238,7 +245,38 @@ func (view *View) Pointer(point stdimage.Point, released bool) {
 	view.hovered = laid.hoverAt(view.data, x, y, view.reach())
 	if released && view.legendHovered < 0 {
 		view.open(view.hovered)
+		view.clicked(point)
 	}
+}
+
+// doubleClick is the longest between the clicks of a double click, and
+// doubleClickReach how far apart they may be, in pixels at scale 1.
+const (
+	doubleClick      = 500 * time.Millisecond
+	doubleClickReach = 4
+)
+
+// clicked calls OnDoubleClick when a click follows one near it soon.
+func (view *View) clicked(point stdimage.Point) {
+	if view.OnDoubleClick == nil {
+		return
+	}
+	now := view.clock()
+	reach := int(doubleClickReach*view.kit.Factor()) + 1
+	near := abs(point.X-view.lastClickAt.X) <= reach && abs(point.Y-view.lastClickAt.Y) <= reach
+	if !view.lastClick.IsZero() && near && now.Sub(view.lastClick) <= doubleClick {
+		view.lastClick = time.Time{} // a third click starts again
+		view.OnDoubleClick()
+		return
+	}
+	view.lastClick, view.lastClickAt = now, point
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
 }
 
 // Hovered is the place along X and the series the mouse is on, -1 for

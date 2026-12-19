@@ -335,3 +335,5 @@ app's own `Format`.
 - 2026-12-18: Lines are drawn a segment a sub-path: as one, a long
   wiggly line had holes, as ebiten counts a stroke's fan of triangles in
   4 bits a pixel and wraps past 15.
+- 2026-12-19: `View.OnDoubleClick`: a double click off the legend, for
+  the app to open the chart in a window of its own.
