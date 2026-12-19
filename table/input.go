@@ -1,14 +1,18 @@
 package table
 
 import (
+	"fmt"
 	stdimage "image"
 	"math"
 	"slices"
+	"strconv"
+	"time"
 	"unicode"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/notice"
@@ -155,10 +159,47 @@ func (table *Table) Update(updateObject *widget.UpdateObject) {
 	table.widget.Update(updateObject)
 	table.tick()
 	if table.window != nil && table.window.TakesKeys() && !table.filtering {
+		table.tip.Hover("", "", stdimage.Point{}, table.clock())
 		return
 	}
 	table.watchKeys()
 	table.watchMouse()
+	on, label := table.tipAt(table.pointer.point)
+	table.tip.Hover(on, label, table.pointer.point, table.clock())
+}
+
+// tipAt is what has a tip at a point, and the tip: a column's name, or an
+// open field's label; "" for none, or while a drag is on.
+func (table *Table) tipAt(point stdimage.Point) (string, string) {
+	if !point.In(table.widget.Rect) || table.covered(point) || table.pointer.dragging || table.pointer.resizing >= 0 ||
+		table.onColumnsIcon(point) || table.edgeAt(point) >= 0 {
+		return "", ""
+	}
+	if table.inHeader(point) {
+		if column := table.columnAt(point); column >= 0 {
+			return "column " + strconv.Itoa(column), table.columns[column].Tip
+		}
+		return "", ""
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 || table.lines[at].kind != detailLine || !table.lines[at].first {
+		return "", ""
+	}
+	current := table.lines[at]
+	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left + table.padding()
+	label := text.Advance(cut(current.field.Label, current.labels-labelGap), *table.face)
+	if x := float64(point.X); x < origin || x >= origin+label {
+		return "", ""
+	}
+	return fmt.Sprintf("field %d %d", current.row, current.fieldIndex), current.field.Tip
+}
+
+// clock is the time now.
+func (table *Table) clock() time.Time {
+	if table.now != nil {
+		return table.now()
+	}
+	return time.Now()
 }
 
 // watchKeys reads this tick's keys.

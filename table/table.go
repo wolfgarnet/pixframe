@@ -61,6 +61,9 @@ type Column struct {
 	// decimals as the cells have. A func, it doesn't cross to an undocked
 	// window, whose sums are written plainly.
 	Format func(sum float64) string
+	// Tip, when set, says what the column is, as a tooltip while the
+	// mouse rests on its name.
+	Tip string
 }
 
 // Cell is a value as shown, and what it sorts and adds by: Number for the
@@ -136,6 +139,11 @@ type Table struct {
 	// window gives the table its keys only when nothing else takes them,
 	// and its notices say what was copied.
 	window *pixframe.Window
+
+	// tip is the tooltip of the column name or open field's label under
+	// the mouse; now is the time, for its wait, nil for the clock's.
+	tip widgets.Tip
+	now func() time.Time
 
 	widget  *widget.Widget
 	kit     widgets.Kit

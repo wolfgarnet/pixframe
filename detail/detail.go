@@ -42,6 +42,9 @@ type Field struct {
 	Link  *Link
 	Out   string
 	Copy  bool
+	// Tip, when set, says what the field is, as a tooltip while the mouse
+	// rests on its label in a table's open row.
+	Tip string
 }
 
 // OutValue is the value the field is copied as.

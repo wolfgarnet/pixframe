@@ -2,6 +2,7 @@ package table
 
 import (
 	"fmt"
+	"github.com/ebitenui/ebitenui/widget"
 	stdimage "image"
 	"image/color"
 	"strings"
@@ -956,4 +957,54 @@ func TestWhatIsDrawnFollowsTheScale(t *testing.T) {
 	scaling.Set(2)
 	assert.Equal(t, 16.0, table.padding())
 	assert.Equal(t, 2, table.barSize()/max(1, New(widgets.Kit{Theme: &theme, Scale: 1}, testColumns).barSize()), "bars too")
+}
+
+// A column's name and an open field's label show their tips once the
+// mouse has rested on them; a value, a name without a tip and the edge
+// between names show none.
+func TestTips(t *testing.T) {
+	table, _, _ := testTable(t)
+	columns := append([]Column{}, testColumns...)
+	columns[0].Tip = "Who it is"
+	table.columns = columns
+	table.SetRows([]Row{{Cells: []Cell{TextCell("someone")}, Detail: func() []detail.Field {
+		return []detail.Field{{Label: "Full ID", Value: "e1", Tip: "The whole ID"}, {Label: "Team", Value: "Red"}}
+	}}})
+	table.Expand(0, true)
+	height := int(table.lineHeight())
+	left := int(table.gutter() + table.padding())
+
+	_, onName := table.tipAt(stdimage.Pt(left, height/2))
+	assert.Equal(t, "Who it is", onName)
+	_, start := table.columnSpan(1)
+	_, onOther := table.tipAt(stdimage.Pt(int(table.gutter()+start)+5, height/2))
+	assert.Empty(t, onOther, "a column without a tip")
+
+	fieldLine := 2*height + height/2 // the names, the row, then the first field
+	on, onLabel := table.tipAt(stdimage.Pt(left+2, fieldLine))
+	assert.Equal(t, "The whole ID", onLabel)
+	valueX := left + int(float64(table.lines[1].labels)*table.character()) + 2
+	_, onValue := table.tipAt(stdimage.Pt(valueX, fieldLine))
+	assert.Empty(t, onValue, "the value is not the label")
+	_, onTeam := table.tipAt(stdimage.Pt(left+2, fieldLine+height))
+	assert.Empty(t, onTeam, "a field without a tip")
+
+	// The wait, and starting it again on something else.
+	began := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var tip widgets.Tip
+	tip.Hover(on, onLabel, stdimage.Pt(left+2, fieldLine), began)
+	assert.Empty(t, tip.Shown(began.Add(widgets.TooltipDelay/2)))
+	tip.Hover(on, onLabel, stdimage.Pt(left+3, fieldLine), began.Add(widgets.TooltipDelay/2))
+	assert.Equal(t, "The whole ID", tip.Shown(began.Add(widgets.TooltipDelay)), "moving on the same label keeps the wait")
+	tip.Hover("column 0", onName, stdimage.Pt(left, height/2), began.Add(widgets.TooltipDelay))
+	assert.Empty(t, tip.Shown(began.Add(widgets.TooltipDelay*3/2)), "a new thing waits again")
+	tip.Hover("", "", stdimage.Point{}, began.Add(2*widgets.TooltipDelay))
+	assert.Empty(t, tip.Shown(began.Add(5*widgets.TooltipDelay)))
+
+	// Drawn without a fuss, through the deferred queue.
+	table.now = func() time.Time { return began.Add(time.Hour) }
+	table.tip.Hover("column 0", onName, stdimage.Pt(left, height/2), began)
+	screen := ebiten.NewImage(800, 400)
+	table.Render(screen)
+	widget.RenderDeferred(screen)
 }

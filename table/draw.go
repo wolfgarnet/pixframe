@@ -291,6 +291,9 @@ func (table *Table) Render(screen *ebiten.Image) {
 	footer := float64(rect.Max.Y) - table.lineHeight()
 	fill(canvas, stdimage.Rect(rect.Min.X, int(footer), rect.Max.X, rect.Max.Y), theme.HeaderBackground)
 	table.drawText(canvas, table.footer(), float64(rect.Min.X)+table.padding(), footer, theme.Dim, text.AlignStart)
+	if table.window == nil || table.window.TopOverlay() == nil {
+		table.tip.Draw(table.kit, table.clock())
+	}
 }
 
 // columnsIcon is the box of the icon that picks the columns, at the

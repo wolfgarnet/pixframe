@@ -473,7 +473,7 @@ var salesColumns = []table.Column{
 	{Name: "Day", Kind: table.Date},
 	{Name: "Fruit", Kind: table.Text, Link: "fruit"},
 	{Name: "Market", Kind: table.Text},
-	{Name: "Kilos", Kind: table.Decimal, Sum: true},
+	{Name: "Kilos", Kind: table.Decimal, Sum: true, Tip: "Weighed at the stall, before the bag"},
 	{Name: "Price", Kind: table.Decimal},
 	{Name: "Sales", Kind: table.Integer, Sum: true},
 	{Name: "Sale", Kind: table.ID, Copy: true},
@@ -506,7 +506,7 @@ func salesRows(count int) []table.Row {
 			Detail: func() []detail.Field {
 				return []detail.Field{
 					{Label: "Sale", Value: id},
-					{Label: "Takings", Value: fmt.Sprintf("%.2f", kilos*price)},
+					{Label: "Takings", Value: fmt.Sprintf("%.2f", kilos*price), Tip: "Kilos times the price, before the market's cut"},
 					// Read in full here; copied masked.
 					{Label: "Seller", Value: sellers[index%len(sellers)], Out: "*****"},
 					{Label: "Grows on", Value: fruitFacts[name][1], Link: &detail.Link{Kind: "plant", ID: fruitFacts[name][1]}},

@@ -679,6 +679,13 @@ after its value. A click on the icon copies the cell or field, as Ctrl+C
 does, `Out` included, instead of opening its link. Use it for what people
 paste elsewhere, such as IDs.
 
+**Tips:** a column's `Tip` shows as a tooltip while the mouse rests on
+its name, and a detail field's `Tip` while it rests on the field's label
+in an open row. Say what the column or field is and how it is worked
+out, when its name can't. A widget of your own that draws itself can
+show tips the same way with `widgets.Tip`: `Hover` each tick with what
+the mouse is on, `Draw` from `Render`.
+
 **Wrapped rows:** `SetWrap(true)` lays a table's columns out in bands
 when they don't fit its width: a column that would pass the right edge
 starts the next band, under the first. Every row, group header, open
