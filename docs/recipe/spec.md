@@ -1,0 +1,259 @@
+# Recipes: apps made from parts, described in JSON
+
+Status: **planned**. Phases wait for confirmation.
+
+## Goal
+An app is made from a recipe alone: a JSON file that names the app
+(name, author, version, icon, …) and lists the parts it is made of, how
+they are set up, and where they go in the window. No Go is written for
+it. The parts are pixframe's own, or come from other Go modules, so a
+repo can offer parts that any recipe uses.
+
+For that, every part of the framework that an app places is described
+in one way: a kind with a name, options as plain data with defaults,
+the actions it offers, and the state it keeps. That way is a rule in
+`CLAUDE.md`, so every part made from now on can go in a recipe.
+
+The first app made from a recipe is an image browser:
+`imagefs/browser` in a window of its own, with its menus, its status
+and the user's choices kept between runs.
+
+## Non-goals
+- Logic in the recipe: no expressions, scripts or event handlers. What
+  a recipe can't say, a part of Go says, and the recipe uses the part.
+- A visual editor of recipes. See Later.
+- Parts loaded at run time (plugins, shared libraries, WebAssembly). Go
+  links parts in when it builds; a recipe that names a part from
+  another module is built, not interpreted. See "Two ways to run".
+- Changing the window's shell per recipe beyond its options: the menu
+  bar, status bar, command line, files dialog, help and notices are
+  always there, as every app on the framework has them.
+- Other formats than JSON (YAML, TOML).
+
+## Design notes
+
+### The recipe file
+```json
+{
+  "recipe": 1,
+  "id": "dk.example.images",
+  "name": "Images",
+  "description": "What is inside a container image",
+  "author": "A. Author <a@example.com>",
+  "version": "1.0.0",
+  "license": "MIT",
+  "icon": "icon.png",
+  "modules": {
+    "github.com/someone/parts": "v1.4.0"
+  },
+  "window": { "title": "Images", "width": 1400, "height": 900, "theme": "dark" },
+  "parts": [
+    {
+      "id": "images",
+      "kind": "github.com/wolfgarnet/pixframe/imagefs/browser",
+      "options": { "engine": { "enabled": true }, "maxPreview": 4194304 }
+    }
+  ],
+  "layout": { "part": "images" },
+  "menus": [
+    { "name": "Image", "actions": ["images:*"] }
+  ],
+  "status": { "left": "images" }
+}
+```
+- **`recipe`** is the format's version, so a later framework can read
+  an older recipe or say it can't.
+- **The app:** `id` (reverse domain: names the app's folders for
+  settings and state, and its window class), `name`, `description`,
+  `author`, `version` (semver), `license`, `icon` (a PNG, relative to
+  the recipe; set with `SetIcon`, in the sizes `IconSizes` makes).
+- **`modules`:** the Go modules parts come from beside pixframe, with
+  their versions, as `go.mod` pins them. pixframe's own version is the
+  framework that builds the recipe.
+- **`window`:** its title (the name by default), size, theme, scale,
+  and `escapeStays`. Each left out has its default.
+- **`parts`:** each with an `id` the recipe calls it by, its `kind`,
+  and its `options`, as the kind's JSON. Options left out take their
+  defaults; an option the kind doesn't have is an error, not ignored,
+  so a typo is found.
+- **`layout`:** where the parts go (see Layout).
+- **`menus`:** menus by name, each a list of actions: `"images:*"` is
+  all a part's actions, `"images:Open image…"` one, `"-"` a line
+  between. Parts' actions not placed still show in the command line.
+  The app's own menus (the app's name: About, Quit; View: theme, scale;
+  Help: keys) are always there.
+- **`status`:** which part's summary shows at the left and right of
+  the status bar.
+
+### Kinds: how a part is described
+A kind is named by the Go package that makes it, so a part from another
+repo needs no registry: `github.com/wolfgarnet/pixframe/imagefs/browser`.
+A package that makes more than one kind names each after a `#`:
+`…/widgets#segmented`.
+
+Each package with a kind has a function `Recipe() recipe.Kind` (or one
+per kind, `RecipeSegmented()`), in a file `recipe.go`:
+```go
+type Kind struct {
+    Name    string
+    // Options is a new Options holding the defaults, for the recipe's
+    // JSON to be read into.
+    Options func() any
+    // Make makes the part from its options, in the app it goes in.
+    Make func(app recipe.App, options any) (recipe.Part, error)
+}
+
+type Part interface {
+    // Widget is what is placed in the layout; nil for a part that only
+    // offers actions or lies over the window (a dialog).
+    Widget() widget.PreferredSizeLocateableWidget
+    Register(window *pixframe.Window)
+    Actions() []pixframe.Action
+}
+```
+A part may also have:
+- `Summary() string`, for the status bar, with `OnChange(func())` to
+  say when it changed;
+- `State() any` and `SetState(any)`, plain data with JSON names, kept
+  between runs in the app's state folder (the tree's `State`, the
+  browser's `Options()`);
+- `Close()`, run when the app quits;
+- `Children([]recipe.Part)`, for a layout that holds parts.
+
+`recipe.App` is what a part gets of the app: the kit, the window, the
+shell's parts (the files dialog, the command line, the status bar, the
+help), the app's folders, and `Part(id)` for a part that works with
+another by its id. The browser takes `Files` and `Commands` from it, so
+a recipe never wires them.
+
+### The rule for every part
+The rule goes in `CLAUDE.md` with phase 1:
+- A part an app places has a kind: `Recipe()` in its `recipe.go`,
+  tested by making it from JSON.
+- Its options are one struct of plain data with JSON names. The zero
+  value of each is its default, so a recipe leaves out what it doesn't
+  change. Funcs and interfaces are extras beside them, `json:"-"`,
+  never the only way to set something.
+- What it does is a list of named actions; what the user changes that
+  should last is a `State` of plain data.
+- It names no other part: it gets the shell's from `recipe.App`.
+- `GUIDE.md`'s section on it lists its kind and its options' JSON.
+
+### Layout
+Layouts are kinds too, from `recipe/layout`, each holding parts by id:
+- `{ "part": "images" }`: one part filling the window.
+- `{ "split": "row", "parts": ["files", "preview"], "sizes": [1, 3],
+  "resizable": true }`: side by side, or `"column"` one over another.
+- `{ "tabs": ["sales", "sold"] }` and `{ "switch": [...] }`: one at a
+  time, by tabs or by the segmented switch, the one shown kept as
+  state.
+- A layout's place takes a layout in place of a part's id, so they
+  nest.
+
+### Data
+Parts like the table and the chart show the app's data; a recipe has
+no Go to give it. Data comes from sources, which are kinds too: a file
+(JSON, CSV), read again when it changes, and a command's output, run
+again on an action or a timer. A part's options name the source:
+`"rows": { "source": "sales" }`. Sources come in a phase of their own,
+after the parts that need no data.
+
+### Two ways to run
+- **Run:** `pixframe run app.json` runs a recipe that uses only
+  pixframe's own kinds, with no build: one binary holds them all. Good
+  for trying a recipe while it is written.
+- **Build:** `pixframe build app.json -o images` writes a Go module
+  into a temporary folder (a `go.mod` with pixframe and the recipe's
+  `modules`, and a `main.go` that imports each kind's package, embeds
+  the recipe and its icon, and runs it), and builds it with the Go
+  toolchain. The result is one binary that needs nothing beside it.
+  `-keep` keeps the module, for an app that later grows Go of its own.
+- **Check:** `pixframe check app.json` reads the recipe, every kind's
+  options and every action named, and says each problem with where it
+  is (`parts[0].options.engine.enabeld: not an option of …/browser`),
+  without opening a window.
+- **Describe:** `pixframe describe <kind>` lists a kind's options:
+  their JSON names, types, defaults and the comments on their fields,
+  read from the package's source. `pixframe schema` writes a JSON
+  Schema of recipes with the kinds it knows, for an editor's checks
+  and completion.
+
+The tool is `cmd/pixframe`; its `run` and the built apps share the
+runtime in `recipe`.
+
+### Settings and state
+The app's folders are named by its `id`: its settings (the theme, the
+scale), its recent files, and the parts' `State`, written with
+`atomicfile` when they change and when the app quits, and read when it
+starts. A recipe's options are where a part starts; its state, once
+kept, is where it goes on. `--fresh` starts from the recipe alone.
+
+### Errors
+A recipe that can't be read, a kind not known, a module not found, an
+option that is wrong: the app doesn't start, and says why and where in
+the recipe. A built app's recipe was checked when it was built.
+
+### The undock word
+undock's GUIDE section calls a viewer's request a "recipe" ("A recipe
+is not a snapshot"). Phase 1 renames it there, so the word means one
+thing.
+
+## Phases
+- [ ] **Phase 1 — The format and the runtime.** `recipe`: the file
+  read and checked, `Kind`, `Part`, `App`, the window and its shell
+  made from it (menus, status, command line, files dialog, help, the
+  icon, the app's folders and state). Layouts: one part, split, tabs,
+  switch. The rule in `CLAUDE.md`. Tests make apps from recipes without
+  a window.
+- [ ] **Phase 2 — The image browser as a kind, and the first app.**
+  `imagefs/browser.Recipe()`, the tree's kind, and `recipes/images/`:
+  the image browser's recipe and icon. A test builds the app from it.
+- [ ] **Phase 3 — The tool.** `cmd/pixframe`: `run`, `build`, `check`,
+  `describe`, `schema`. Parts from another module: a test module with a
+  kind of its own, built into an app.
+- [ ] **Phase 4 — The rest of the parts.** A kind for each part an app
+  places that has no data to be given: help, notices, the date picker,
+  forms' fields, panels, the text editor, the colour picker, the
+  dropdown, files' recent list, … Their options made plain data where
+  they aren't yet. The example's recipe: as much of the example as
+  needs no data.
+- [ ] **Phase 5 — Data sources.** Files and commands as sources; the
+  table, the tree, the chart and `live` given rows by a source; export
+  of what they show.
+
+## Decisions
+- JSON, with the fields the user named: name, author, version, the
+  app's icon, and the parts' configuration (asked for 2026-12-20).
+- Every choice is an option with a default, as plain data (decided
+  2026-12-20, and followed since by the date picker and the image
+  browser).
+- Parts may come from other repos (asked for 2026-12-20).
+- The rule goes in `CLAUDE.md`, so every part made from now on can go
+  in a recipe (asked for 2026-12-20).
+- The image browser's app lives in pixframe, in `recipes/images/`
+  (decided 2026-12-20). The other-repo path is shown by a test module
+  in phase 3.
+
+## Open questions
+- **Other repos' parts mean building.** Go can't load a part at run
+  time, so a recipe that names another module's kind is built into a
+  binary by `pixframe build`, with the Go toolchain on the machine.
+  Recipes of pixframe's own kinds also run without a build. Is that
+  right, or should every recipe be built?
+- **Data in phase 5 or not at all.** Sources make the table and chart
+  usable from a recipe alone, but are the largest phase. Are they
+  wanted, or are data apps written in Go on the framework?
+- **The tool's name.** `pixframe` (`pixframe build app.json`), or
+  something of its own?
+
+## Later
+- An editor of recipes: the parts listed, their options as a property
+  sheet, the app shown as it is changed.
+- Recipes that include other recipes: a part made of parts, as a
+  sub-recipe with options of its own.
+- Parts that talk without Go: one's value given to another's option
+  (the image picked in one, shown in another).
+
+## Revision history
+- v1 (2026-12-20): planned.
+- v2 (2026-12-20): the image browser's app lives in pixframe.
