@@ -64,6 +64,8 @@ imagefs/       container images read from files: layers, whiteouts, the
                files as trees and fs.FS; the local engine through its
                commands; imagetest/ writes images; browser/ shows them:
                layers, files marked by change, contents, the engine's
+recipe/        apps made from parts by a JSON recipe: the format, kinds,
+               the shell, layouts, menus, keys and state
 example/       the smallest app on the framework; built by its test
 docs/          living specs
 ```
@@ -90,6 +92,25 @@ docs/          living specs
   record the work done with them.
 - A new part comes with tests, a section in `GUIDE.md`, and a place in the
   example, so building the example shows it works alone.
+
+## Recipes
+
+Every part an app places must be able to go in a recipe (`recipe`,
+`docs/recipe/spec.md`), so an app can be made from parts alone:
+
+- It has a kind: `func Recipe() recipe.Kind` in its `recipe.go`, made
+  with `recipe.KindOf`, named by its package's path, and tested by
+  making it from JSON.
+- Its options are one struct of plain data with JSON names, the zero
+  value of each its default, so a recipe leaves out what it doesn't
+  change. Funcs and interfaces are extras beside them, `json:"-"`,
+  never the only way to set something.
+- What it does is a list of named actions; their keys are run by the
+  app, not read by the part. What the user changes that should last is
+  a `State` of plain data.
+- It names no other part: it takes the shell's (the files dialog, the
+  command line) from `recipe.App`.
+- Its `GUIDE.md` section lists its kind and its options' JSON.
 
 ## Testing
 

@@ -1,6 +1,6 @@
 # Recipes: apps made from parts, described in JSON
 
-Status: **planned**. Phases wait for confirmation.
+Status: **phase 1 done**. Phases wait for confirmation.
 
 ## Goal
 An app is made from a recipe alone: a JSON file that names the app
@@ -199,7 +199,7 @@ is not a snapshot"). Phase 1 renames it there, so the word means one
 thing.
 
 ## Phases
-- [ ] **Phase 1 — The format and the runtime.** `recipe`: the file
+- [x] **Phase 1 — The format and the runtime.** `recipe`: the file
   read and checked, `Kind`, `Part`, `App`, the window and its shell
   made from it (menus, status, command line, files dialog, help, the
   icon, the app's folders and state). Layouts: one part, split, tabs,
@@ -234,6 +234,35 @@ thing.
   (decided 2026-12-20). The other-repo path is shown by a test module
   in phase 3.
 
+- Phase 1: `recipe`: `Recipe` read strictly (a field the format hasn't
+  got is an error) and checked alone (`Check`), every problem joined
+  with where it is; `Build` checks what needs the kinds: a kind not
+  there, options read strictly into the kind's, a part that fails, an
+  action a menu names that isn't there, a key that can't be read. A
+  wrong option says the part and the JSON's own words
+  (`parts[0] (images): options: json: unknown field "enabeld"`), not a
+  full path into the options. Layouts are part of the format, not kinds
+  of `recipe/layout`: they hold parts and nothing else, so kinds would
+  add only names. A row's `size` is its first place's width, dragged
+  (`widgets.SideWidth`); there are no ratios, as ebitenui's grid only
+  stretches or doesn't; a column shares its height. The window has no
+  `scale`: it follows the monitor's. `KindOf` makes a kind with typed
+  options; `Basic` is a part of a widget and actions. A part may be a
+  `Summarizer`, `Stateful`, `Helper` (help keys of its own) or `Closer`.
+  The status bar asks the summaries each tick rather than being told of
+  changes. Menus are made once, at `Build`; an item runs the action as
+  the part offers it when picked. Actions' keys ("ctrl+shift+e", "F5")
+  are read at `Build` and run by the app; the app's own keys are its
+  shell's (Ctrl+Q the window's, F1 the help's, Ctrl+P the command
+  line's). With several parts with actions, the command line names
+  each after its part. State is `state.json` in the app's folder: the
+  theme, the place shown of each tabs and switch (by its path, as
+  `layout.parts[1]`), and the parts' states; the command line's recent
+  actions are beside it. Unreadable state is a notice, and the app
+  starts afresh. undock's "recipe" in `GUIDE.md` became "payload". The
+  rule is in `CLAUDE.md`. No place in the example: the recipe's place
+  is `recipes/images/`, in phase 2.
+
 ## Open questions
 - **Other repos' parts mean building.** Go can't load a part at run
   time, so a recipe that names another module's kind is built into a
@@ -257,3 +286,4 @@ thing.
 ## Revision history
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): the image browser's app lives in pixframe.
+- v3 (2026-12-20): phase 1 done.

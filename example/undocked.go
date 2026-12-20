@@ -45,7 +45,7 @@ func regularFace(scale float64) (*text.Face, error) {
 	return &face, nil
 }
 
-// salesWindow is what an undocked window of sales is sent: a recipe, not
+// salesWindow is what an undocked window of sales is sent: a payload, not
 // the rows. It asks the app for them, as an app with one connection to
 // its database would.
 type salesWindow struct {

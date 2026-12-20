@@ -286,6 +286,77 @@ Build the whole app in a constructor that returns it without running
 it, and takes the clipboard, as `newExample` does: `main` gives it
 `clip.Open()`, tests a clipboard of their own.
 
+### From a recipe
+
+An app made only of parts needs no Go of its own: a recipe, a JSON
+file, names the app and lists its parts (`recipe`).
+
+```json
+{
+  "recipe": 1,
+  "id": "dk.example.images",
+  "name": "Images",
+  "version": "1.0.0",
+  "author": "A. Author",
+  "icon": "icon.png",
+  "window": { "width": 1400, "height": 900, "theme": "dark" },
+  "parts": [
+    { "id": "images", "kind": "github.com/wolfgarnet/pixframe/imagefs/browser",
+      "options": { "engine": { "enabled": true } } }
+  ],
+  "layout": { "part": "images" },
+  "menus": [ { "name": "Image", "actions": ["images:*"] } ],
+  "status": { "left": "images" }
+}
+```
+
+- **The app:** `recipe` (the format's version, `recipe.Version`), `id`
+  (reverse domain: the app's folder and its window class), `name`, and
+  `description`, `author`, `version`, `license`, `icon` (a PNG beside
+  the recipe), `modules` (the Go modules parts come from, for building)
+  and `window` (`title`, `width`, `height`, `theme` "dark" or "light",
+  `escapeStays`).
+- **Parts:** each an `id`, a `kind` (the Go package that makes it,
+  with `#name` for one of several kinds of a package), a `name` shown
+  on its tab, menu and help, and its `options` as the kind's JSON. An
+  option or field the format doesn't have is an error, as is a kind
+  the app hasn't got.
+- **Layout:** `{"part": id}`; `{"split": "row" or "column", "parts":
+  [...]}`, a row's `size` the first place's width, its edge dragged;
+  `{"tabs": [...]}` and `{"switch": [...]}`, one place at a time, each
+  labelled by its `name` or its part's. They nest. Left out, the only
+  part with a widget fills the window.
+- **Menus:** after the app's own (About, Find an action…, Keys, Switch
+  theme, Quit), each `{"name", "actions"}`: `"images:*"` all a part's
+  actions, `"images:Open image…"` one, `"-"` a line. Left out, a menu
+  for each part with actions. The command line has every action.
+- **Status:** `left` and `right` name parts whose `Summary` shows there.
+- **Making it:** `recipe.Read(path)` (or `Parse(data, folder)`) reads
+  and checks it, each problem with where it is
+  (`layout.parts[1].part: no part "z"`). `recipe.Build(recipe,
+  recipe.Options{Kinds, Scale, Clipboard, Folder, Fresh})` makes the
+  app without running it: an `App` with the `Window`, the shell
+  (`Menus`, `Status`, `Commands`, `Files`, `Help`, `Details`) and
+  `Part(id)`. `recipe.Run(recipe, options)` runs it, with the system's
+  clipboard and the monitor's scale, and keeps its state when it ends.
+- **State:** in the app's folder (the user's settings folder, by its
+  `id`): the theme, the tab or switch shown, and each part's `State`,
+  written whole at the end (`App.Save`) and read at the start; `Fresh`
+  starts from the recipe alone. State that can't be read is a notice.
+
+**A part for recipes.** A package offers a kind with `func Recipe()
+recipe.Kind`, in its `recipe.go`, made with `recipe.KindOf(name,
+defaults, make)`: `name` its package's path, `defaults` its options
+as they are when left out, and `make(app, options)` the part. The
+part is a `recipe.Part`: `Widget()` (nil for one that lies over the
+window), `Register(window)` and `Actions()`. An action's `Key` is
+run by the app, so the part doesn't read that key itself. It may also
+be a `Summarizer` (the status bar), `Stateful` (`State()` and
+`SetState(json)`), `Helper` (keys of its own for the help) and a
+`Closer`. It takes what it needs of the shell from the `App`, as the
+files dialog, rather than being given it by a recipe. `recipe.Basic`
+is a part of a widget and actions, for a kind with no type of its own.
+
 ## The parts
 
 **What every part shares:**
@@ -1100,7 +1171,7 @@ the view from them with the app's code.
   the app has quit, asks fail with `undock.ErrAppClosed` and the viewer
   keeps what it shows. Files that several processes can read (assets,
   images) a viewer reads itself.
-- **A recipe is not a snapshot.** A viewer that asks for its rows gets
+- **A payload is not a snapshot.** A viewer that asks for its rows gets
   them as they are now. To show exactly what the user saw, send the rows
   in the payload, or use a snapshot.
 - **Snapshots** need no kind of the app's. `host.OpenTable(table,
