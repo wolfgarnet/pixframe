@@ -1124,6 +1124,57 @@ the view from them with the app's code.
   handles the viewer inherits, named in `PIXFRAME_UNDOCK_HANDLES`, and the
   memory is a file mapping. Either way the viewer's stdout stays its own.
 
+**Container images** (`imagefs`): an image's files, read without an
+engine, for an app that shows or checks what is inside one. No window:
+`imagefs/browser` shows it (to come).
+
+- **Sources:** an archive as `docker save` or `podman save` writes it
+  (the older layout and the OCI one), or an OCI image layout in a
+  folder or a tar; any tar may be gzipped. Layers may be tar, gzip or
+  zstd. `imagefs.List(path, options)` gives the images a source holds
+  (`Ref`: `Name`, `Tags`, `Platform`, `ID`, `Size`, `Layers`).
+- **Loading:** `image, err := imagefs.Load(ctx, path, imagefs.Options{
+  Image, Platform, TempDir, Progress})` reads the config and each
+  layer's entries once, keeping where their contents are, not the
+  contents. `Image` picks by tag or ID (or its start), `Platform` by
+  "linux/arm64"; left out, the first image, for the machine's platform
+  when there is one. `Progress(read, total)` is told the bytes read;
+  it runs on Load's goroutine, so run Load as cancellable work (a
+  block, a context, a channel and a poll, as under "Work that can be
+  cancelled") and hand progress to the UI. Cancel the context to stop it. A gzipped
+  source is unpacked to `TempDir` first. `Close()` the image when done.
+- **Checked:** each layer against its digest and its diff ID; an error
+  names the source and the layer ("layer 2 (3f2a…): its content
+  doesn't match its digest").
+- **Files as trees:** `image.Files()` is all layers together,
+  `image.Layers[i].Files()` a layer's own view (what it added and
+  modified, what it deleted, and the folders they are in), and
+  `image.UpTo(i)` the image once layer i is put on. A `Node` has its
+  `Entry` (`Path`, `Kind`, `Size`, `Mode`, owner, `Modified`, `Target`,
+  `Layer`, `Change`: added, modified, deleted or unchanged, `Opaque`),
+  `Children()` by name, `Lookup(path)`, `Walk`, and `Size()` and
+  `Files()` summed over a folder. A `Layer` has its `Command` and
+  `Created` from the history, `Size`, `FilesSize`, `Compression`, and
+  `Added`, `Modified` and `Deleted` counts; folders that are only the
+  parents of its files don't count.
+- **Whiteouts:** `.wh.<name>` deletes a name below and `.wh..wh..opq`
+  empties a folder of what is below; both are applied, and shown as
+  deletions in the layer's own view, which keep what they took away.
+- **As `fs.FS`:** `image.FS()`, and `image.FSOf(node)` for any view.
+  Symlinks are followed within the image (an absolute one from its
+  root); `ReadLink` and `Lstat` give the links. `image.Open(path)` and
+  `OpenEntry(entry)` read a file: in place from an uncompressed layer,
+  unpacked from the layer's start up to it from a compressed one, which
+  takes longer. A hard link reads its file.
+- **The config:** `image.Config`: entrypoint, command, environment,
+  working folder, user, ports, volumes, labels, and the `History` of
+  steps, each with the layer it made, or -1.
+- **Images for tests:** `imagefs/imagetest` writes images from a
+  description (`Image`, `Layer`, `File`: content, folders, links,
+  whiteouts, opaque folders, compression) as `WriteDocker`,
+  `WriteLayout` and `WriteLayoutTar`; images of one name and several
+  platforms go under one index.
+
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
 that read the mouse themselves would react under it too. A

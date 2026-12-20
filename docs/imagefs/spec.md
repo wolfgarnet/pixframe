@@ -1,6 +1,6 @@
 # Container images: their files, browsed
 
-Status: **planned**. Phases wait for confirmation.
+Status: **phase 1 done**. Phases wait for confirmation.
 
 ## Goal
 An app shows what is inside a container image without running it: the
@@ -145,7 +145,7 @@ folder, so no engine is needed: a few layers that add, change and
 delete files. "Browse an image" in its View menu opens it.
 
 ## Phases
-- [ ] **Phase 1 — Reading images.** `imagefs`: archives and layouts,
+- [x] **Phase 1 — Reading images.** `imagefs`: archives and layouts,
   gzip and zstd, several images and platforms, the config, layers'
   indexes, whiteouts, changes, sizes, the merged view, `fs.FS`, `Open`,
   progress and cancel, errors. Tests on images the tests build. No UI;
@@ -178,6 +178,33 @@ delete files. "Browse an image" in its View menu opens it.
   of it from a recipe, so everything it needs is an option or a source
   a recipe can name.
 
+- Phase 1: `imagefs.List` and `imagefs.Load(ctx, path, Options{Image,
+  Platform, TempDir, Progress})`, not a source object kept open: a
+  source is opened, read and, for Load, kept by the image until
+  `Close`. docker's `manifest.json` goes before `index.json` when both
+  are there, as it names the tags; an index's attestation manifests
+  (platform "unknown") are skipped. A gzipped source is unpacked to a
+  temporary file once, as gzip can't be read from the middle; a tar's
+  entries are read in place, found by counting what the tar reader
+  read (it reads exactly a header's blocks). Older archives' layers
+  that are links to another layer's tar are followed. Each entry keeps
+  its offset in its layer's unpacked tar: a file of an uncompressed
+  layer is read in place, one of a compressed layer by unpacking from
+  the start and skipping to it. Layers are checked against their blob
+  digest and the config's diff ID while they are read, in the same
+  stream. A layer's changes: a folder that is only there as its files'
+  parent is Unchanged unless its mode or owner differ, and isn't
+  counted; an opaque folder is Modified, and what it hides is listed
+  as deleted, as are whiteouts, each keeping the kind and size of what
+  it took away. A path met twice in one layer: the last counts. The
+  views are trees of `Node`s; `fs.FS` is made over any of them
+  (`FS`, `FSOf`), with `ReadLink` and `Lstat` (`fs.ReadLinkFS`), and
+  passes `fstest.TestFS`. `UpTo(layer)` is made again each time it is
+  asked for, from the layers' kept entries, rather than kept for each
+  layer. `imagefs/imagetest` writes images in every form, so the tests
+  and the example need no engine. A section in `GUIDE.md`; the example
+  gets its place in phase 3, with the browser.
+
 ## Open questions
 - None yet.
 
@@ -192,3 +219,4 @@ delete files. "Browse an image" in its View menu opens it.
 ## Revision history
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): zstd, the names, saving files and the tree decided.
+- v3 (2026-12-20): phase 1 done.

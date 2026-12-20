@@ -9,6 +9,7 @@ replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20
 require (
 	github.com/ebitenui/ebitenui v0.7.3
 	github.com/hajimehoshi/ebiten/v2 v2.9.1
+	github.com/klauspost/compress v1.21.0
 	github.com/stretchr/testify v1.11.1
 	golang.design/x/clipboard v0.7.0
 	golang.org/x/image v0.44.0
