@@ -65,7 +65,9 @@ imagefs/       container images read from files: layers, whiteouts, the
                commands; imagetest/ writes images; browser/ shows them:
                layers, files marked by change, contents, the engine's
 recipe/        apps made from parts by a JSON recipe: the format, kinds,
-               the shell, layouts, menus, keys and state
+               the shell, layouts, menus, keys, state and schema;
+               builtin/ lists pixframe's own kinds
+cmd/pixframe/  the tool: runs, checks, builds and describes recipes
 recipes/       apps made from recipes alone: images/, the image browser
 example/       the smallest app on the framework; built by its test
 docs/          living specs
@@ -100,8 +102,9 @@ Every part an app places must be able to go in a recipe (`recipe`,
 `docs/recipe/spec.md`), so an app can be made from parts alone:
 
 - It has a kind: `func Recipe() recipe.Kind` in its `recipe.go`, made
-  with `recipe.KindOf`, named by its package's path, and tested by
-  making it from JSON.
+  with `recipe.KindOf`, named by its package's path, tested by making
+  it from JSON, and listed in `recipe/builtin`.
+- Its options' fields have comments: `pixframe describe` shows them.
 - Its options are one struct of plain data with JSON names, the zero
   value of each its default, so a recipe leaves out what it doesn't
   change. Funcs and interfaces are extras beside them, `json:"-"`,

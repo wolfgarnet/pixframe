@@ -131,6 +131,8 @@ func TestParseFindsWhatIsWrong(t *testing.T) {
 		{"menus and status", `{"recipe": 1, "id": "a.b", "name": "A", "parts": [{"id": "a", "kind": "k"}],
 			"menus": [{"name": "", "actions": ["a:*", "-", "b:x", "nothing"]}], "status": {"left": "z"}}`,
 			[]string{"menus[0].name: missing", `menus[0].actions[2]: no part "b"`, `menus[0].actions[3]: "nothing" is not part:action`, `status.left: no part "z"`}},
+		{"modules", `{"recipe": 1, "id": "a.b", "name": "A", "parts": [{"id": "a", "kind": "k"}], "modules": {"example.com/parts": "latest"}}`,
+			[]string{`modules: "example.com/parts" at "latest"`}},
 		{"the window", `{"recipe": 1, "id": "a.b", "name": "A", "parts": [{"id": "a", "kind": "k"}], "window": {"theme": "blue", "width": -1}}`,
 			[]string{`window.theme: "blue" is neither dark nor light`, "window: a size can't be less than 0"}},
 	}
@@ -401,4 +403,60 @@ func TestMainChecks(t *testing.T) {
 	assert.ErrorContains(t, mainOf(fstest.MapFS{}, nil, false, true), "reading the recipe")
 	broken := fstest.MapFS{RecipeFile: {Data: []byte(`{"recipe": 1}`)}}
 	assert.ErrorContains(t, mainOf(broken, nil, false, true), "recipe.json: id:")
+}
+
+func TestSchema(t *testing.T) {
+	kind := KindSchema(notes)
+	assert.Equal(t, noteKind, kind.Title)
+	assert.Equal(t, "string", kind.Properties["text"].Type)
+	assert.Equal(t, "hello", kind.Properties["text"].Default, "the kind's default")
+	assert.Nil(t, kind.Properties["loud"].Default, "a zero value isn't said")
+	assert.Equal(t, "github.com/wolfgarnet/pixframe/recipe.noteOptions.Text", kind.Properties["text"].Go)
+	assert.Equal(t, false, kind.AdditionalProperties)
+
+	var paths []string
+	kind.Describe(func(path string, property *Schema) { paths = append(paths, path+" "+property.Type) })
+	assert.Equal(t, []string{"key string", "loud boolean", "place boolean", "text string"}, paths)
+
+	schema := RecipeSchema([]Kind{notes})
+	data, err := json.Marshal(schema)
+	require.NoError(t, err)
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(data, &decoded))
+	assert.Equal(t, []any{"recipe", "id", "name", "parts"}, decoded["required"])
+	part := schema.Properties["parts"].Items
+	assert.Equal(t, []string{noteKind}, part.Properties["kind"].Enum)
+	require.Len(t, part.AllOf, 1)
+	assert.Equal(t, noteKind, part.AllOf[0].If.Properties["kind"].Const)
+	assert.Equal(t, "string", part.AllOf[0].Then.Properties["options"].Properties["text"].Type)
+	assert.Equal(t, "array", schema.Properties["layout"].Properties["tabs"].Type)
+	assert.Equal(t, "object", schema.Properties["window"].Type)
+	_, hasFolder := schema.Properties["Folder"]
+	assert.False(t, hasFolder, "json:\"-\" is left out")
+
+	type embedded struct {
+		Inner string `json:"inner"`
+	}
+	type outer struct {
+		embedded
+		Shown   string `json:"shown"`
+		hidden  string
+		Skipped string            `json:"-"`
+		Values  map[string]int    `json:"values"`
+		Raw     json.RawMessage   `json:"raw"`
+		List    []embedded        `json:"list"`
+		Picked  *embedded         `json:"picked"`
+		Any     any               `json:"any"`
+		Named   map[string]string `json:"named,omitempty"`
+	}
+	described := SchemaOf(outer{hidden: "x"})
+	var names []string
+	for name := range described.Properties {
+		names = append(names, name)
+	}
+	assert.ElementsMatch(t, []string{"inner", "shown", "values", "raw", "list", "picked", "any", "named"}, names)
+	assert.Equal(t, "integer", described.Properties["values"].AdditionalProperties.(*Schema).Type)
+	assert.Equal(t, "object", described.Properties["list"].Items.Type)
+	assert.Equal(t, "object", described.Properties["picked"].Type)
+	assert.Equal(t, "", described.Properties["raw"].Type)
 }

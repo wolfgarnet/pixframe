@@ -198,6 +198,11 @@ func (recipe Recipe) Check() error {
 	if recipe.Window.Width < 0 || recipe.Window.Height < 0 {
 		problem("window: a size can't be less than 0")
 	}
+	for module, version := range recipe.Modules {
+		if module == "" || !strings.HasPrefix(version, "v") {
+			problem("modules: %q at %q: a module's path and its version, as v1.2.0", module, version)
+		}
+	}
 	if len(recipe.Parts) == 0 {
 		problem("parts: an app has a part at least")
 	}

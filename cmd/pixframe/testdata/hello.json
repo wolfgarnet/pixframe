@@ -1,0 +1,11 @@
+{
+  "recipe": 1,
+  "id": "com.example.hello",
+  "name": "Hello there",
+  "modules": { "example.com/parts": "v0.1.0" },
+  "parts": [
+    { "id": "hi", "kind": "example.com/parts/hello", "options": { "greeting": "Hi" } },
+    { "id": "loud", "kind": "example.com/parts/hello#loud" }
+  ],
+  "layout": { "split": "column", "parts": [{ "part": "hi" }, { "part": "loud" }] }
+}

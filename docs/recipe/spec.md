@@ -1,6 +1,6 @@
 # Recipes: apps made from parts, described in JSON
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. Phases wait for confirmation.
 
 ## Goal
 An app is made from a recipe alone: a JSON file that names the app
@@ -208,7 +208,7 @@ thing.
 - [x] **Phase 2 — The image browser as a kind, and the first app.**
   `imagefs/browser.Recipe()`, the tree's kind, and `recipes/images/`:
   the image browser's recipe and icon. A test builds the app from it.
-- [ ] **Phase 3 — The tool.** `cmd/pixframe`: `run`, `build`, `check`,
+- [x] **Phase 3 — The tool.** `cmd/pixframe`: `run`, `build`, `check`,
   `describe`, `schema`. Parts from another module: a test module with a
   kind of its own, built into an app.
 - [ ] **Phase 4 — The rest of the parts.** A kind for each part an app
@@ -278,6 +278,28 @@ thing.
   are the recipe's: Image (open, details, views, close) and File (the
   file's view, save and path). The engine is on.
 
+- Phase 3: `cmd/pixframe` with `run`, `build`, `check`, `describe`,
+  `schema`, and `kinds`. pixframe's own kinds are listed in
+  `recipe/builtin`; a recipe of only those runs and is checked in the
+  tool, and one that names another module's is built first. A built
+  module repeats pixframe's `replace` lines, as Go reads none of a
+  dependency's: without them the ebitenui fork isn't used. pixframe
+  comes from `-pixframe` (a folder or a version), else the version the
+  tool was installed at, else the module around the recipe's folder;
+  `-replace module=folder` builds with a module's source, as the recipe
+  has no way to say that, and a local module isn't fetched. The schema
+  is made by reflection on each kind's options (`recipe.SchemaOf`,
+  `KindSchema`, `RecipeSchema`), with the options' defaults, and each
+  property names its Go field (`x-go`), whose comment the tool reads
+  from the package's source (`go list`, `go/parser`) to describe it. A
+  built app answers `-schema` with its kinds', so the tool describes
+  another module's kinds by building the recipe that names them:
+  `describe app.json`. `check`'s problems are the runtime's, at the
+  depth it gives them (the part, then encoding/json's words), not a
+  path into the options. A recipe's `modules` must have versions. The
+  test module `cmd/pixframe/testdata/parts` has two kinds, one by `#`,
+  built into a program that checks itself and writes its schema.
+
 ## Open questions
 - **Other repos' parts mean building.** Go can't load a part at run
   time, so a recipe that names another module's kind is built into a
@@ -303,3 +325,4 @@ thing.
 - v2 (2026-12-20): the image browser's app lives in pixframe.
 - v3 (2026-12-20): phase 1 done.
 - v4 (2026-12-20): phase 2 done.
+- v5 (2026-12-20): phase 3 done.

@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -13,12 +14,23 @@ const RecipeFile = "recipe.json"
 // Main runs an app from its files, the recipe and what it names beside
 // it, as embedded in the app, with the kinds its parts are made by: the
 // whole of an app's main. -fresh starts from the recipe alone; -check
-// checks the recipe and its parts, and quits. A problem is written out,
+// checks the recipe and its parts, and quits; -schema writes the schema
+// of recipes of the app's kinds, and quits. A problem is written out,
 // and the program ends with 1.
 func Main(files fs.FS, kinds ...Kind) {
 	fresh := flag.Bool("fresh", false, "start from the recipe alone, the state kept left unread")
 	check := flag.Bool("check", false, "check the recipe and its parts, and quit")
+	schema := flag.Bool("schema", false, "write the schema of recipes of this app's kinds, and quit")
 	flag.Parse()
+	if *schema {
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(RecipeSchema(kinds)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := mainOf(files, kinds, *fresh, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

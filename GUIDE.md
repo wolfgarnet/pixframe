@@ -350,8 +350,26 @@ file, names the app and lists its parts (`recipe`).
   ```
 
   `-fresh` starts from the recipe alone; `-check` makes the app without
-  running it and says what is wrong. `recipe.FromFiles(files)` reads
-  the recipe, for a test that builds the app.
+  running it and says what is wrong; `-schema` writes the JSON Schema
+  of recipes of its kinds. `recipe.FromFiles(files)` reads the recipe,
+  for a test that builds the app.
+- **The tool:** `go install github.com/wolfgarnet/pixframe/cmd/pixframe`.
+  `pixframe run app.json` runs a recipe, `check` says what is wrong
+  with it, `build -o program app.json` builds it into a program of its
+  own, `describe kind` (or `describe app.json`) lists a kind's options
+  with their types, defaults and comments, `schema [app.json]` writes a
+  JSON Schema for an editor, and `kinds` lists pixframe's own. A recipe
+  of pixframe's own kinds (`recipe/builtin`) runs and is checked in the
+  tool; one that names another module's kinds is built first with the
+  Go toolchain: a module written with the recipe and its icon embedded,
+  a `main.go` calling each kind's `Recipe()` (`RecipeName()` for
+  `#name`), and a `go.mod` requiring pixframe and the recipe's
+  `modules`, with pixframe's `replace` lines repeated. `-replace
+  module=folder` builds with a module's source, `-pixframe folder or
+  version` with a pixframe other than the tool's own (by default the
+  version it was installed at, else the one the recipe's folder's
+  module uses), and `-keep folder` keeps the module, for an app that
+  grows Go of its own. Flags go before the recipe.
 - **State:** in the app's folder (the user's settings folder, by its
   `id`): the theme, the tab or switch shown, and each part's `State`,
   written whole at the end (`App.Save`) and read at the start; `Fresh`
@@ -369,6 +387,9 @@ be a `Summarizer` (the status bar), `Stateful` (`State()` and
 `Closer`. It takes what it needs of the shell from the `App`, as the
 files dialog, rather than being given it by a recipe. `recipe.Basic`
 is a part of a widget and actions, for a kind with no type of its own.
+A kind of pixframe's own is listed in `recipe/builtin`, so the tool
+runs recipes of it with no build. A kind of another module needs
+nothing more: its package's path is its name.
 
 ## The parts
 
