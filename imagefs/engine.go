@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wolfgarnet/pixframe/shell"
 )
 
 // The engine's commands by default: Docker's.
@@ -61,7 +63,7 @@ func (local Local) Reference() string {
 
 // Images lists the images the engine has.
 func (engine Engine) Images(ctx context.Context) ([]Local, error) {
-	words, err := splitCommand(orDefault(engine.List, DefaultList))
+	words, err := shell.Split(orDefault(engine.List, DefaultList))
 	if err != nil {
 		return nil, fmt.Errorf("listing images: %w", err)
 	}
@@ -83,7 +85,7 @@ func (engine Engine) Images(ctx context.Context) ([]Local, error) {
 // what Saving gives back, as it comes. Closing it waits for the command,
 // stopping it if it wasn't read to the end, and says why it failed.
 func (engine Engine) Saving(ctx context.Context, reference string) (io.ReadCloser, error) {
-	words, err := splitCommand(orDefault(engine.Save, DefaultSave))
+	words, err := shell.Split(orDefault(engine.Save, DefaultSave))
 	if err != nil {
 		return nil, fmt.Errorf("saving %s: %w", reference, err)
 	}
@@ -178,44 +180,6 @@ func orDefault(given string, otherwise string) string {
 		return otherwise
 	}
 	return given
-}
-
-// splitCommand splits a command into words as a shell does: spaces part
-// them, and '…' or "…" keep spaces in.
-func splitCommand(command string) ([]string, error) {
-	var words []string
-	var word strings.Builder
-	quote := rune(0)
-	inWord := false
-	for _, character := range command {
-		switch {
-		case quote != 0 && character == quote:
-			quote = 0
-		case quote != 0:
-			word.WriteRune(character)
-		case character == '\'' || character == '"':
-			quote, inWord = character, true
-		case character == ' ' || character == '\t':
-			if inWord {
-				words = append(words, word.String())
-				word.Reset()
-				inWord = false
-			}
-		default:
-			word.WriteRune(character)
-			inWord = true
-		}
-	}
-	if quote != 0 {
-		return nil, fmt.Errorf("command %q: a quote isn't closed", command)
-	}
-	if inWord {
-		words = append(words, word.String())
-	}
-	if len(words) == 0 {
-		return nil, errors.New("no command")
-	}
-	return words, nil
 }
 
 // listed is an image as an engine lists it. Docker and Podman name the

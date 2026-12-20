@@ -49,21 +49,21 @@ func (kind Kind) numeric() bool {
 // to things of that kind, such as "employee". Sum adds its numbers up in
 // each group's header.
 type Column struct {
-	Name string
-	Kind Kind
-	Link string
-	Sum  bool
+	Name string `json:"name"`
+	Kind Kind   `json:"kind,omitzero"`
+	Link string `json:"link,omitempty"`
+	Sum  bool   `json:"sum,omitempty"`
 	// Copy shows a copy icon in the cell under the mouse, and a click on
 	// it copies the cell, as Ctrl+C does.
-	Copy bool
+	Copy bool `json:"copy,omitempty"`
 	// Format writes the column's sums, for numbers its cells write in a
 	// way of their own: seconds as 1:02:03. Nil writes them with as many
 	// decimals as the cells have. A func, it doesn't cross to an undocked
 	// window, whose sums are written plainly.
-	Format func(sum float64) string
+	Format func(sum float64) string `json:"-"`
 	// Tip, when set, says what the column is, as a tooltip while the
 	// mouse rests on its name.
-	Tip string
+	Tip string `json:"tip,omitempty"`
 }
 
 // Cell is a value as shown, and what it sorts and adds by: Number for the
@@ -372,8 +372,8 @@ func (table *Table) Marked() []int {
 
 // Sort is a column sorted by, and which way.
 type Sort struct {
-	Column     int
-	Descending bool
+	Column     int  `json:"column"`
+	Descending bool `json:"descending,omitempty"`
 }
 
 // SortBy sorts by a column alone, or with -1 puts the rows' own order

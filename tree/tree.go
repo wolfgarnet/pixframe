@@ -160,6 +160,31 @@ func (tree *Tree) SetRows(roots []*Row) {
 	tree.rebuild()
 }
 
+// SetColumns gives the tree other columns, as when a source brings back
+// another set. The sort and the widths stay for a column of the same
+// name; the rows go: give them after.
+func (tree *Tree) SetColumns(columns []table.Column) {
+	place := func(from int) int {
+		if from < 0 || from >= len(tree.columns) {
+			return -1
+		}
+		return slices.IndexFunc(columns, func(other table.Column) bool { return other.Name == tree.columns[from].Name })
+	}
+	resized := map[int]int{}
+	for from, width := range tree.resized {
+		if to := place(from); to >= 0 {
+			resized[to] = width
+		}
+	}
+	tree.sortColumn = place(tree.sortColumn)
+	if tree.sortColumn < 0 {
+		tree.descending = false
+	}
+	tree.resized = resized
+	tree.columns = columns
+	tree.SetRows(nil)
+}
+
 // Refresh takes in rows the app changed in place: rows added, taken
 // away or changed under rows already given.
 func (tree *Tree) Refresh() {

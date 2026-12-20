@@ -1,6 +1,6 @@
 # Recipes: apps made from parts, described in JSON
 
-Status: **phase 4 done**. Phases wait for confirmation.
+Status: **phase 5 done**: every phase. Phases wait for confirmation.
 
 ## Goal
 An app is made from a recipe alone: a JSON file that names the app
@@ -217,7 +217,7 @@ thing.
   dropdown, files' recent list, … Their options made plain data where
   they aren't yet. The example's recipe: as much of the example as
   needs no data.
-- [ ] **Phase 5 — Data sources.** Files and commands as sources; the
+- [x] **Phase 5 — Data sources.** Files and commands as sources; the
   table, the tree, the chart and `live` given rows by a source, and
   their kinds; export of what they show.
 
@@ -321,15 +321,42 @@ thing.
   Markdown. The settings have no app: a settings file that nothing
   reads would show them working but do nothing.
 
+- Phase 5: data comes from `source`, a kind with no place: a file read
+  again when it changes, or a command run again `every` so often, or
+  followed as it writes. It reads JSON (an object's fields kept in
+  order, so the columns are), CSV, TSV, space-parted fields under a
+  header (as `ps` and `df` write them, the last taking the rest of the
+  line) and lines. Commands run without a shell, split by `shell`,
+  taken out of `imagefs`, which split its engine's commands the same
+  way. A part names its source by id and comes after it in the parts;
+  `source.Find` says so when it doesn't. The source knows nothing of
+  tables: records are values by field, and `table` turns them into
+  columns and rows (`ColumnsOf`, `RowsOf`, kinds told by the values),
+  which the tree and the chart use too. The table's kind is a part
+  beside it, `table/sourced`, as it offers `export`, which imports the
+  table; the tree's, chart's and live graph's are in their packages.
+  Read again, each keeps the user's place: the table got `ReplaceRows`
+  and `SetColumns`, the tree `SetColumns`; the chart is drawn at once
+  with its hidden series kept. A state kept from the last run waits
+  for the first rows, whose columns it names. The table's columns,
+  kinds, sorts, filters and state, and the live graph's kinds, became
+  plain data with JSON names. `recipes/system/` is the phase's recipe:
+  processes, disks and load from `ps`, `df`, `lsblk` and `vmstat`, a
+  table and a donut, a tree and a table, a live graph. The example
+  gives its own data in Go, so it gets no source.
+
 ## Open questions
 - **Other repos' parts mean building.** Go can't load a part at run
   time, so a recipe that names another module's kind is built into a
   binary by `pixframe build`, with the Go toolchain on the machine.
   Recipes of pixframe's own kinds also run without a build. Is that
   right, or should every recipe be built?
-- **Data in phase 5 or not at all.** Sources make the table and chart
-  usable from a recipe alone, but are the largest phase. Are they
-  wanted, or are data apps written in Go on the framework?
+- **Data in phase 5 or not at all.** Settled: made, at the user's go
+  ahead (2026-12-20).
+- **Sources named in other parts' options.** The rule says a part names
+  no other; a source is the exception, as data is what one part hands
+  another. Should the same way (an id in the options) hand a picked
+  value along later, for the date picker and the rest?
 - **The tool's name.** `pixframe` (`pixframe build app.json`), or
   something of its own?
 
@@ -348,3 +375,4 @@ thing.
 - v4 (2026-12-20): phase 2 done.
 - v5 (2026-12-20): phase 3 done.
 - v6 (2026-12-20): phase 4 done.
+- v7 (2026-12-20): phase 5 done.

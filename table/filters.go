@@ -13,12 +13,12 @@ import (
 // and FirstDay and LastDay a date or time column's days, both inclusive;
 // nil or the zero time is open.
 type ColumnFilter struct {
-	Exclude  []string
-	Contains string
-	Least    *float64
-	Most     *float64
-	FirstDay time.Time
-	LastDay  time.Time
+	Exclude  []string  `json:"exclude,omitempty"`
+	Contains string    `json:"contains,omitempty"`
+	Least    *float64  `json:"least,omitempty"`
+	Most     *float64  `json:"most,omitempty"`
+	FirstDay time.Time `json:"firstDay,omitzero"`
+	LastDay  time.Time `json:"lastDay,omitzero"`
 }
 
 // empty says whether the filter keeps every row.

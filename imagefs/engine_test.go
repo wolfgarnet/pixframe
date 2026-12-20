@@ -14,30 +14,6 @@ import (
 	"github.com/wolfgarnet/pixframe/imagefs/imagetest"
 )
 
-func TestSplitCommand(t *testing.T) {
-	cases := []struct {
-		command string
-		words   []string
-	}{
-		{"docker image ls", []string{"docker", "image", "ls"}},
-		{DefaultList, []string{"docker", "image", "ls", "--format", "{{json .}}"}},
-		{`podman  save "my image"`, []string{"podman", "save", "my image"}},
-		{`a 'b'"c" ''`, []string{"a", "bc", ""}},
-		{"\ttool\t", []string{"tool"}},
-	}
-	for _, test := range cases {
-		t.Run(test.command, func(t *testing.T) {
-			words, err := splitCommand(test.command)
-			require.NoError(t, err)
-			assert.Equal(t, test.words, words)
-		})
-	}
-	for _, broken := range []string{"", "  ", "docker 'save"} {
-		_, err := splitCommand(broken)
-		assert.Error(t, err, broken)
-	}
-}
-
 func TestParseImages(t *testing.T) {
 	cases := []struct {
 		name   string

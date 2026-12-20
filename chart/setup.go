@@ -16,17 +16,23 @@ import (
 // chart", by column name, so they outlive a query that adds a column. A
 // data source gives one as its default; the dialog keeps the last given.
 type Setup struct {
+	// Kind is how it is drawn: "bars", "stacked bars", "lines", "area",
+	// "scatter", "box plot", "donut" or "pie".
 	Kind Kind `json:"kind" yaml:"kind"`
 	// X is the column along the bottom: a date or time column by Period,
 	// a text or ID column's values, or a number column's.
-	X      string `json:"x" yaml:"x"`
+	X string `json:"x" yaml:"x"`
+	// Period is the stretch a date or time X is counted by: "month",
+	// "week", "day", "quarter" or "year".
 	Period Period `json:"period" yaml:"period"`
 	// Values are the number columns measured, a series each. Counting
 	// needs none.
 	Values []string `json:"values,omitempty" yaml:"values,omitempty"`
 	// Split, when set, is a text or ID column whose values become series
 	// of their own.
-	Split   string  `json:"split,omitempty" yaml:"split,omitempty"`
+	Split string `json:"split,omitempty" yaml:"split,omitempty"`
+	// Combine is how rows at one place on X make one value: "sum",
+	// "count", "average", "least" or "most".
 	Combine Combine `json:"combine" yaml:"combine"`
 	// Title, when set, is the chart's title instead of one made from the
 	// rest.

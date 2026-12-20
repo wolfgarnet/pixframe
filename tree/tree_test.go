@@ -369,3 +369,20 @@ func TestRender(t *testing.T) {
 	assert.True(t, tree.downShown)
 	assert.Contains(t, tree.footer(), "10 shown")
 }
+
+func TestSetColumnsKeepsWhatIsByName(t *testing.T) {
+	shown := testTree(t)
+	shown.SetColumns([]table.Column{{Name: "name"}, {Name: "size", Kind: table.Integer}})
+	shown.SetRows([]*Row{{Cells: []table.Cell{table.TextCell("a"), table.IntegerCell(1)}}})
+	shown.SortBy(1, true)
+	shown.SetColumnWidth(1, 12)
+	shown.SetColumns([]table.Column{{Name: "size", Kind: table.Integer}, {Name: "name"}, {Name: "owner"}})
+	assert.Empty(t, shown.Rows())
+	column, descending := shown.Sorting()
+	assert.Equal(t, 0, column, "the sort follows its column")
+	assert.True(t, descending)
+	width, ok := shown.ColumnWidth(0)
+	assert.True(t, ok)
+	assert.Equal(t, 12, width)
+	assert.Len(t, shown.Columns(), 3)
+}

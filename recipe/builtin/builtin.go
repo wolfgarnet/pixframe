@@ -3,20 +3,30 @@
 package builtin
 
 import (
+	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/imagefs/browser"
+	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/markdown/page"
 	"github.com/wolfgarnet/pixframe/recipe"
 	"github.com/wolfgarnet/pixframe/sheet"
+	"github.com/wolfgarnet/pixframe/source"
+	"github.com/wolfgarnet/pixframe/table/sourced"
 	"github.com/wolfgarnet/pixframe/textedit/textfile"
+	"github.com/wolfgarnet/pixframe/tree"
 )
 
 // Kinds are pixframe's own kinds.
 func Kinds() []recipe.Kind {
 	return []recipe.Kind{
 		browser.Recipe(),
+		chart.Recipe(),
+		live.Recipe(),
 		page.Recipe(),
 		sheet.Recipe(),
+		source.Recipe(),
+		sourced.Recipe(),
 		textfile.Recipe(),
+		tree.Recipe(),
 	}
 }
 

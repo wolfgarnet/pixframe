@@ -379,6 +379,12 @@ file, names the app and lists its parts (`recipe`).
   `id`): the theme, the tab or switch shown, and each part's `State`,
   written whole at the end (`App.Save`) and read at the start; `Fresh`
   starts from the recipe alone. State that can't be read is a notice.
+- **Data:** a recipe has no Go to give a table its rows, so they come
+  from a source, a part of its own: a file, or a command's output
+  (`source`, below). A table, a tree, a chart or a live graph names it
+  by its id, `"source": "processes"`, and comes after it in the parts;
+  several may show one source. Read again, they keep the user's place:
+  the cursor, the sort, the rows open, the series hidden.
 
 **A part for recipes.** A package offers a kind with `func Recipe()
 recipe.Kind`, in its `recipe.go`, made with `recipe.KindOf(name,
@@ -925,6 +931,31 @@ row's field and the names then take one line per band, with a line
 between rows, and nothing scrolls sideways. Leave it to the user, from a
 menu item: wrapped rows show every column but fewer rows.
 
+**Records as rows:** values by field, as a source reads them, become a
+table's with `table.ColumnsOf(given, fields, records)`: the columns
+given as `table.Field` (`{"field", "name", "kind", "sum", "link",
+"copy", "tip"}`), or one a field, each kind told by the values where
+not given (`GuessKind`: whole numbers, numbers, days, moments, else
+text). `RowsOf(columns, fields, records)` makes the rows, `CellOf(kind,
+value)` one cell: a number written as it was, with its value. A
+`Column`, its `Kind` ("text", "date", "time", "integer", "decimal",
+"float", "id"), a `Sort`, a `ColumnFilter` and the `State` are plain
+data with JSON names. `SetColumns(columns)` gives the table other
+columns, keeping the sorts, filters, group and widths of those of the
+same name; `ReplaceRows(rows)` puts rows read again in place, the
+cursor and scroll where they were and a mark with a row whose first
+cell is the same.
+
+**A table of a source** (`table/sourced`, a part beside the table, as
+it offers `export`): in a recipe, the kind
+`github.com/wolfgarnet/pixframe/table/sourced`, its options `{"source":
+"processes", "columns": [{"field": "pcpu", "name": "CPU %", "kind":
+"decimal", "sum": true}], "sort": "-CPU %", "group": "User"}`: every
+field when `columns` is left out; `sort` (a leading `-` from the
+largest) and `group` until the user sorts or groups. Export… (Ctrl+E)
+asks in a form of its own. Its state is the table's but its marks;
+`sourced.Of(part)`.
+
 **Trees** (`tree`): rows that hold rows, as files in folders or menus in
 a menu bar. The columns and cells are the table's (`table.Column`,
 `table.TextCell`, …); the first column holds the names, indented by
@@ -963,6 +994,15 @@ depth after an arrow.
   so `FoldersFirst` puts it with the folders.
 - `Register(window)` as for a table. A tree has no marks of the user's,
   groups or open details: those are the table's.
+
+**A tree of a source:** `SetColumns(columns)` gives a tree other
+columns, the sort and widths kept by name. In a recipe, the kind
+`github.com/wolfgarnet/pixframe/tree`, its options `{"source":
+"devices", "columns": [...], "key": "name", "foldersFirst": true}`: a
+record's children, as its source reads them, are the rows under it,
+and `key` names a row among its siblings, so the rows open stay open
+when read again (the first column when left out).
+`tree.SourcedOf(part)`.
 
 **Charts** (`chart`): a `Chart` is a kind (bars, stacked bars, lines,
 area, scatter, box plot, donut and pie), a title, axis labels and
@@ -1025,6 +1065,15 @@ a `Setup` writes its kind, period and combine by name in JSON and YAML,
 so an app can keep it. `FromTable` does the charting without the dialog.
 `Register` the dialog after the forms it may open from.
 
+**A chart of a source:** in a recipe, the kind
+`github.com/wolfgarnet/pixframe/chart`, its options a `Setup` beside
+the source and its columns: `{"source": "processes", "columns": [...],
+"kind": "donut", "x": "User", "values": ["Memory %"], "combine":
+"sum", "title": "Memory by user"}`. The setup names columns by their
+names; with no `x` it is chosen as `Guess` does, the kind kept. Read
+again, it is drawn at once, the series hidden kept.
+`chart.SourcedOf(part)`.
+
 **Live graphs** (`live`): events counted as they happen, graphed with
 time along the bottom, now at the right edge, and how many fell in each
 stretch up the side. Two parts: `Counts`, the model, and `View`, the
@@ -1079,6 +1128,16 @@ series, and the title's total and the scale leave it out. In code:
 `Typed`, `Wheel` and `Pointer` act as the keys and the mouse do, for
 tests. With a strip lying over the graph (below), set `Covered` to
 `widgets.OnStrip` of it, so the mouse there is the strip's.
+
+**A live graph of a source:** a `Kind` is read and written by name
+("lines", "area", "bars"). In a recipe, the kind
+`github.com/wolfgarnet/pixframe/live`, its options `{"source":
+"vmstat", "values": ["us", "sy"], "kind": "area", "span": "5m",
+"bucket": "1s", "keep": "24h", "title": "CPU %"}`: each record
+counted once, in the series its `series` field names (the source's
+name when left out), or with `values` the numbers of those fields
+added up, a series each. Best of a followed command, or one run
+again now and then. `live.SourcedOf(part)`.
 
 **Tabs** (`widgets.Tabs`): a row of tab buttons over one page at a
 time. `kit.Tabs(onShow)`, then `Add(widgets.Tab{Label, Value, Group,
@@ -1471,13 +1530,49 @@ there says so, and shows once it is. In a recipe: the kind
 `github.com/wolfgarnet/pixframe/markdown/page`, its options `{"text":
 "# …"}` or `{"file": "~/notes.md"}`; `page.Of(part)`.
 
+**Data from files and commands** (`source`): records of values by
+field, for the parts that show them. `source.New(options, folder)`;
+`Register(window)` reads, and reads again as the options say, on the
+window's loop; `Read()` reads now and waits, for a test.
+`Watch(func(Data))` is told every record each time, at once when read
+already; `Follow(func([]Record))` only the new ones, to count them.
+`Data()` (`Fields` in the order first met, `Records`, `Read`),
+`Problem()`, `Summary()`, `Refresh()`, `Close()`. A `Record` is
+`Values` by field and, for a tree, `Children`. The options:
+
+- `file`: read, and read again when it changes (looked at each second,
+  or `every`). `~` is the home folder; a relative path is one beside
+  the recipe, given with the app.
+- `command`: run without a shell (its words split as a shell would,
+  `shell.Split`), its output read; again `every` ("5s") and by its
+  action. `follow` reads one that goes on (`vmstat 1`, `tail -f`) a
+  line at a time, keeping the latest `keep` records (10000).
+- `format`: `json` (objects, arrays of them, one a line; a JSON
+  object's fields keep their order, and `rows` names the field that
+  holds the records, `children` those under a record), `csv`, `tsv`,
+  `fields` (values parted by spaces under a header, as a command lines
+  them up, the last taking the rest of the line) or `lines` (a record
+  a line, in the field `line`). Left out, the file's extension or the
+  text's start tells; a followed command's first line tells JSON from
+  lines.
+- `fields` names the values by place, where there is no header, or
+  one to `skip` (lines unread first).
+
+Numbers stay as they were written (`json.Number`, or text), so a cell
+shows "2.50" as given. A command that fails says why, its last line of
+errors, as a notice and in the summary; what was read stays. In a
+recipe, the kind `github.com/wolfgarnet/pixframe/source`, with no
+place; `source.Of(part)`, and `source.Find(app, id)` for a kind that
+shows one.
+
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, rounded buttons, edged
 surfaces, tooltips, resizable panes), `markdown` (Markdown as coloured text), `palette`
 (fuzzy matching), `textedit` (multi-line text), `atomicfile` (files
 written whole or not at all: `Write` from bytes, `WriteFrom` from a
-reader), `notice`, `fonts`.
+reader), `shell` (`Split`: a command line in words, as a shell splits
+it, to run without one), `notice`, `fonts`.
 
 ## Pitfalls
 

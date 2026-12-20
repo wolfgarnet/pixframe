@@ -1,0 +1,126 @@
+{
+  "recipe": 1,
+  "id": "com.github.wolfgarnet.pixframe.system",
+  "name": "System",
+  "description": "The machine at a glance: its processes, disks and load, read from its own commands (Linux)",
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "window": { "width": 1300, "height": 850 },
+  "parts": [
+    {
+      "id": "processes",
+      "kind": "github.com/wolfgarnet/pixframe/source",
+      "options": {
+        "command": "ps -eo pid,user,pcpu,pmem,rss,etimes,comm",
+        "every": "5s",
+        "format": "fields",
+        "skip": 1,
+        "fields": ["pid", "user", "cpu", "memory", "resident", "seconds", "command"]
+      }
+    },
+    {
+      "id": "filesystems",
+      "kind": "github.com/wolfgarnet/pixframe/source",
+      "options": {
+        "command": "df -m --output=source,fstype,size,used,avail,pcent,target",
+        "every": "30s",
+        "format": "fields",
+        "skip": 1,
+        "fields": ["device", "type", "size", "used", "free", "use", "place"]
+      }
+    },
+    {
+      "id": "devices",
+      "kind": "github.com/wolfgarnet/pixframe/source",
+      "options": { "command": "lsblk --json --bytes -e 7 -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT", "rows": "blockdevices", "every": "30s" }
+    },
+    {
+      "id": "vmstat",
+      "kind": "github.com/wolfgarnet/pixframe/source",
+      "options": { "command": "vmstat -n 1", "follow": true, "format": "fields", "skip": 1 }
+    },
+    {
+      "id": "table",
+      "kind": "github.com/wolfgarnet/pixframe/table/sourced",
+      "name": "Processes",
+      "options": {
+        "source": "processes",
+        "sort": "-CPU %",
+        "columns": [
+          { "field": "pid", "name": "PID", "kind": "id", "copy": true },
+          { "field": "user", "name": "User" },
+          { "field": "cpu", "name": "CPU %", "kind": "decimal", "sum": true },
+          { "field": "memory", "name": "Memory %", "kind": "decimal", "sum": true },
+          { "field": "resident", "name": "Resident KiB", "kind": "integer", "sum": true, "tip": "Memory the process holds in RAM" },
+          { "field": "seconds", "name": "Running s", "kind": "integer" },
+          { "field": "command", "name": "Command" }
+        ]
+      }
+    },
+    {
+      "id": "memory",
+      "kind": "github.com/wolfgarnet/pixframe/chart",
+      "name": "Memory",
+      "options": {
+        "source": "processes",
+        "columns": [{ "field": "user", "name": "User" }, { "field": "memory", "name": "Memory %", "kind": "decimal" }],
+        "kind": "donut",
+        "x": "User",
+        "values": ["Memory %"],
+        "combine": "sum",
+        "title": "Memory by user"
+      }
+    },
+    {
+      "id": "disks",
+      "kind": "github.com/wolfgarnet/pixframe/tree",
+      "name": "Devices",
+      "options": {
+        "source": "devices",
+        "key": "name",
+        "columns": [
+          { "field": "name", "name": "Device" },
+          { "field": "size", "name": "Bytes", "kind": "integer" },
+          { "field": "type", "name": "Type" },
+          { "field": "fstype", "name": "File system" },
+          { "field": "mountpoint", "name": "Mounted on" }
+        ]
+      }
+    },
+    {
+      "id": "space",
+      "kind": "github.com/wolfgarnet/pixframe/table/sourced",
+      "name": "File systems",
+      "options": {
+        "source": "filesystems",
+        "sort": "-Used MiB",
+        "columns": [
+          { "field": "place", "name": "Mounted on" },
+          { "field": "device", "name": "Device" },
+          { "field": "type", "name": "Type" },
+          { "field": "size", "name": "Size MiB", "kind": "integer" },
+          { "field": "used", "name": "Used MiB", "kind": "integer" },
+          { "field": "free", "name": "Free MiB", "kind": "integer" },
+          { "field": "use", "name": "Use" }
+        ]
+      }
+    },
+    {
+      "id": "cpu",
+      "kind": "github.com/wolfgarnet/pixframe/live",
+      "name": "Load",
+      "options": { "source": "vmstat", "values": ["us", "sy", "wa"], "kind": "area", "span": "5m", "title": "CPU %: user, system, waiting" }
+    }
+  ],
+  "layout": {
+    "tabs": [
+      { "name": "Processes", "split": "row", "size": 860, "parts": [{ "part": "table" }, { "part": "memory" }] },
+      { "name": "Disks", "split": "column", "parts": [{ "part": "disks" }, { "part": "space" }] },
+      { "part": "cpu" }
+    ]
+  },
+  "menus": [
+    { "name": "&Data", "actions": ["table:*", "space:*", "disks:*", "-", "processes:*", "filesystems:*", "devices:*", "vmstat:*"] }
+  ],
+  "status": { "left": "table", "right": "cpu" }
+}

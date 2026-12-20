@@ -35,7 +35,8 @@ help/          a page of an app's keys, in sections, with a filter
 menu/          the menu bar: menus of actions, submenus, mouse and keys
 status/        the status bar: the app's state, or a notice or problem
 detail/        modals of label and value pairs; links open more on top
-table/         typed rows: sort, filter, groups with sums, marks, links
+table/         typed rows: sort, filter, groups with sums, marks, links;
+               rows of records; sourced/, a table of a source
 tree/          rows that hold rows: folding, lazy children, sort, filter
 filter/        a column's filter: values to pick, ranges, text
 columns/       which columns show, and their order: a dialog
@@ -47,6 +48,9 @@ files/         dialogs to open a file, save one, or pick a folder; the
                recent files
 chart/         charts of typed data in the theme's colours; links
 live/          events counted as they happen, and graphed on a clock
+source/        data for the parts that show it: files and commands read
+               as records, again as they change
+shell/         a command line split into words, as a shell would
 panel/         floating panels over the app, that don't block it
 undock/        views taken out into windows of their own: viewers run
                the app's binary, built from a payload, and ask the app;
@@ -71,7 +75,8 @@ recipe/        apps made from parts by a JSON recipe: the format, kinds,
                builtin/ lists pixframe's own kinds
 cmd/pixframe/  the tool: runs, checks, builds and describes recipes
 recipes/       apps made from recipes alone: images/, the image browser;
-               notes/, notes beside their preview
+               notes/, notes beside their preview; system/, processes,
+               disks and load from the machine's commands
 example/       the smallest app on the framework; built by its test
 docs/          living specs
 ```
@@ -112,6 +117,8 @@ Every part an app places must be able to go in a recipe (`recipe`,
   value of each its default, so a recipe leaves out what it doesn't
   change. Funcs and interfaces are extras beside them, `json:"-"`,
   never the only way to set something.
+- Data an app would give it comes from a source (`source`), named by
+  id in its options and found with `source.Find`.
 - What it does is a list of named actions; their keys are run by the
   app, not read by the part. What the user changes that should last is
   a `State` of plain data.

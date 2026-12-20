@@ -9,19 +9,19 @@ import (
 // rows. It is plain data, so it can be kept, or sent to another process
 // with the rows, and a table built again as the user left it.
 type State struct {
-	Sorts         []Sort
-	Filter        string
-	ColumnFilters map[int]ColumnFilter
+	Sorts         []Sort               `json:"sorts,omitempty"`
+	Filter        string               `json:"filter,omitempty"`
+	ColumnFilters map[int]ColumnFilter `json:"columnFilters,omitempty"`
 	// Group is the column grouped by, -1 for none; Folded the groups
 	// closed.
-	Group  int
-	Folded []string
-	Wrap   bool
+	Group  int      `json:"group"`
+	Folded []string `json:"folded,omitempty"`
+	Wrap   bool     `json:"wrap,omitempty"`
 	// Widths are the widths in characters the columns were dragged to.
-	Widths map[int]int
+	Widths map[int]int `json:"widths,omitempty"`
 	// Marked are the rows marked, by their place in the rows.
-	Marked     []int
-	OnlyMarked bool
+	Marked     []int `json:"marked,omitempty"`
+	OnlyMarked bool  `json:"onlyMarked,omitempty"`
 }
 
 // State is how the user has the table now.
