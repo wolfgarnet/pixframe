@@ -337,3 +337,9 @@ app's own `Format`.
   4 bits a pixel and wraps past 15.
 - 2026-12-19: `View.OnDoubleClick`: a double click off the legend, for
   the app to open the chart in a window of its own.
+- 2026-12-19: `View.LegendHovered`: the series whose legend entry the
+  mouse is on, for the app to say more of it than its name.
+- 2026-12-20: `Chart.BarNames`: bars side by side, each series' name
+  written upward under its bar, between it and the category's label,
+  the plot raised for the longest (a third of the chart at most). Laid
+  twice: names go only where the bars are as wide as a line of text.

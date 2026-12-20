@@ -125,9 +125,14 @@ type layout struct {
 	bands          []Band
 	x              *Scale
 	categoryLabels []label
-	bars           []bar
-	lines          [][]linePoint
-	boxes          []boxMark
+	// barNames are the series' names up under the bars, each label's x
+	// the bar's middle and y the top of the room under the plot, which
+	// is nameRoom deep.
+	barNames []label
+	nameRoom float64
+	bars     []bar
+	lines    [][]linePoint
+	boxes    []boxMark
 	// A donut's or pie's slices, round a centre within a radius, out of
 	// a hole; total is what the slices shown add up to.
 	slices           []sliceMark
@@ -173,11 +178,46 @@ func (kind Kind) fromZero() bool {
 }
 
 // lay works out a chart's layout in an area, leaving out the series
-// hidden.
+// hidden. Bars named under them are laid twice: first to see whether
+// they are wide enough for the names, then with room for them.
 func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics) layout {
+	result := layWith(chart, data, hidden, area, measure, 0)
+	if room := result.nameRoomFor(chart, hidden, area, measure); room > 0 {
+		return layWith(chart, data, hidden, area, measure, room)
+	}
+	return result
+}
+
+// nameRoomFor is how deep the room under the plot is for the bars' names:
+// the longest shown, up to a third of the chart; none when the chart
+// doesn't name its bars or they are too narrow for a line of text.
+func (result *layout) nameRoomFor(chart Chart, hidden map[int]bool, area box, measure metrics) float64 {
+	if !chart.BarNames || chart.Kind != Bars || result.along || len(result.bands) == 0 {
+		return 0
+	}
+	shown := 0
+	widest := 0.0
+	for index, series := range chart.Series {
+		if !hidden[index] {
+			shown++
+			widest = max(widest, measure.width(series.Name))
+		}
+	}
+	slot := result.bands[0]
+	if shown > 1 {
+		slot = slot.Split(shown, barGap*measure.scale)[0]
+	}
+	if shown == 0 || slot.Width < measure.line*0.8 {
+		return 0
+	}
+	return min(widest, area.height()/3) + tickGap*measure.scale
+}
+
+// layWith lays a chart out with room under the plot for the bars' names.
+func layWith(chart Chart, data frame, hidden map[int]bool, area box, measure metrics, nameRoom float64) layout {
 	scale := measure.scale
 	inner := area.grown(-padding * scale)
-	result := layout{kind: chart.Kind}
+	result := layout{kind: chart.Kind, nameRoom: nameRoom}
 	if inner.width() <= 0 || inner.height() <= 0 {
 		return result
 	}
@@ -220,7 +260,7 @@ func lay(chart Chart, data frame, hidden map[int]bool, area box, measure metrics
 	if result.plot.width() <= gap || result.plot.height() <= gap {
 		return layout{kind: chart.Kind, title: result.title, legend: result.legend, message: "Too small to show"}
 	}
-	result.placeMarks(chart, data, hidden, scale)
+	result.placeMarks(chart, data, hidden, measure)
 	return result
 }
 
@@ -300,7 +340,7 @@ func tickCount(length float64, spacing float64) int {
 func (result *layout) layUp(chart Chart, data frame, area box, low float64, high float64, measure metrics) {
 	scale := measure.scale
 	gap := tickGap * scale
-	plotBottom := area.bottom - measure.line - gap
+	plotBottom := area.bottom - measure.line - gap - result.nameRoom
 	result.value = Nice(low, high, tickCount(plotBottom-area.top, measure.line*2.4))
 	labels := result.value.Labels()
 	labelWidth := 0.0
@@ -318,7 +358,7 @@ func (result *layout) layUp(chart Chart, data frame, area box, low float64, high
 	if result.value.Low <= 0 && result.value.High >= 0 {
 		result.zero, result.hasZero = result.value.At(0, plot.bottom, plot.top), true
 	}
-	labelTop := plot.bottom + gap
+	labelTop := plot.bottom + gap + result.nameRoom
 	if data.categories == nil {
 		result.x = numberScale(data, plot.width(), measure)
 		ticks, texts := result.x.Ticks(), result.x.Labels()
@@ -428,7 +468,8 @@ func shorten(text string, room float64, width func(string) float64) string {
 }
 
 // placeMarks places the bars and lines of the series shown.
-func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, scale float64) {
+func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, measure metrics) {
+	scale := measure.scale
 	var shown []int
 	for series := range data.cells {
 		if !hidden[series] {
@@ -438,6 +479,7 @@ func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, s
 	switch chart.Kind {
 	case Bars:
 		result.placeBars(data, shown, scale)
+		result.placeBarNames(chart, shown, scale, measure)
 	case StackedBars:
 		result.placeStacks(data, shown, scale)
 	case Lines, Area, Scatter:
@@ -493,6 +535,27 @@ func (result *layout) placeBars(data frame, shown []int, scale float64) {
 			result.bars = append(result.bars, bar{
 				series: series, index: index, area: result.span(parts[place], 0, current.y),
 				end: result.endOf(current.y), rounded: true,
+			})
+		}
+	}
+}
+
+// placeBarNames puts each shown series' name under its bar in every
+// category, cut to the room; with no room, none.
+func (result *layout) placeBarNames(chart Chart, shown []int, scale float64, measure metrics) {
+	if result.nameRoom <= 0 {
+		return
+	}
+	gap := tickGap * scale
+	for _, band := range result.bands {
+		parts := []Band{band}
+		if len(shown) > 1 {
+			parts = band.Split(len(shown), barGap*scale)
+		}
+		for place, series := range shown {
+			result.barNames = append(result.barNames, label{
+				text: shorten(chart.Series[series].Name, result.nameRoom-gap, measure.width),
+				x:    parts[place].Middle(), y: result.plot.bottom + gap,
 			})
 		}
 	}

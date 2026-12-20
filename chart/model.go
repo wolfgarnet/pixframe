@@ -89,7 +89,11 @@ type Chart struct {
 	// Smooth curves lines through their points, never past the values
 	// either side, rather than drawing them straight.
 	Smooth bool
-	Series []Series
+	// BarNames writes each bar's series name up under it, between it and
+	// its category's label, for bars side by side read without the
+	// legend. Bars too narrow for a line of text go without.
+	BarNames bool
+	Series   []Series
 	// Format writes a value in tooltips and the table view; nil writes it
 	// as a number to its own precision. Axes label their ticks to the
 	// ticks' step.

@@ -79,6 +79,9 @@ func (view *View) Render(screen *ebiten.Image) {
 	for _, placed := range laid.categoryLabels {
 		view.drawText(canvas, placed, theme.Dim)
 	}
+	for _, placed := range laid.barNames {
+		view.drawUpward(canvas, placed, theme.Dim)
+	}
 	for _, placed := range []*label{laid.xLabel, laid.yLabel} {
 		if placed != nil {
 			view.drawText(canvas, *placed, theme.Dim)
@@ -696,6 +699,21 @@ func (view *View) drawText(canvas *ebiten.Image, placed label, colour color.Colo
 	options.ColorScale.Reset()
 	options.ColorScale.ScaleWithColor(colour)
 	options.PrimaryAlign = map[alignment]text.Align{alignStart: text.AlignStart, alignCentre: text.AlignCenter, alignEnd: text.AlignEnd}[placed.align]
+	text.Draw(canvas, placed.text, *view.face, options)
+}
+
+// drawUpward draws a text reading upward, ending at the label's y and
+// centred on its x: a bar's name under it.
+func (view *View) drawUpward(canvas *ebiten.Image, placed label, colour color.Color) {
+	metrics := (*view.face).Metrics()
+	textHeight := math.Ceil(metrics.HAscent + metrics.HDescent)
+	options := &view.options
+	options.GeoM.Reset()
+	options.GeoM.Rotate(-math.Pi / 2)
+	options.GeoM.Translate(math.Round(placed.x-textHeight/2), math.Round(placed.y))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	options.PrimaryAlign = text.AlignEnd
 	text.Draw(canvas, placed.text, *view.face, options)
 }
 

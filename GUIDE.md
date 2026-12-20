@@ -731,7 +731,8 @@ W53", in the year that holds its Thursday. Points at one
 place add up, so the app can hand over rows as they are. `Format`
 writes values in tooltips, as money; the axes label their ticks
 themselves. `Horizontal` lays bars along; `Smooth` curves lines without
-overshooting. `chart.New(kit)` makes the view, `SetChart` shows a
+overshooting; `BarNames` writes each bar's series name up under it, for
+bars side by side read without the legend. `chart.New(kit)` makes the view, `SetChart` shows a
 chart, `Register` gives it the hand over its legend. The mouse gets a
 tooltip with each series' value, and a click on a legend entry hides or
 shows a series, its colour kept. Series colours suit the theme's

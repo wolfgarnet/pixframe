@@ -392,3 +392,53 @@ func TestLegendHovered(t *testing.T) {
 	view.Pointer(stdimage.Pt(-5, -5), false)
 	assert.Equal(t, -1, view.LegendHovered())
 }
+
+func TestBarNames(t *testing.T) {
+	named := func(kind Kind, names bool, categories int) Chart {
+		chart := Chart{Kind: kind, BarNames: names}
+		for _, name := range []string{"Ada", "Bob Lovelace"} {
+			series := Series{Name: name}
+			for index := range categories {
+				series.Points = append(series.Points, Point{Label: string(rune('a' + index)), Y: float64(index + 1)})
+			}
+			chart.Series = append(chart.Series, series)
+		}
+		return chart
+	}
+	plain := lay(named(Bars, false, 3), frameOf(named(Bars, false, 3)), nil, area, fixed)
+	tests := []struct {
+		name  string
+		chart Chart
+		area  box
+		want  int
+	}{
+		{name: "a name under each bar", chart: named(Bars, true, 3), area: area, want: 6},
+		{name: "not asked for", chart: named(Bars, false, 3), area: area},
+		{name: "stacked bars have none", chart: named(StackedBars, true, 3), area: area},
+		{name: "too narrow for a line", chart: named(Bars, true, 40), area: area},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			laid := lay(test.chart, frameOf(test.chart), nil, test.area, fixed)
+			assert.Len(t, laid.barNames, test.want)
+			if test.want == 0 {
+				assert.Zero(t, laid.nameRoom)
+				return
+			}
+			assert.Equal(t, "Ada", laid.barNames[0].text)
+			assert.Equal(t, "Bob Lovelace", laid.barNames[1].text)
+			assert.InDelta(t, laid.bars[0].area.left+laid.bars[0].area.width()/2, laid.barNames[0].x, 0.01, "under its bar")
+			assert.InDelta(t, plain.plot.bottom-laid.nameRoom, laid.plot.bottom, 0.01, "the plot moves up for the room")
+			assert.InDelta(t, laid.plot.bottom+tickGap+laid.nameRoom, laid.categoryLabels[0].y, 0.01, "the category's label under the names")
+		})
+	}
+
+	hidden := named(Bars, true, 3)
+	laid := lay(hidden, frameOf(hidden), map[int]bool{1: true}, area, fixed)
+	assert.Len(t, laid.barNames, 3, "the hidden series named nowhere")
+
+	view := newView(t, &look.Dark)
+	view.SetChart(named(Bars, true, 3))
+	view.SetLocation(stdimage.Rect(0, 0, 600, 400))
+	view.Render(ebiten.NewImage(600, 400))
+}
