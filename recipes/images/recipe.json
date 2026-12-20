@@ -1,0 +1,33 @@
+{
+  "recipe": 1,
+  "id": "com.github.wolfgarnet.pixframe.images",
+  "name": "Images",
+  "description": "What is inside a container image: its layers, what each added, changed and deleted, and its files, read and saved out",
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "window": { "width": 1400, "height": 900 },
+  "parts": [
+    {
+      "id": "images",
+      "kind": "github.com/wolfgarnet/pixframe/imagefs/browser",
+      "name": "Image",
+      "options": { "engine": { "enabled": true } }
+    }
+  ],
+  "layout": { "part": "images" },
+  "menus": [
+    {
+      "name": "&Image",
+      "actions": [
+        "images:Open image…", "images:Open image folder…", "images:Open from Docker…", "-",
+        "images:Image details", "images:Show the image up to the layer", "images:Show only what the layer changed", "-",
+        "images:Close image"
+      ]
+    },
+    {
+      "name": "&File",
+      "actions": ["images:View the file", "images:Save the file as…", "images:Copy the file's path"]
+    }
+  ],
+  "status": { "left": "images" }
+}

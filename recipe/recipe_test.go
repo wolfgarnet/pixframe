@@ -393,3 +393,12 @@ func TestTheAppRunsATick(t *testing.T) {
 	app.Window.Draw(screen)
 	assert.Equal(t, "hello", app.Part("a").(*note).text.Label)
 }
+
+func TestMainChecks(t *testing.T) {
+	good := fstest.MapFS{RecipeFile: {Data: []byte(oneNote)}}
+	assert.NoError(t, mainOf(good, []Kind{notes}, false, true))
+	assert.ErrorContains(t, mainOf(good, nil, false, true), "is not a kind this app has")
+	assert.ErrorContains(t, mainOf(fstest.MapFS{}, nil, false, true), "reading the recipe")
+	broken := fstest.MapFS{RecipeFile: {Data: []byte(`{"recipe": 1}`)}}
+	assert.ErrorContains(t, mainOf(broken, nil, false, true), "recipe.json: id:")
+}

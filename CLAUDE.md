@@ -66,6 +66,7 @@ imagefs/       container images read from files: layers, whiteouts, the
                layers, files marked by change, contents, the engine's
 recipe/        apps made from parts by a JSON recipe: the format, kinds,
                the shell, layouts, menus, keys and state
+recipes/       apps made from recipes alone: images/, the image browser
 example/       the smallest app on the framework; built by its test
 docs/          living specs
 ```

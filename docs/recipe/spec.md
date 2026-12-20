@@ -1,6 +1,6 @@
 # Recipes: apps made from parts, described in JSON
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 An app is made from a recipe alone: a JSON file that names the app
@@ -205,7 +205,7 @@ thing.
   icon, the app's folders and state). Layouts: one part, split, tabs,
   switch. The rule in `CLAUDE.md`. Tests make apps from recipes without
   a window.
-- [ ] **Phase 2 — The image browser as a kind, and the first app.**
+- [x] **Phase 2 — The image browser as a kind, and the first app.**
   `imagefs/browser.Recipe()`, the tree's kind, and `recipes/images/`:
   the image browser's recipe and icon. A test builds the app from it.
 - [ ] **Phase 3 — The tool.** `cmd/pixframe`: `run`, `build`, `check`,
@@ -218,8 +218,8 @@ thing.
   they aren't yet. The example's recipe: as much of the example as
   needs no data.
 - [ ] **Phase 5 — Data sources.** Files and commands as sources; the
-  table, the tree, the chart and `live` given rows by a source; export
-  of what they show.
+  table, the tree, the chart and `live` given rows by a source, and
+  their kinds; export of what they show.
 
 ## Decisions
 - JSON, with the fields the user named: name, author, version, the
@@ -263,6 +263,21 @@ thing.
   rule is in `CLAUDE.md`. No place in the example: the recipe's place
   is `recipes/images/`, in phase 2.
 
+- Phase 2: `browser.Recipe()`, its part a thin type around the
+  `Browser` (`Widget` is its container; `browser.Of(part)` gives the
+  browser back). Its state is a `browser.State` of what the user
+  changes (the image open, the two views, the layer, the files' tree
+  state), not its `Options`, so a recipe's options changed later still
+  count; it is put once the image is read, as the folders to open are
+  made then. A state with no image closes the one the recipe opens.
+  The browser's help keys are `HelpKeys`. The tree has no kind yet:
+  alone it needs rows, which come with data sources (phase 5). The app
+  is `recipes/images/`: the recipe, an icon (three layers stacked), and
+  a `main.go` of three lines, as `pixframe build` will write it, on
+  `recipe.Main` (`-fresh`, `-check`) and `recipe.FromFiles`. Its menus
+  are the recipe's: Image (open, details, views, close) and File (the
+  file's view, save and path). The engine is on.
+
 ## Open questions
 - **Other repos' parts mean building.** Go can't load a part at run
   time, so a recipe that names another module's kind is built into a
@@ -287,3 +302,4 @@ thing.
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): the image browser's app lives in pixframe.
 - v3 (2026-12-20): phase 1 done.
+- v4 (2026-12-20): phase 2 done.

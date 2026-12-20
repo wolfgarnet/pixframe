@@ -112,6 +112,7 @@ func (browser *Browser) Open(path string) {
 			}
 			browser.source = path
 			browser.show(image)
+			browser.applyPending(path)
 		}
 	})
 }

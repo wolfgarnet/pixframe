@@ -126,6 +126,9 @@ type Browser struct {
 	// temporary is the file the image shown was written to by the
 	// engine, removed when it is closed; "" for none.
 	temporary string
+	// pending is a state given before its image was open: put once it
+	// is.
+	pending *State
 }
 
 // New makes a browser with options; with a Source, Register starts to

@@ -1,0 +1,80 @@
+package browser
+
+import (
+	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/tree"
+)
+
+// State is how the user left the browser: the image open, the views
+// switched, the layer picked and the files as they had them (folders
+// open, sort, filter, widths). Plain data, kept between runs.
+type State struct {
+	// Source is the image open; "" for none, or one from the engine not
+	// kept.
+	Source      string `json:"source,omitempty"`
+	UpToLayer   bool   `json:"upToLayer,omitempty"`
+	OnlyChanged bool   `json:"onlyChanged,omitempty"`
+	// Layer is the layer picked, -1 for all.
+	Layer int        `json:"layer"`
+	Files tree.State `json:"files"`
+}
+
+// State is how the user has the browser now; while its image is still
+// being opened, the state given for it.
+func (browser *Browser) State() State {
+	if browser.pending != nil {
+		return *browser.pending
+	}
+	return State{
+		Source:      browser.source,
+		UpToLayer:   browser.options.UpToLayer,
+		OnlyChanged: browser.options.OnlyChanged,
+		Layer:       browser.layer,
+		Files:       browser.files.State(),
+	}
+}
+
+// SetState puts the browser as a State has it. Its image is opened, now
+// if the browser is registered, else when it is, and the layer and the
+// files are put as they were once it is read; with none, the image shown
+// is closed.
+func (browser *Browser) SetState(state State) {
+	browser.options.UpToLayer = state.UpToLayer
+	browser.options.OnlyChanged = state.OnlyChanged
+	browser.options.Source = state.Source
+	if state.Source == "" {
+		// None open, as the user left it.
+		browser.pending = nil
+		browser.Close()
+		return
+	}
+	browser.pending = &state
+	if browser.window != nil {
+		browser.Open(state.Source)
+	}
+}
+
+// applyPending puts the state given for an image, once it is open. An
+// image other than the one it was for drops it.
+func (browser *Browser) applyPending(path string) {
+	pending := browser.pending
+	browser.pending = nil
+	if pending == nil || pending.Source != path {
+		return
+	}
+	browser.PickLayer(pending.Layer)
+	browser.files.SetState(pending.Files)
+	browser.foot.Label = browser.footText()
+}
+
+// HelpKeys are the browser's keys, for the app's help page.
+func (browser *Browser) HelpKeys() []help.Key {
+	return []help.Key{
+		{Key: "a layer, on the left", Does: "its own files, marked + ~ −; All layers: the image"},
+		{Key: "→ ← * and a letter", Does: "in the files: open, fold, open all, jump by name"},
+		{Key: "/", Does: "filter the files by name"},
+		{Key: "enter on a file", Does: "its contents: text by lines, or hex"},
+		{Key: "h, ctrl+s, ctrl+c", Does: "in a file: hex or text, save as, copy its path"},
+		{Key: "esc", Does: "close the file, or stop an image opening"},
+	}
+}

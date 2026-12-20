@@ -339,6 +339,19 @@ file, names the app and lists its parts (`recipe`).
   (`Menus`, `Status`, `Commands`, `Files`, `Help`, `Details`) and
   `Part(id)`. `recipe.Run(recipe, options)` runs it, with the system's
   clipboard and the monitor's scale, and keeps its state when it ends.
+- **An app's main:** embed the recipe and its files, and hand them to
+  `recipe.Main` with the kinds:
+
+  ```go
+  //go:embed recipe.json icon.png
+  var files embed.FS
+
+  func main() { recipe.Main(files, browser.Recipe()) }
+  ```
+
+  `-fresh` starts from the recipe alone; `-check` makes the app without
+  running it and says what is wrong. `recipe.FromFiles(files)` reads
+  the recipe, for a test that builds the app.
 - **State:** in the app's folder (the user's settings folder, by its
   `id`): the theme, the tab or switch shown, and each part's `State`,
   written whole at the end (`App.Save`) and read at the start; `Fresh`
@@ -1361,6 +1374,20 @@ for an app made of it or one that has it as a page.
   history), Open from Docker… when enabled, View the file, Save the file as…, Copy the file's path,
   the two views, and Close image. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
+- **State:** `State()` is how the user left it: `Source` (none for an
+  image from the engine not kept), `UpToLayer`, `OnlyChanged`, `Layer`
+  and the files' `tree.State`; `SetState` opens the image (when
+  registered) and puts the layer and the folders back once it is read.
+  `HelpKeys()` are its keys, for the app's help page.
+- **In a recipe:** the kind `github.com/wolfgarnet/pixframe/imagefs/browser`
+  (`browser.Recipe()`, `browser.Kind`), its options `Options` as JSON:
+  `{"source": "…", "image": "…", "platform": "linux/arm64",
+  "upToLayer": true, "onlyChanged": true, "columns": ["name", "size"],
+  "tempDir": "…", "maxPreview": 1048576, "engine": {"enabled": true,
+  "list": "…", "save": "…"}, "keepSaved": "…"}`. It takes the app's
+  files dialog and command line, gives its `Summary` to the status bar,
+  its help keys, and keeps its `State`. `browser.Of(part)` is the
+  `*Browser` of a part. `recipes/images` is an app made of it alone.
 
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts
