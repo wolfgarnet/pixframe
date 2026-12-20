@@ -1,0 +1,194 @@
+# Container images: their files, browsed
+
+Status: **planned**. Phases wait for confirmation.
+
+## Goal
+An app shows what is inside a container image without running it: the
+files of every layer and of all layers together, what each layer
+added, changed and deleted, how big each is, and the image's own
+settings (its command, environment, ports, labels, history). The user
+moves through the files as through folders, opens a text file to read
+it, and saves a file out. Images come from files on disk — what
+`docker save` and `podman save` write, and OCI image layouts — or, when
+configured, from the local Docker or Podman through its command line.
+
+Every choice is an option with a default, and the options are plain
+data with JSON names, so a recipe can set them.
+
+## Non-goals
+- Running images, building them, or changing them.
+- Pulling from registries, and their logins. See Later.
+- Comparing two images side by side. See Later.
+- A Docker SDK. The engine is reached, when it is, through its command
+  line, which the user already has and which Podman answers too.
+- Images that aren't Linux file systems (Windows images' layers).
+
+## Design notes
+
+### Three parts
+- **`imagefs`** reads images and knows nothing of the window: formats,
+  manifests, platforms, the config, layers, whiteouts, the merged view.
+  Plain Go, tested without a display, and useful to an app on its own.
+- **`tree`** is a new framework part: a tree of typed rows, drawn by
+  hand as the table is (columns, folding, keys, sort, a filter, marks).
+  The image browser needs it, and so does any app with nested data, so
+  it is made on its own and shown in the example on its own.
+- **`imagefs/browser`** is the view: the layers, the tree of files, the
+  image's details, a file's contents, and opening an image.
+
+### Reading images (`imagefs`)
+- **Sources:**
+  - A `docker save` or `podman save` archive (a tar): its
+    `manifest.json`, and its config and layers, in the older layout
+    (`<id>/layer.tar`) and the newer, which is an OCI layout in a tar.
+  - An OCI image layout: a folder with `oci-layout`, `index.json` and
+    `blobs/sha256/…`, or the same in a tar.
+  - Any of them gzipped (`.tar.gz`).
+- **Several images in one source:** an archive may hold several
+  (`docker save a b`), and an index several platforms. `Images()` lists
+  them by tag and platform; one is opened. The option `Platform`
+  ("linux/amd64") picks the platform; when it is left out, the
+  machine's own is picked, else the first.
+- **Layers:** tar, gzip or zstd. Each layer's entries are read once,
+  in a stream, and kept as an index: path, kind (file, folder, link,
+  symlink, device), size, mode, owner, time, link target, and where
+  its content is. Contents are not kept.
+- **Whiteouts:** `.wh.<name>` deletes a name from the layers below,
+  and `.wh..wh..opq` empties a folder of them. They are applied to
+  make the merged view, and shown in a layer's own view as deletions.
+- **Changes:** each entry of a layer is marked as added, changed (a
+  layer below had it) or deleted. A folder's size is what is under it.
+- **`io/fs.FS`:** the merged view and each layer are an `fs.FS`, so an
+  app can walk them, test against them, or give them to anything that
+  takes one.
+- **Contents:** `Open(path)` reads a file's bytes from its layer. An
+  uncompressed layer in an archive is read from where its entry
+  starts; a compressed one is read from its start to the entry, so the
+  browser says when that takes a while. Hard links and symlinks are
+  followed within the image.
+- **Big images:** reading runs off the UI goroutine with progress
+  (bytes read of the total) and can be cancelled, as the window's work
+  is. Only the index is kept in memory.
+- **Bad input:** a missing blob, a digest that doesn't match, or a
+  layer that isn't a tar is an error that names the layer and the
+  path; an archive that is cut short says so.
+
+### The tree (`tree`)
+- Rows of typed cells, as the table's (`table.Kind`s), each with
+  children, folded or open. Columns can be sorted (siblings sort among
+  themselves) and filtered by text: a match keeps its parents and
+  opens them.
+- Keys: ↑ ↓ mark a row, ← → fold and open (or go to the parent and the
+  first child), Enter acts, Home, End, page up and down; `*` opens all
+  under the row marked. A typed letter jumps to the next name starting
+  with it.
+- A row can carry a mark the app colours (added, changed, deleted, by
+  the theme's roles) and a note at its end.
+- `OnActivate(row)`, `OnMark(row)`; `State()` and `Restore` keep what
+  is open between runs. Lazily filled children: `Children(row)` asked
+  when a row is first opened, for trees too big to make at once.
+
+### The browser (`imagefs/browser`)
+- **Layout:** layers on the left, the tree of files on the right, a
+  line at the foot for the file marked (path, size, mode, owner, the
+  layer it is from). The window's status bar has the image: its name,
+  platform, size and layer count.
+- **Layers:** "All layers" first, then each layer from the bottom up:
+  its size, the number of files it adds, changes and deletes, and the
+  command that made it (from the config's history). Picking "All
+  layers" shows the merged files; picking a layer shows that layer's
+  own entries, marked by change, or, with a switch, the image as it is
+  up to that layer.
+- **Files:** the tree, with columns name, size, mode, owner, changed
+  in (the layer), and the link target. Filters: a name, only changed
+  files, and hide folders that hold nothing that matches.
+- **A file:** Enter on a file opens it: text read in a viewer, with
+  its lines numbered; anything else as hex. Files over `MaxPreview` are
+  shown to that size, with a line saying so. "Save as…" writes the file
+  out through the files dialog; "Copy path" copies the path.
+- **The image's details:** a detail modal of the config: entrypoint,
+  command, working folder, user, environment, exposed ports, volumes,
+  labels, and each history step with its date and size.
+- **Opening:** `Open(source)` opens an image from a path; "Open
+  image…" asks for one with the files dialog (archives and layouts).
+  With the engine configured, "Open from Docker…" lists the local
+  images and opens the one picked.
+
+### The local engine (the last phase)
+- Through commands, set as options so Podman or a remote context work:
+  `List` (default `docker image ls --format {{json .}}`) and `Save`
+  (default `docker save {image}`), `{image}` replaced by the image's
+  reference. What `Save` writes is read as a stream, so no copy of the
+  image need be kept; `KeepSaved` keeps it in a folder instead, so
+  opening it again is quick.
+- A command that isn't found, or fails, shows its error output as a
+  problem.
+
+### Options
+`browser.Options`, plain data with JSON names:
+
+| Option | What it does | Default |
+|---|---|---|
+| `Source` | a path to open at the start | none |
+| `Platform` | the platform picked from an index | the machine's |
+| `MaxPreview` | the most bytes of a file shown | 1 MiB |
+| `ShowLayerOnly` | a layer shows its own entries, not the image up to it | true |
+| `Columns` | the tree's columns, and their order | all |
+| `Engine.List` | the command that lists local images | `docker image ls --format {{json .}}` |
+| `Engine.Save` | the command that writes an image | `docker save {image}` |
+| `Engine.Enabled` | whether "Open from Docker…" shows | false |
+| `KeepSaved` | a folder to keep saved images in | none |
+
+### Example
+The example makes a small image itself at its start, in a temporary
+folder, so no engine is needed: a few layers that add, change and
+delete files. "Browse an image" in its View menu opens it.
+
+## Phases
+- [ ] **Phase 1 — Reading images.** `imagefs`: archives and layouts,
+  gzip and zstd, several images and platforms, the config, layers'
+  indexes, whiteouts, changes, sizes, the merged view, `fs.FS`, `Open`,
+  progress and cancel, errors. Tests on images the tests build. No UI;
+  a section in `GUIDE.md`.
+- [ ] **Phase 2 — The tree.** `tree`: rows, columns, folding, keys,
+  sort, filter, marks, lazy children, state. The example shows its own
+  menus as a tree.
+- [ ] **Phase 3 — The browser.** `imagefs/browser`: layers, the tree of
+  files with changes marked, the line at the foot, the status, the
+  image's details, opening a file from disk. The example's image.
+- [ ] **Phase 4 — A file's contents.** The text and hex viewer,
+  `MaxPreview`, Save as, Copy path.
+- [ ] **Phase 5 — The local engine.** `Engine` commands, the list of
+  local images, saving as a stream with progress and cancel,
+  `KeepSaved`.
+
+## Decisions
+- Every choice is an option with a default, as plain data for recipes
+  (decided 2026-12-20).
+- Files inside images, not a registry's catalogue; files on disk first,
+  the engine through its command line last (planned 2026-12-20).
+- zstd layers through `github.com/klauspost/compress/zstd`, a
+  dependency of `imagefs` only (decided 2026-12-20).
+- The names `imagefs` and `imagefs/browser` (decided 2026-12-20).
+- Files can be saved out of an image, not only read (decided
+  2026-12-20).
+- The tree is a framework part of its own, `tree`, so a recipe can
+  place one anywhere (decided 2026-12-20).
+- The browser is meant to be a recipe's component: an app is to be made
+  of it from a recipe, so everything it needs is an option or a source
+  a recipe can name.
+
+## Open questions
+- None yet.
+
+## Later
+- Registries: list a repository's tags and read an image's layers over
+  HTTP, with logins.
+- Two images compared: what differs, file by file.
+- Wasted space: files written in one layer and deleted or replaced in a
+  later one, summed, as `dive` reports it.
+- Undocking a file's contents into a window of its own.
+
+## Revision history
+- v1 (2026-12-20): planned.
+- v2 (2026-12-20): zstd, the names, saving files and the tree decided.
