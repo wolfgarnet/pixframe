@@ -1,6 +1,6 @@
 # Container images: their files, browsed
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 An app shows what is inside a container image without running it: the
@@ -150,7 +150,7 @@ delete files. "Browse an image" in its View menu opens it.
   indexes, whiteouts, changes, sizes, the merged view, `fs.FS`, `Open`,
   progress and cancel, errors. Tests on images the tests build. No UI;
   a section in `GUIDE.md`.
-- [ ] **Phase 2 — The tree.** `tree`: rows, columns, folding, keys,
+- [x] **Phase 2 — The tree.** `tree`: rows, columns, folding, keys,
   sort, filter, marks, lazy children, state. The example shows its own
   menus as a tree.
 - [ ] **Phase 3 — The browser.** `imagefs/browser`: layers, the tree of
@@ -205,6 +205,21 @@ delete files. "Browse an image" in its View menu opens it.
   and the example need no engine. A section in `GUIDE.md`; the example
   gets its place in phase 3, with the browser.
 
+- Phase 2: `tree` takes the table's `Column` and `Cell`, so a column
+  sorts by its kind and lines up as the table's do; its rows are
+  `*tree.Row`s the app keeps, rather than indexes, as a tree's rows are
+  made a part at a time. A row is open by its own flag, kept by the
+  tree; a filter shows what matches open without changing the flags,
+  so clearing it gives back what the user had open. ← on a row a
+  filter opens goes to its parent, as there is nothing to fold. "Marks"
+  are the app's: `Sign`, `Colour`, `Struck` and `Note`, which the
+  browser will set by change; the tree has no marks of the user's, as
+  the table has, nor groups, open details or wrapped columns. A letter
+  jumps by name, so `/` starts the filter, as in the table. A double
+  click activates; a press on the arrow opens and folds. The example
+  shows its menus as a tree, on the view switch ("Menus"): menus are
+  lazy rows, actions with a key are signed, and Enter runs an action.
+
 ## Open questions
 - None yet.
 
@@ -220,3 +235,4 @@ delete files. "Browse an image" in its View menu opens it.
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): zstd, the names, saving files and the tree decided.
 - v3 (2026-12-20): phase 1 done.
+- v4 (2026-12-20): phase 2 done.

@@ -989,3 +989,33 @@ func TestCalendarsInFormsAndSheets(t *testing.T) {
 	require.True(t, example.shop.Calendar().IsOpen(), "the shop's Opened row has a calendar")
 	example.shop.Calendar().Close()
 }
+
+// The menus show as a tree in the table's place: a menu's items are made
+// when it opens, and an action activated runs.
+func TestMenusAsATree(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.put("menus")
+	assert.Equal(t, "menus", example.view.Value())
+	roots := example.menuTree.Rows()
+	require.Len(t, roots, len(example.menuList()))
+	assert.Equal(t, "View", roots[1].Cells[0].Text)
+	assert.True(t, roots[1].Lazy, "made when opened")
+
+	alert := example.menuTree.Find([]string{"View", "Alert"})
+	require.NotNil(t, alert)
+	example.menuTree.SetCursor(alert)
+	assert.True(t, example.menuTree.Opened(roots[1]))
+	assert.Equal(t, alert, example.menuTree.Cursor())
+	example.menuTree.OnActivate(alert)
+	assert.True(t, example.status.Alert, "the action ran")
+
+	save := example.menuTree.Find([]string{"File", "Save notes"})
+	require.NotNil(t, save)
+	assert.Equal(t, "ctrl+s", save.Cells[1].Text)
+	assert.Equal(t, "●", save.Sign, "an action with a key is marked")
+	recent := example.menuTree.Find([]string{"File", "Open recent"})
+	require.NotNil(t, recent)
+	assert.True(t, recent.Opens())
+	example.put("table")
+}

@@ -792,6 +792,43 @@ row's field and the names then take one line per band, with a line
 between rows, and nothing scrolls sideways. Leave it to the user, from a
 menu item: wrapped rows show every column but fewer rows.
 
+**Trees** (`tree`): rows that hold rows, as files in folders or menus in
+a menu bar. The columns and cells are the table's (`table.Column`,
+`table.TextCell`, …); the first column holds the names, indented by
+depth after an arrow.
+
+- **Rows:** `tree.New(kit, columns)`, then `SetRows([]*tree.Row)`. A
+  `Row` has `Cells` and `Children`. `Lazy` says it has children not made
+  yet: `Tree.Children(row)` is asked for them the first time it opens,
+  so a big tree costs only what is opened of it. `Value` is the app's.
+  Rows changed in place, or added under a row, need `Refresh()`.
+- **Marks:** `Sign` is a short mark in the gutter ("+"), `Colour` the
+  row's text and sign (nil for the theme's), `Struck` a line through
+  it, `Note` dim text after its last column. The app picks them, as
+  added, changed or deleted.
+- **Folding:** `Open(row, open)` (it opens what the row is under too),
+  `Opened`, `OpenAll(row)` (nil for all, making lazy rows), `FoldAll`.
+- **Sort and filter:** `SortBy(column, descending)` sorts siblings among
+  themselves; `FoldersFirst` puts rows that open first. `SetFilter`
+  keeps the rows whose cells contain the text (`*` matches any) and the
+  rows above them, shown open without changing what the user opened.
+  Only rows made are looked in.
+- **The cursor:** `Cursor()`, `SetCursor(row)` (opening what it is
+  under), `OnCursor(row)` when it moves, `OnActivate(row)` on Enter or a
+  double click; unset, they open and fold. `Path(row)` is its keys from
+  the root (`Row.Key`, else its first cell), `Find(path)` the row at one.
+- **Keys:** ↑ ↓, Page Up and Down, Home, End; → opens or goes to the
+  first child, ← folds or goes to the parent; `*` opens all under the
+  row, `-` folds every row; a letter jumps to the next name starting
+  with it, more letters typed quickly go on with the name; `/` filters,
+  Escape clears it; Ctrl+C copies the row. A click on a column's name
+  sorts (up, down, then not); its edge drags it wider.
+- **State:** `State()` is plain data with JSON names: the rows open by
+  path, the sort, the filter, the cursor and the widths. `SetState`
+  after `SetRows` puts them back, making lazy rows on the way.
+- `Register(window)` as for a table. A tree has no marks of the user's,
+  groups or open details: those are the table's.
+
 **Charts** (`chart`): a `Chart` is a kind (bars, stacked bars, lines,
 area, scatter, box plot, donut and pie), a title, axis labels and
 series of points. A donut or pie slices one series by its places, or

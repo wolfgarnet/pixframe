@@ -51,6 +51,7 @@ import (
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe/tree"
 	"github.com/wolfgarnet/pixframe/undock"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
@@ -100,10 +101,12 @@ type example struct {
 	// sold charts the sales shown, and events graphs events as they
 	// come, each in place of the table; showing says which is shown,
 	// and beside holds it.
-	sold    *chart.View
-	events  *live.View
-	showing string
-	beside  *widget.Container
+	sold *chart.View
+	// menuTree shows the menus as a tree.
+	menuTree *tree.Tree
+	events   *live.View
+	showing  string
+	beside   *widget.Container
 	// overEvents is the live graph with a strip over it, and kinds the
 	// strip's switch of how it draws.
 	overEvents *widget.Container
@@ -265,12 +268,12 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
-	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}, {Label: "Shop", Value: "shop"}}, "table",
+	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}, {Label: "Shop", Value: "shop"}, {Label: "Menus", Value: "menus"}}, "table",
 		func(value string) {
 			switch value {
 			case "chart":
 				result.showChart(chart.Bars, false)
-			case "live", "shop":
+			case "live", "shop", "menus":
 				result.put(value)
 			default:
 				result.showTable()
@@ -346,6 +349,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help = help.New(kit, keySections)
 	result.menus = menu.New(kit, result.menuList())
 	result.menus.Register(result.window)
+	result.menuTree = result.newMenuTree(kit)
 	result.status = status.New(kit)
 	result.status.Notices = &result.window.Notices
 	result.status.Right = "Escape twice quits"
@@ -379,6 +383,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	})
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
+	result.menuTree.Register(result.window)
 	result.shop.Register(result.window)
 	result.sold.Register(result.window)
 	result.events.Register(result.window)
@@ -726,6 +731,15 @@ var keySections = []help.Section{
 		{Key: "end, esc", Does: "follow the clock again"},
 		{Key: "click a name", Does: "in the legend: hide or show it"},
 	}},
+	{Name: "Menus", Keys: []help.Key{
+		{Key: "Menus on the switch", Does: "the menus as a tree, in place of the table"},
+		{Key: "→ ←", Does: "open or fold, or go to the first item or back up"},
+		{Key: "enter, double click", Does: "run the action, or open the menu"},
+		{Key: "* -", Does: "open all under the row; fold every row"},
+		{Key: "a letter", Does: "jump to the next name starting with it"},
+		{Key: "/", Does: "filter by text; esc clears it"},
+		{Key: "click a column's name", Does: "sort by it: up, down, then not"},
+	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},
 		{Key: "tab, ↑ ↓", Does: "next or previous field"},
@@ -1004,7 +1018,7 @@ func (example *example) put(name string) {
 	places := map[string]interface {
 		widget.PreferredSizeLocateableWidget
 		SetLocation(stdimage.Rectangle)
-	}{"table": example.sales, "chart": example.sold, "live": example.overEvents, "shop": example.shop}
+	}{"table": example.sales, "chart": example.sold, "live": example.overEvents, "shop": example.shop, "menus": example.menuTree}
 	if name != example.showing {
 		// A widget hidden still takes its place, so one takes another's.
 		shown := places[example.showing]

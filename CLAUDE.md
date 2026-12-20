@@ -36,6 +36,7 @@ menu/          the menu bar: menus of actions, submenus, mouse and keys
 status/        the status bar: the app's state, or a notice or problem
 detail/        modals of label and value pairs; links open more on top
 table/         typed rows: sort, filter, groups with sums, marks, links
+tree/          rows that hold rows: folding, lazy children, sort, filter
 filter/        a column's filter: values to pick, ranges, text
 columns/       which columns show, and their order: a dialog
 form/          modal forms of typed fields that check what was typed
