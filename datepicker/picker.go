@@ -505,10 +505,15 @@ func (picker *Picker) Wheel(delta float64) {
 }
 
 // Pointer acts on the mouse: moving over a day or a cell marks it, and a
-// press acts on what it is on. A press outside the picker does nothing:
-// it is a modal.
+// press acts on what it is on. A press outside a modal does nothing; one
+// outside a picker shown beneath something cancels, as a dropdown's
+// list closes.
 func (picker *Picker) Pointer(point stdimage.Point, pressed bool, released bool) {
 	if !picker.open {
+		return
+	}
+	if pressed && picker.Beneath() && !point.In(picker.layOut().box) {
+		picker.Cancel()
 		return
 	}
 	target := picker.targetAt(point)

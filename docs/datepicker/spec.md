@@ -1,6 +1,6 @@
 # Date pickers
 
-Status: **phases 1 and 2 done**. Phases wait for confirmation.
+Status: **phases 1 to 3 done**. Phases wait for confirmation.
 
 ## Goal
 An app asks for dates by showing a month to click in, not a field to
@@ -122,7 +122,7 @@ and the options are plain data, so a recipe can set them later (see
   the mouse and the keys, `Multiple` with its toggles, `MaxDays`, the
   foot's words, Clear, Cancel and Confirm. The example's Dates menu gets
   Pick a range and Pick dates.
-- [ ] **Phase 3 — Beneath a field.** `Show: Beneath`: a popup anchored
+- [x] **Phase 3 — Beneath a field.** `Show: Beneath`: a popup anchored
   under a rectangle the app gives, kept inside the window, closed by a
   click outside, as `dropdown` is.
 - [ ] **Phase 4 — In forms, sheets and filters.** A form's or a sheet's
@@ -179,6 +179,18 @@ and the options are plain data, so a recipe can set them later (see
   market days (a set, no Sundays), each opening on what was picked
   last.
 
+- Phase 3: `Options` gains `Show` (named in JSON) and `Under func()
+  image.Rectangle`, kept out of JSON as it is the window's layout, not
+  data; asked each frame, so the picker follows what it hangs from.
+  Shown beneath with nothing to hang from, as a recipe's JSON alone
+  would give, it is a modal rather than nowhere. Beneath, it has no
+  title unless the app gives one, and doesn't dim the window. It goes
+  over what it hangs from only when it doesn't fit below and more fits
+  above, as the dropdown's list does. A press outside cancels and tells
+  `Cancelled`. The example's side pane has a Planted row in its Care
+  section: a flat button reading the day, opening the picker beneath
+  it, with no day after today.
+
 ## Open questions
 - Should Enter on a picked range's end also confirm it, rather than
   only Ctrl+Enter? Planned: only Ctrl+Enter and Confirm, so a slip of
@@ -195,3 +207,4 @@ and the options are plain data, so a recipe can set them later (see
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): phase 1 done.
 - v3 (2026-12-20): phase 2 done.
+- v4 (2026-12-20): phase 3 done.

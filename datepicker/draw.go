@@ -127,9 +127,15 @@ func (picker *Picker) layOut() layout {
 	if width == 0 {
 		width = picker.boxWidth()
 	}
-	height := 2*picker.padding() + 4*line + 4*gap + line + rows*cell
+	height := 2*picker.padding() + 3*line + 3*gap + line + rows*cell
+	if picker.showsTitle() {
+		height += line + gap
+	}
 	left := math.Round(float64(bounds.Min.X) + (float64(bounds.Dx())-width)/2)
 	top := math.Round(float64(bounds.Min.Y) + (float64(bounds.Dy())-height)/2)
+	if under, ok := picker.under(); ok {
+		left, top = placeBeneath(under, bounds, width, height)
+	}
 	inner := left + picker.padding()
 	right := left + width - picker.padding()
 	result := layout{
@@ -139,7 +145,10 @@ func (picker *Picker) layOut() layout {
 		cell:     cell,
 	}
 
-	headerTop := result.titleTop + line + gap
+	headerTop := result.titleTop
+	if picker.showsTitle() {
+		headerTop += line + gap
+	}
 	result.previous = rectangle(inner, headerTop, inner+line, headerTop+line)
 	result.next = rectangle(right-line, headerTop, right, headerTop+line)
 	middle := left + width/2
@@ -188,6 +197,45 @@ func (picker *Picker) layOut() layout {
 	}
 	result.today = rectangle(inner, buttonTop, inner+picker.buttonWidth("Today"), buttonTop+line)
 	return result
+}
+
+// under is what a picker shown Beneath hangs from, and false when it is
+// a modal: shown so, or given nothing to hang from.
+func (picker *Picker) under() (stdimage.Rectangle, bool) {
+	if picker.request.Show != Beneath || picker.request.Under == nil {
+		return stdimage.Rectangle{}, false
+	}
+	under := picker.request.Under()
+	return under, !under.Empty()
+}
+
+// Beneath says whether the picker hangs from something rather than being
+// a modal.
+func (picker *Picker) Beneath() bool {
+	_, ok := picker.under()
+	return ok
+}
+
+// showsTitle says whether the title heads the picker: always in a modal;
+// beneath something, only one the app gave, as what it hangs from says
+// what it is for.
+func (picker *Picker) showsTitle() bool {
+	return !picker.Beneath() || picker.request.Title != ""
+}
+
+// placeBeneath is where a box hangs from under: below it, or above it
+// when it doesn't fit below and more of it fits above; its left edge at
+// under's, moved in to stay inside the bounds.
+func placeBeneath(under stdimage.Rectangle, bounds stdimage.Rectangle, width float64, height float64) (float64, float64) {
+	below := float64(bounds.Max.Y - under.Max.Y)
+	above := float64(under.Min.Y - bounds.Min.Y)
+	top := float64(under.Max.Y)
+	if below < height && above > below {
+		top = float64(under.Min.Y) - height
+	}
+	top = max(float64(bounds.Min.Y), min(top, float64(bounds.Max.Y)-height))
+	left := max(float64(bounds.Min.X), min(float64(under.Min.X), float64(bounds.Max.X)-width))
+	return math.Round(left), math.Round(top)
 }
 
 // headerParts is what the header says: the month's name and the year in
@@ -304,10 +352,14 @@ func (picker *Picker) draw(screen *ebiten.Image) {
 	theme := picker.kit.Theme
 	layout := picker.layOut()
 	border := int(max(1, math.Round(picker.scale())))
-	fill(screen, screen.Bounds(), theme.Overlay)
+	if !picker.Beneath() {
+		fill(screen, screen.Bounds(), theme.Overlay)
+	}
 	fill(screen, layout.box.Inset(-border), theme.Border)
 	fill(screen, layout.box, theme.HeaderBackground)
-	picker.drawText(screen, picker.request.title(), layout.left, layout.titleTop, theme.Text)
+	if picker.showsTitle() {
+		picker.drawText(screen, picker.request.title(), layout.left, layout.titleTop, theme.Text)
+	}
 
 	hovered := picker.targetAt(picker.pointer)
 	picker.drawHeader(screen, layout, hovered)

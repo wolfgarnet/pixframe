@@ -636,13 +636,23 @@ of the `Mode`: `Date` for one day, `First` and `Last` for a range, and
   "multiple" in JSON), `Title` ("Pick a date", "Pick a range of dates",
   "Pick dates"), `Value` (the day picked already, marked and shown
   first), `First` and `Last` (a range's), `Dates` (a set's), `MaxDays`,
-  `Month` (another month
+  `Show` ("modal" or "beneath"), `Month` (another month
   to show first), `WeekStart` (a `Weekday`, ISO-numbered; Monday when
   left out), `Min` and `Max`, `DisabledWeekdays`, `DisabledDays` and
   `WeekNumbers` (ISO). In JSON a date is "2026-12-20" and a weekday its
   name ("sunday", or "sun"). `Disabled func(Date) bool` is the app's
-  own rule and `Cancelled func()` hears of a cancel; being code, they
-  stay out of JSON.
+  own rule, `Cancelled func()` hears of a cancel, and `Under` is what a
+  picker shown beneath hangs from; being code, they stay out of JSON.
+- **Beneath a field** (`Show: datepicker.Beneath`, `Under: func()
+  image.Rectangle { return button.GetWidget().Rect }`): the picker
+  hangs under what `Under` gives, at its left edge, or over it when it
+  doesn't fit below and more fits above, moved in to stay inside the
+  window. `Under` is asked each frame, so the picker follows a field
+  that moves. It doesn't dim the window and has no title unless given
+  one, as the field says what it is for. A press outside it cancels,
+  as a dropdown's list closes. With `Show: Beneath` but no `Under`, or
+  an empty rectangle, as from JSON alone, it is a modal. `Beneath()`
+  says which it is.
 - **Days that can't be picked** are muted and struck out; picking one
   leaves the picker open and the line at its foot says why ("Sundays
   can't be picked"). `options.Why(date)` and `Allowed(date)` say the

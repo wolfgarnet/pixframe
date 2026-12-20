@@ -139,6 +139,10 @@ type example struct {
 	delivery   datepicker.Date
 	holiday    [2]datepicker.Date
 	marketDays []datepicker.Date
+	// planted is when the plants went in, picked beneath plantedButton in
+	// the side pane's Care section.
+	planted       datepicker.Date
+	plantedButton *widget.Button
 	// shop is the shop's settings, a sheet shown in the table's place,
 	// made from shopSettings and writing to them.
 	shop         *sheet.Sheet
@@ -897,6 +901,26 @@ func (example *example) pickMarketDays() {
 	})
 }
 
+// pickPlanted asks when the plants went in, beneath the button that
+// says it: a day up to today.
+func (example *example) pickPlanted() {
+	button := example.plantedButton
+	example.datePicker.Open(datepicker.Options{
+		Show:  datepicker.Beneath,
+		Under: func() stdimage.Rectangle { return button.GetWidget().Rect },
+		Value: example.planted,
+		Max:   datepicker.Today(),
+	}, func(selection datepicker.Selection) {
+		example.planted = selection.Date
+		button.SetText(plantedLabel(selection.Date))
+		example.window.Notices.Notify("Planted on " + selection.Date.Words())
+	})
+}
+
+// plantedLabel is what the Planted button reads: the day, and the arrow
+// that says it opens beneath.
+func plantedLabel(date datepicker.Date) string { return date.Short() + " ▼" }
+
 // pickFolder asks for a folder and says which was picked.
 func (example *example) pickFolder() {
 	example.picker.Open(files.Request{Kind: files.PickFolder}, func(path string) {
@@ -1103,9 +1127,12 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		func(value string) { example.status.Left = "Water: " + value })
 	watering := kit.PropertyRow("Water", water.Container())
 	watering.SetTooltip("How much the plants are watered")
+	example.planted = datepicker.On(2026, time.March, 21)
+	example.plantedButton = kit.FlatButton(plantedLabel(example.planted), "When the plants went in", example.pickPlanted)
 	care.Body().AddChild(
 		kit.PropertyRow("Season", kit.PropertyValue("Spring to autumn")).Container(),
 		watering.Container(),
+		kit.PropertyRow("Planted", example.plantedButton).Container(),
 		kit.PropertyRow("Sun", kit.PropertyValue("Full sun")).Container(),
 	)
 	plants.AddChild(growing.Container(), care.Container())

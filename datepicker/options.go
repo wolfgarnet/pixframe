@@ -2,6 +2,7 @@ package datepicker
 
 import (
 	"fmt"
+	stdimage "image"
 	"slices"
 	"strings"
 	"time"
@@ -53,9 +54,57 @@ func (mode *Mode) UnmarshalText(value []byte) error {
 	return nil
 }
 
+// Show is where a picker shows: over the window as a modal, or beneath
+// something, as a dropdown's list. In JSON, and as text, it is its name:
+// "beneath".
+type Show int
+
+const (
+	// Modal shows the picker in the middle of the window, dimmed round
+	// it.
+	Modal Show = iota
+	// Beneath shows it under Options.Under, or over it when there is more
+	// room there; a click outside it cancels.
+	Beneath
+)
+
+var showNames = []string{"modal", "beneath"}
+
+// String is the name of where the picker shows.
+func (show Show) String() string {
+	if show < Modal || show > Beneath {
+		return fmt.Sprintf("Show(%d)", int(show))
+	}
+	return showNames[show]
+}
+
+// MarshalText writes the name of where the picker shows.
+func (show Show) MarshalText() ([]byte, error) {
+	if show < Modal || show > Beneath {
+		return nil, fmt.Errorf("no place to show is numbered %d", int(show))
+	}
+	return []byte(showNames[show]), nil
+}
+
+// UnmarshalText reads the name of where the picker shows, in any case; ""
+// is Modal.
+func (show *Show) UnmarshalText(value []byte) error {
+	name := strings.ToLower(strings.TrimSpace(string(value)))
+	if name == "" {
+		*show = Modal
+		return nil
+	}
+	index := slices.Index(showNames, name)
+	if index < 0 {
+		return fmt.Errorf("no place to show is called %q", string(value))
+	}
+	*show = Show(index)
+	return nil
+}
+
 // Options are what a picker shows and what it lets be picked. They are
-// plain data with JSON names, so a recipe can set them; Disabled and
-// Cancelled are the app's code and stay out of JSON. Every option left
+// plain data with JSON names, so a recipe can set them; Under, Disabled
+// and Cancelled are the app's code and stay out of JSON. Every option left
 // out takes its default.
 type Options struct {
 	// Mode is what is picked: one day, a range or many; one when left
@@ -88,6 +137,14 @@ type Options struct {
 	DisabledDays []Date `json:"disabledDays,omitempty"`
 	// WeekNumbers shows each week's ISO number down the side.
 	WeekNumbers bool `json:"weekNumbers,omitempty"`
+
+	// Show is where the picker shows: a modal, or beneath Under.
+	Show Show `json:"show,omitzero"`
+	// Under is where a picker shown Beneath hangs from, as a field or a
+	// button, asked each frame so the picker follows it. Being the
+	// window's layout, not data, it stays out of JSON; left out, the
+	// picker is a modal.
+	Under func() stdimage.Rectangle `json:"-"`
 
 	// Disabled is the app's own rule for days that can't be picked: true
 	// for one that can't. It is code, so JSON can't hold it; the lists

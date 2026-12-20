@@ -928,3 +928,33 @@ func TestPickARangeAndDays(t *testing.T) {
 	assert.Equal(t, []datepicker.Date{monday, monday.AddDays(2)}, example.marketDays)
 	assert.Equal(t, "2 market days", example.window.Notices.Notice())
 }
+
+// The Planted row's button opens the picker beneath it, on the day shown;
+// a day picked becomes the button's text, and a press outside cancels.
+func TestPlantedBeneathItsButton(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.sides.Show("plants")
+	example.window.Layout(1200, 800)
+	example.window.UI.Update()
+	example.window.Draw(ebiten.NewImage(1200, 800))
+	button := example.plantedButton
+	require.False(t, button.GetWidget().Rect.Empty(), "the button is laid out")
+	assert.Equal(t, "21 Mar 2026 ▼", button.Text().Label)
+
+	example.pickPlanted()
+	picker := example.datePicker
+	require.True(t, picker.IsOpen())
+	assert.True(t, picker.Beneath())
+	assert.Equal(t, datepicker.On(2026, time.March, 21), picker.Cursor())
+	picker.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
+	picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	assert.Equal(t, datepicker.On(2026, time.March, 22), example.planted)
+	assert.Equal(t, "22 Mar 2026 ▼", button.Text().Label)
+	assert.Equal(t, "Planted on Sunday 22 March 2026", example.window.Notices.Notice())
+
+	example.pickPlanted()
+	picker.Pointer(stdimage.Pt(-50, -50), true, false)
+	assert.False(t, picker.IsOpen(), "a press outside cancels")
+	assert.Equal(t, datepicker.On(2026, time.March, 22), example.planted)
+}
