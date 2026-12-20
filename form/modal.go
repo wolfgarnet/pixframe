@@ -16,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/textedit"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
@@ -57,6 +58,8 @@ type Modal struct {
 	ticks     int
 	lastClick int
 	lastPlace int
+	// dates is the calendar the date fields open, over the form.
+	dates *datepicker.Picker
 }
 
 // quietTicks is how many ticks a new form ignores typing.
@@ -68,7 +71,7 @@ const doubleClickTicks = 30
 
 // New makes a modal with no form open.
 func New(kit widgets.Kit) *Modal {
-	return &Modal{kit: kit, face: kit.TextFace(), mono: kit.MonoFace()}
+	return &Modal{kit: kit, face: kit.TextFace(), mono: kit.MonoFace(), dates: datepicker.New(kit)}
 }
 
 // Register adds the modal to the window as an overlay over those added
@@ -84,7 +87,12 @@ func (modal *Modal) Register(window *pixframe.Window) {
 		TextBox: modal.inField,
 		Cursor:  modal.CursorAt,
 	})
+	// Over the form, as its date fields open it.
+	modal.dates.Register(window)
 }
+
+// DatePicker is the calendar the date fields open.
+func (modal *Modal) DatePicker() *datepicker.Picker { return modal.dates }
 
 // CursorAt is the hand over the buttons and a choice; over a text field,
 // TextBox gives the text cursor.
@@ -401,6 +409,10 @@ func (modal *Modal) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	}
 	if modal.ListOpen() {
 		modal.listKey(key, modifiers)
+		return
+	}
+	if key == ebiten.KeyArrowDown && modifiers.Alt && len(modal.edits) > 0 {
+		modal.OpenCalendar(modal.focus)
 		return
 	}
 	switch key {
@@ -739,16 +751,31 @@ func (modal *Modal) inField(point stdimage.Point) bool {
 	return false
 }
 
-// browses says whether a field picks its value with Browse.
+// browses says whether a field picks its value elsewhere: with Browse,
+// or a calendar.
 func (modal *Modal) browses(index int) bool {
 	field := modal.form.Fields[index]
-	return field.Browse != nil && !field.picks()
+	_, dated := field.calendar()
+	return (field.Browse != nil || dated) && !field.picks()
+}
+
+// calendarAt says whether a field's button opens its calendar: it has
+// one, and no Browse of the app's.
+func (modal *Modal) calendarAt(index int) bool {
+	field := modal.form.Fields[index]
+	_, dated := field.calendar()
+	return dated && field.Browse == nil && !field.picks()
 }
 
 // Browse calls a field's Browse, if it has one, with its text; what it
-// puts back replaces the text, while the same form is open.
+// puts back replaces the text, while the same form is open. A field with
+// a calendar and no Browse opens its calendar.
 func (modal *Modal) Browse(index int) {
 	if !modal.IsOpen() || index < 0 || index >= len(modal.edits) || !modal.browses(index) {
+		return
+	}
+	if modal.calendarAt(index) {
+		modal.OpenCalendar(index)
 		return
 	}
 	form := modal.form
@@ -762,15 +789,62 @@ func (modal *Modal) Browse(index int) {
 	})
 }
 
+// OpenCalendar opens a field's calendar beneath it, on the days the field
+// holds when they read as days, and focuses the field. What is picked is
+// written in it, while the same form is open. A field with no calendar
+// does nothing.
+func (modal *Modal) OpenCalendar(index int) {
+	if !modal.IsOpen() || index < 0 || index >= len(modal.edits) || !modal.calendarAt(index) {
+		return
+	}
+	options, _ := modal.form.Fields[index].calendar()
+	current := modal.Text(index)
+	switch options.Mode {
+	case datepicker.Single:
+		if day, err := datepicker.Parse(current); err == nil {
+			options.Value = day
+		}
+	case datepicker.Range:
+		if first, last, err := parseRange(current); err == nil {
+			options.First, options.Last = first, last
+		}
+	case datepicker.Multiple:
+		if days, err := parseDates(current); err == nil {
+			options.Dates = days
+		}
+	}
+	form := modal.form
+	options.Show = datepicker.Beneath
+	options.Under = func() stdimage.Rectangle {
+		if modal.form != form {
+			return stdimage.Rectangle{}
+		}
+		return modal.layOut().fields[index]
+	}
+	modal.focus = index
+	modal.dates.Open(options, func(selection datepicker.Selection) {
+		if modal.form != form {
+			return
+		}
+		modal.edits[index].SetText(selection.Text())
+		modal.edits[index].Move(textedit.TextEnd, false)
+		modal.problems[index] = ""
+	})
+}
+
 // browseMark is on the button at the end of a field that browses.
 const browseMark = "…"
 
-// browseBox is the button at the end of a field that browses, or empty.
+// browseBox is the button at the end of a field that browses, or empty: a
+// square for a calendar's icon.
 func (modal *Modal) browseBox(index int, box stdimage.Rectangle) stdimage.Rectangle {
 	if !modal.browses(index) {
 		return stdimage.Rectangle{}
 	}
 	width := int(text.Advance(browseMark, *modal.face) + 2*modal.inset())
+	if modal.calendarAt(index) {
+		width = box.Dy()
+	}
 	return stdimage.Rect(box.Max.X-width, box.Min.Y, box.Max.X, box.Max.Y)
 }
 
@@ -949,7 +1023,9 @@ func (modal *Modal) label(field Field) string {
 // when a field has one.
 func (modal *Modal) hint() string {
 	hint := "Enter: " + strings.ToLower(modal.submitName()) + " · Tab: next field · Esc: cancel"
-	if len(modal.edits) > 0 && modal.browses(modal.focus) {
+	if len(modal.edits) > 0 && modal.calendarAt(modal.focus) {
+		hint += " · alt+↓: calendar"
+	} else if len(modal.edits) > 0 && modal.browses(modal.focus) {
 		hint += " · ctrl+o: browse"
 	}
 	if modal.form.Help != nil {
@@ -1051,7 +1127,11 @@ func (modal *Modal) draw(screen *ebiten.Image) {
 		}
 		if browse := modal.browseBox(index, box); !browse.Empty() {
 			fill(screen, browse, theme.Raised)
-			modal.drawText(screen, browseMark, float64(browse.Min.X)+modal.inset(), top, theme.Text)
+			if modal.calendarAt(index) {
+				datepicker.DrawIcon(screen, browse, modal.scale(), theme.Text)
+			} else {
+				modal.drawText(screen, browseMark, float64(browse.Min.X)+modal.inset(), top, theme.Text)
+			}
 		}
 		if index == modal.focus && !field.picks() {
 			x := textLeft + float64(modal.caretColumn(index)-modal.scrolled(index, box))*modal.character()

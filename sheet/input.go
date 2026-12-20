@@ -21,6 +21,7 @@ func (sheet *Sheet) Register(window *pixframe.Window) {
 	if sheet.picker != nil {
 		window.AddOverlay(sheet.colourOverlay())
 	}
+	sheet.dates.Register(window)
 }
 
 // GetWidget is part of ebitenui's widget interface.
@@ -188,6 +189,9 @@ func (sheet *Sheet) press(point stdimage.Point) {
 	case point.In(sheet.buttonBox(index)):
 		sheet.pressButton(index)
 		return
+	case point.In(sheet.calendarBox(index)):
+		sheet.openCalendar(index)
+		return
 	case sheet.removable(index) && point.In(sheet.removeBox(index)):
 		sheet.Remove(pressed.path)
 		return
@@ -251,7 +255,7 @@ func (sheet *Sheet) CursorAt(point stdimage.Point) pixframe.Cursor {
 		return pixframe.CursorPointer
 	}
 	index := sheet.rowAt(point)
-	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder || point.In(sheet.buttonBox(index))) {
+	if index >= 0 && (sheet.entries[index].folds() || sheet.entries[index].adder || point.In(sheet.buttonBox(index)) || point.In(sheet.calendarBox(index))) {
 		return pixframe.CursorPointer
 	}
 	if index < 0 || !point.In(sheet.valueBox(index)) || !sheet.editable(index) {

@@ -1,6 +1,6 @@
 # Date pickers
 
-Status: **phases 1 to 3 done**. Phases wait for confirmation.
+Status: **all phases done**. Phases wait for confirmation.
 
 ## Goal
 An app asks for dates by showing a month to click in, not a field to
@@ -125,7 +125,7 @@ and the options are plain data, so a recipe can set them later (see
 - [x] **Phase 3 — Beneath a field.** `Show: Beneath`: a popup anchored
   under a rectangle the app gives, kept inside the window, closed by a
   click outside, as `dropdown` is.
-- [ ] **Phase 4 — In forms, sheets and filters.** A form's or a sheet's
+- [x] **Phase 4 — In forms, sheets and filters.** A form's or a sheet's
   `Date` field gets a calendar button, and Alt+↓ opens the picker
   beneath it; typing still works. New form kinds `DateRange` and
   `Dates` with their getters on `Values`. The filter dialog's date
@@ -191,12 +191,33 @@ and the options are plain data, so a recipe can set them later (see
   section: a flat button reading the day, opening the picker beneath
   it, with no day after today.
 
+- Phase 4: forms gain `DateRange` and `Dates`, with `Values.DateRange`
+  and `Values.Dates` (as `time.Time`, as `Values.Date` already was).
+  A form field and a sheet row gain `Calendar *datepicker.Options`: the
+  picker's bounds and the rest, also checked when typed, so a day the
+  calendar can't pick can't be typed either. Set on a field of another
+  kind, it gives it a calendar of its mode and checks nothing: that is
+  how the filter's date field, which takes open ranges, gets a range
+  calendar without becoming a `DateRange`. The calendar takes the
+  place of Browse's "…": a drawn calendar icon (`datepicker.DrawIcon`)
+  in a square at the field's end; ctrl+o opens it too, and an app's
+  own `Browse` goes first. The form and the sheet each make a picker
+  and register it right over themselves. Sheets have the calendar on
+  `Date` rows only: sheets have no range or set kinds. With the row's
+  field open, the calendar starts from what is typed and a cancel
+  leaves the field open; a pick closes it. A sheet made `From` a struct
+  gets the calendar on its `time.Time` fields, with no options: a tag
+  for them is left for when one is needed. The example's Find form
+  (From, To) and Shop sheet (Opened) get calendars as they are; the
+  Dates menu adds Plan a market, a form with a `DateRange` (at most 92
+  days) and a `Dates` field (no Sundays, from today).
+
 ## Open questions
 - Should Enter on a picked range's end also confirm it, rather than
-  only Ctrl+Enter? Planned: only Ctrl+Enter and Confirm, so a slip of
+  only Ctrl+Enter? Done: only Ctrl+Enter and Confirm, so a slip of
   Enter doesn't keep a range by mistake.
 - Should Shift+click in `Multiple` add every day between the last
-  click and this one? Planned for Later.
+  click and this one? Left for Later.
 
 ## Later
 - Presets beside the calendar: Today, Last 7 days, This month.
@@ -208,3 +229,4 @@ and the options are plain data, so a recipe can set them later (see
 - v2 (2026-12-20): phase 1 done.
 - v3 (2026-12-20): phase 2 done.
 - v4 (2026-12-20): phase 3 done.
+- v5 (2026-12-20): phase 4 done.

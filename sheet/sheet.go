@@ -17,6 +17,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/textedit"
@@ -85,7 +86,9 @@ const (
 // range when 0. Fallback is what the app uses while the row is empty,
 // shown as "Not set". Inherits makes the row stand over a lower layer:
 // empty, it shows the value it inherits, and Override; set, Reset
-// empties it. A row's path is its name
+// empties it. Calendar is a date row's picker's options: the days that
+// can be picked, the week's start; days it can't pick are refused when
+// typed too. A row's path is its name
 // under its group's path, with a dot: "contact.phone", and an item's
 // is its place in the list: "markets.0.city".
 type Row struct {
@@ -108,6 +111,7 @@ type Row struct {
 	Step        float64
 	Fallback    string
 	Inherits    *Inherited
+	Calendar    *datepicker.Options
 }
 
 // Inherited is the value a row inherits while it is empty, and where from,
@@ -140,7 +144,7 @@ func (row Row) field() form.Field {
 	kinds := map[Kind]form.Kind{Text: form.Text, Integer: form.Integer, Decimal: form.Decimal, Date: form.Date,
 		ID: form.ID, Choice: form.Choice, Checklist: form.Checklist}
 	return form.Field{Name: row.Name, Label: row.label(), Kind: kinds[row.Kind], Choices: row.Choices,
-		Required: row.Required, Check: row.Check}
+		Required: row.Required, Check: row.Check, Calendar: row.Calendar}
 }
 
 // check is the value a text means, and what is wrong with it or "".
@@ -317,6 +321,8 @@ type Sheet struct {
 	picking  int
 	picker   *widgets.ColourPicker
 	pickerUI *ebitenui.UI
+	// dates is the calendar the date rows open, over the window.
+	dates *datepicker.Picker
 	// sliding is the slider row being dragged, -1 for none, and slid the
 	// value it is dragged to, kept when it is let go.
 	sliding int
@@ -339,6 +345,7 @@ func New(kit widgets.Kit, rows []Row) *Sheet {
 	sheet := &Sheet{kit: kit, face: kit.TextFace(), mono: kit.MonoFace(), widget: widget.NewWidget(),
 		marked: -1, hovered: -1, editing: -1, dropped: -1, picking: -1, sliding: -1, query: textedit.New("")}
 	sheet.makePicker()
+	sheet.dates = datepicker.New(kit)
 	sheet.bar = kit.Bar(true)
 	sheet.SetRows(rows)
 	return sheet

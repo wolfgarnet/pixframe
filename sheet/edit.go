@@ -302,6 +302,14 @@ func (sheet *Sheet) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 		sheet.StartFind()
 		return
 	}
+	if key == ebiten.KeyArrowDown && modifiers.Alt && !sheet.finding && sheet.dropped < 0 {
+		index := sheet.marked
+		if sheet.editing >= 0 {
+			index = sheet.editing
+		}
+		sheet.openCalendar(index)
+		return
+	}
 	switch {
 	case sheet.finding:
 		sheet.findKey(key, modifiers)

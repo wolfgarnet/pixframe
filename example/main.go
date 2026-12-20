@@ -731,6 +731,7 @@ var keySections = []help.Section{
 		{Key: "tab, ↑ ↓", Does: "next or previous field"},
 		{Key: "space, click", Does: "in a choice: open its list; ↑ ↓ and enter pick"},
 		{Key: "← → or a letter", Does: "in a choice: pick another without the list"},
+		{Key: "alt+↓, ctrl+o", Does: "in a date: open its calendar"},
 		{Key: "enter, esc", Does: "find, or cancel"},
 		{Key: "ctrl+e", Does: "export the marked sales, or all shown: CSV, JSON, Markdown or text"},
 	}},
@@ -843,6 +844,7 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Pick a delivery day…", Run: example.pickDelivery}),
 			menu.Action(pixframe.Action{Name: "Pick a holiday…", Run: example.pickHoliday}),
 			menu.Action(pixframe.Action{Name: "Pick market days…", Run: example.pickMarketDays}),
+			menu.Action(pixframe.Action{Name: "Plan a market…", Run: example.planMarket}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
@@ -898,6 +900,29 @@ func (example *example) pickMarketDays() {
 	}, func(selection datepicker.Selection) {
 		example.marketDays = selection.Dates
 		example.window.Notices.Notify(fmt.Sprintf("%d market days", len(selection.Dates)))
+	})
+}
+
+// planMarket asks in a form for a market's season, a range, and its
+// stall days, a set; each field opens its calendar with alt+↓ or the
+// button at its end.
+func (example *example) planMarket() {
+	today := datepicker.Today()
+	example.finder.Open(form.Form{
+		Title:  "Plan a market",
+		Submit: "Plan",
+		Fields: []form.Field{
+			{Name: "market", Label: "Market", Kind: form.Choice, Choices: []string{"North", "Harbour", "Old Town"}},
+			{Name: "season", Label: "Season", Kind: form.DateRange, Required: true, Hint: "2027-05-01..2027-08-31",
+				Description: "The first and last day of the season.", Calendar: &datepicker.Options{MaxDays: 92}},
+			{Name: "days", Label: "Stall days", Kind: form.Dates, Hint: "2027-05-01, 2027-05-08",
+				Description: "The days the stall stands; never a Sunday.",
+				Calendar:    &datepicker.Options{Min: today, DisabledWeekdays: []datepicker.Weekday{datepicker.Sunday}}},
+		},
+	}, func(values form.Values) {
+		first, last, _ := values.DateRange("season")
+		example.window.Notices.Notify(fmt.Sprintf("%s: %s, %d stall days", values.Text("market"),
+			datepicker.RangeWords(datepicker.Of(first), datepicker.Of(last)), len(values.Dates("days"))))
 	})
 }
 

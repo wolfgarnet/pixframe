@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/look"
@@ -158,4 +159,35 @@ func TestDialogManyValues(t *testing.T) {
 	typeIn(modal, "1")
 	require.True(t, modal.Submit())
 	assert.Equal(t, []string{"person 1", "person 10", "person 11", "person 12"}, shownNames(source))
+}
+
+// A date column's field opens a range calendar; the range picked filters
+// the rows, and an open end is still typed.
+func TestADateColumnsCalendar(t *testing.T) {
+	dialog, modal, source := testDialog(t)
+	dialog.Open()
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	require.Equal(t, 3, modal.Focused(), "on Started")
+	modal.Key(ebiten.KeyArrowDown, pixframe.Modifiers{Alt: true})
+	picker := modal.DatePicker()
+	require.True(t, picker.IsOpen())
+	assert.Equal(t, datepicker.Range, picker.Options().Mode)
+	picker.Pick(datepicker.On(2026, time.January, 2))
+	picker.Pick(datepicker.On(2026, time.January, 3))
+	picker.Confirm()
+	assert.Equal(t, "2026-01-02..2026-01-03", modal.Text(3))
+	modal.Submit()
+	assert.ElementsMatch(t, []string{"bea", "carl"}, shownNames(source))
+
+	dialog.Open()
+	for range 3 {
+		modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	}
+	modal.OpenCalendar(3)
+	first, last := picker.Range()
+	assert.Equal(t, datepicker.On(2026, time.January, 2), first, "on the range the filter has")
+	assert.Equal(t, datepicker.On(2026, time.January, 3), last)
+	picker.Close()
 }

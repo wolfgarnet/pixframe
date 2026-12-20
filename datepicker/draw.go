@@ -556,6 +556,22 @@ func (picker *Picker) drawAt(screen *ebiten.Image, value string, left float64, t
 	text.Draw(screen, value, *picker.face, options)
 }
 
+// DrawIcon draws a small calendar in a box, for a button that opens a
+// picker: a page with its top bar and two rings. Drawn, as faces seldom
+// have one.
+func DrawIcon(screen *ebiten.Image, box stdimage.Rectangle, scale float64, colour color.Color) {
+	side := float32(box.Dy()) * 0.5
+	width := float32(max(1, math.Round(scale)))
+	left := float32(box.Min.X) + (float32(box.Dx())-side)/2
+	top := float32(box.Min.Y) + (float32(box.Dy())-side)/2 + width
+	vector.StrokeRect(screen, left, top, side, side-width, width, colour, false)
+	vector.FillRect(screen, left, top, side, side/4, colour, false)
+	for _, ring := range []float32{0.3, 0.7} {
+		x := left + side*ring
+		vector.StrokeLine(screen, x, top-2*width, x, top+width, width, colour, false)
+	}
+}
+
 func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
 	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
 }

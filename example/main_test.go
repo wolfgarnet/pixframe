@@ -958,3 +958,34 @@ func TestPlantedBeneathItsButton(t *testing.T) {
 	assert.False(t, picker.IsOpen(), "a press outside cancels")
 	assert.Equal(t, datepicker.On(2026, time.March, 22), example.planted)
 }
+
+// The market plan's range and days fields open their calendars, and the
+// Shop sheet's Opened row opens its own.
+func TestCalendarsInFormsAndSheets(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.planMarket()
+	require.True(t, example.finder.IsOpen())
+	picker := example.finder.DatePicker()
+	example.finder.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	example.finder.Key(ebiten.KeyArrowDown, pixframe.Modifiers{Alt: true})
+	require.True(t, picker.IsOpen())
+	assert.Equal(t, datepicker.Range, picker.Options().Mode)
+	first := datepicker.On(2027, time.May, 1)
+	picker.Pick(first)
+	picker.Pick(first.AddDays(30))
+	picker.Confirm()
+	example.finder.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	example.finder.OpenCalendar(2)
+	require.True(t, picker.IsOpen())
+	assert.Equal(t, datepicker.Multiple, picker.Options().Mode)
+	picker.Pick(datepicker.On(2027, time.May, 3))
+	picker.Pick(datepicker.On(2027, time.May, 5))
+	picker.Confirm()
+	example.finder.Submit()
+	assert.Equal(t, "North: 1 – 31 May 2027 · 31 days, 2 stall days", example.window.Notices.Notice())
+
+	example.shop.OpenCalendar("Opened")
+	require.True(t, example.shop.Calendar().IsOpen(), "the shop's Opened row has a calendar")
+	example.shop.Calendar().Close()
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/widgets"
@@ -159,9 +160,14 @@ func (sheet *Sheet) valueBox(index int) stdimage.Rectangle {
 	return stdimage.Rect(row.Min.X+sheet.nameWidth(), row.Min.Y, row.Max.X-int(sheet.inset()), row.Min.Y+sheet.rowHeight())
 }
 
-// fieldBox is the open field, in its row's value cell.
+// fieldBox is the open field, in its row's value cell, clear of a date's
+// calendar button.
 func (sheet *Sheet) fieldBox(index int) stdimage.Rectangle {
-	return sheet.valueBox(index).Inset(int(2 * sheet.scale()))
+	cell := sheet.valueBox(index)
+	if calendar := sheet.calendarBox(index); !calendar.Empty() {
+		cell.Max.X = calendar.Min.X
+	}
+	return cell.Inset(int(2 * sheet.scale()))
 }
 
 // listBox is the open list: under its row's value, or over it where there
@@ -422,6 +428,15 @@ func (sheet *Sheet) drawRow(canvas *ebiten.Image, index int, box stdimage.Rectan
 	if button := sheet.buttonBox(index); !button.Empty() {
 		sheet.drawButton(canvas, button, entry.buttonLabel(), border)
 		cell.Max.X = button.Min.X
+		inCell = canvas.SubImage(cell).(*ebiten.Image)
+	}
+	if calendar := sheet.calendarBox(index); !calendar.Empty() {
+		iconColour := theme.Dim
+		if index == sheet.hovered {
+			iconColour = theme.Text
+		}
+		datepicker.DrawIcon(canvas, calendar, sheet.scale(), iconColour)
+		cell.Max.X = calendar.Min.X
 		inCell = canvas.SubImage(cell).(*ebiten.Image)
 	}
 	unset := ""

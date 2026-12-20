@@ -501,6 +501,23 @@ closed, so it can start a query or open details.
 A text field's `Browse` picks its value elsewhere, as a file: ctrl+o or
 a click on the "…" at its end calls it with the field's text, and what
 it puts back replaces the text. The form waits under what it opens.
+**Dates in forms:** `Date` is a day ("2026-12-10"), `DateRange` a first
+and a last day ("2026-12-03..2026-12-09"; one day is a range of one,
+and the ends are put in order) and `Dates` any number of days
+("2026-12-03, 2026-12-05", put in order, each once).
+`Values.Date`, `DateRange` and `Dates` read them as `time.Time`s at
+midnight UTC. Each has a calendar: alt+↓, ctrl+o or a click on the
+icon at the field's end opens the form's date picker (`DatePicker()`,
+or `OpenCalendar(index)` from code) beneath the field, on the days it
+holds, in the mode its kind needs; what is picked is written in the
+field, and typing still works. `Field.Calendar` (`*datepicker.Options`)
+gives the picker its bounds, disabled days, week start, week numbers
+or `MaxDays`; days it can't pick, and ranges or sets longer than
+`MaxDays`, are refused when typed too. Set on another kind, as text
+that takes an open range, `Calendar` gives it a calendar of
+`Calendar.Mode` and checks nothing: the field's own `Check` does. An
+app's own `Browse` goes before a calendar. `Register` registers the
+picker over the form.
 
 **Property sheets** (`sheet`): an object's settings edited in place, a
 grid of names and values. `sheet.New(kit, rows)` and `Register(window)`;
@@ -509,7 +526,13 @@ given and scrolls. A `sheet.Row` is a form's field as a row: `Name`,
 `Label`, `Kind`, `Value`, `Choices`, `Description`, `Hint`, `Check`,
 `Required`, `ReadOnly`. The kinds are the form's (`Text`, `Integer`,
 `Decimal`, `Date`, `ID`, `Choice`, `Checklist`) and `Toggle`, yes or no
-as a switch, its value `sheet.Yes` or `sheet.No`. A click on a value
+as a switch, its value `sheet.Yes` or `sheet.No`. A `Date` row has a
+calendar icon at its value's right: a click on it, or alt+↓ on the row
+marked or in its open field, opens the sheet's date picker
+(`Calendar()`, `OpenCalendar(path)`) beneath the value, on the day it
+holds or the one typed; a day picked is kept as a typed one is, and a
+cancel leaves the field as it was. `Row.Calendar` gives the picker its
+options, as a form field's does, and its days are checked when typed. A click on a value
 edits it: a typed one opens a field in its cell, a choice or checklist
 its list, a toggle flips. Enter does the same on the marked row, and a
 character typed there starts its field afresh. In a field, Enter or a
@@ -670,6 +693,9 @@ of the `Mode`: `Date` for one day, `First` and `Last` for a range, and
   (a range's end, or a day of a set), Ctrl+Enter confirms, Escape lets
   go of a range's first day and then cancels. In the grids, the arrows, Page Up and Down, Enter, and
   Escape back to the days.
+- **In forms, sheets and filters** the picker comes with the field:
+  see Forms and Property sheets. `datepicker.DrawIcon` draws the
+  calendar icon their buttons have, for a button of the app's own.
 - **For tests:** `Key`, `Typed`, `Pointer(point, pressed, released)`,
   `Wheel`; `Pick(date)`, `Confirm`, `Clear`, `Escape`, `MoveTo`,
   `Previous`, `Next`, `ShowMonths`, `ShowYears`, `Choose(cell)`;
@@ -718,7 +744,9 @@ the columns filtered by. `filter.NewDialog(formModal, table)` asks for
 them in a form built from the columns: a checklist of a text column's
 values when it has at most `MostChoices`, a range such as `100..500` or
 `2026-01-01..` for a number, date or time column, and text to look for
-in the rest. Text is looked for ignoring case, and `*` in it matches any
+in the rest. A date or time column's field has a calendar that picks a
+range with both ends (alt+↓, or the icon at its end); an open end is
+typed. Text is looked for ignoring case, and `*` in it matches any
 text, in the text filter too (`table.Contains`). A time counts to its day in its `Time`'s own location, so
 give a time cell's `Time` in the zone it is shown in. A value left out stays left out when it is gone from the
 rows and comes back. Set `Table.OnFilterForm` to the dialog's `Open` and

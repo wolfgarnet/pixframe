@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wolfgarnet/pixframe/datepicker"
 )
 
 // Kind is what a field takes.
@@ -28,6 +30,12 @@ const (
 	// picked, in the Choices' order, joined by JoinPicked; Values.Picked
 	// splits them. Required means at least one.
 	Checklist
+	// DateRange is a first and a last day, as 2026-12-03..2026-12-09; one
+	// day is a range of one. Values.DateRange reads it.
+	DateRange
+	// Dates are any number of days, as 2026-12-03, 2026-12-05, kept in
+	// order and each once. Values.Dates reads them.
+	Dates
 )
 
 // Field is a field of a form. Name keys its value; Label is shown beside
@@ -37,6 +45,15 @@ const (
 // what is wrong, or "". Description says what the field is for, in a
 // sentence or two; it shows under the fields while the field has focus. A
 // Required field's label is marked with a star before anything is typed.
+//
+// A Date, DateRange or Dates field has a calendar: a button at its end,
+// alt+↓ or ctrl+o opens a date picker beneath it, and what is picked is
+// written in the field; typing still works. Calendar, when set, is the
+// picker's options: the days that can be picked, the week's start, week
+// numbers. The form sets the mode, the value and where it shows. Days
+// the calendar can't pick are refused when typed too. Set on another
+// field, as text that takes an open range, Calendar gives it a calendar
+// of Calendar.Mode, and checks nothing: the field's own Check does.
 //
 // Browse, on a field that is typed in, picks its value elsewhere, as a
 // file from a dialog: the form calls it on ctrl+o, or a click on the "…"
@@ -54,6 +71,33 @@ type Field struct {
 	Required    bool
 	Check       func(value string) string
 	Browse      func(current string, put func(value string))
+	Calendar    *datepicker.Options
+}
+
+// dated says whether a field's kind is a date's.
+func (field Field) dated() bool {
+	return field.Kind == Date || field.Kind == DateRange || field.Kind == Dates
+}
+
+// calendar is the date picker's options for a field, and false when it
+// has no calendar.
+func (field Field) calendar() (datepicker.Options, bool) {
+	if !field.dated() && field.Calendar == nil {
+		return datepicker.Options{}, false
+	}
+	var options datepicker.Options
+	if field.Calendar != nil {
+		options = *field.Calendar
+	}
+	switch field.Kind {
+	case Date:
+		options.Mode = datepicker.Single
+	case DateRange:
+		options.Mode = datepicker.Range
+	case Dates:
+		options.Mode = datepicker.Multiple
+	}
+	return options, true
 }
 
 // picks says whether a field is picked from its Choices rather than typed.
@@ -127,6 +171,72 @@ func (values Values) Decimal(name string) (string, bool) {
 	return values[name], values[name] != ""
 }
 
+// DateRange is a range's first and last day, and false when it was left
+// empty.
+func (values Values) DateRange(name string) (time.Time, time.Time, bool) {
+	first, last, err := parseRange(values[name])
+	if err != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	return first.Time(time.UTC), last.Time(time.UTC), true
+}
+
+// Dates are a field's days, in order; none when it was left empty.
+func (values Values) Dates(name string) []time.Time {
+	days, err := parseDates(values[name])
+	if err != nil {
+		return nil
+	}
+	result := make([]time.Time, len(days))
+	for index, day := range days {
+		result[index] = day.Time(time.UTC)
+	}
+	return result
+}
+
+// parseRange reads a range as first..last, or one day as a range of one,
+// in order.
+func parseRange(value string) (datepicker.Date, datepicker.Date, error) {
+	firstText, lastText, found := strings.Cut(value, datepicker.RangeSeparator)
+	if !found {
+		lastText = firstText
+	}
+	first, err := datepicker.Parse(firstText)
+	if err != nil {
+		return datepicker.Date{}, datepicker.Date{}, fmt.Errorf("the first day: %w", err)
+	}
+	last, err := datepicker.Parse(lastText)
+	if err != nil {
+		return datepicker.Date{}, datepicker.Date{}, fmt.Errorf("the last day: %w", err)
+	}
+	if last.Before(first) {
+		first, last = last, first
+	}
+	return first, last, nil
+}
+
+// parseDates reads days split by commas, in order and each once.
+func parseDates(value string) ([]datepicker.Date, error) {
+	var days []datepicker.Date
+	for _, part := range strings.Split(value, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		day, err := datepicker.Parse(part)
+		if err != nil {
+			return nil, fmt.Errorf("a day of the list: %w", err)
+		}
+		days = append(days, day)
+	}
+	slices.SortFunc(days, datepicker.Date.Compare)
+	return slices.Compact(days), nil
+}
+
+// writeDates writes days as a Dates field takes them.
+func writeDates(days []datepicker.Date) string {
+	return datepicker.Selection{Mode: datepicker.Multiple, Dates: days}.Text()
+}
+
 // Picked is a checklist's choices picked, in the order of its Choices.
 func (values Values) Picked(name string) []string { return splitPicked(values[name]) }
 
@@ -154,6 +264,37 @@ func Check(field Field, typed string) (string, string) {
 			return value, "A date as 2026-12-10"
 		}
 		value = day.Format(time.DateOnly)
+		if problem := field.refused(datepicker.Of(day)); problem != "" {
+			return value, problem
+		}
+	case DateRange:
+		first, last, err := parseRange(value)
+		if err != nil {
+			return value, "A range as 2026-12-03..2026-12-09"
+		}
+		value = datepicker.Selection{Mode: datepicker.Range, First: first, Last: last}.Text()
+		for day := first; field.Calendar != nil && !day.After(last); day = day.AddDays(1) {
+			if problem := field.refused(day); problem != "" {
+				return value, problem
+			}
+		}
+		if field.Calendar != nil && field.Calendar.MaxDays > 0 && datepicker.CountDays(first, last) > field.Calendar.MaxDays {
+			return value, fmt.Sprintf("At most %d days", field.Calendar.MaxDays)
+		}
+	case Dates:
+		days, err := parseDates(value)
+		if err != nil || len(days) == 0 {
+			return value, "Days as 2026-12-03, 2026-12-05"
+		}
+		value = writeDates(days)
+		for _, day := range days {
+			if problem := field.refused(day); problem != "" {
+				return value, problem
+			}
+		}
+		if field.Calendar != nil && field.Calendar.MaxDays > 0 && len(days) > field.Calendar.MaxDays {
+			return value, fmt.Sprintf("At most %d days", field.Calendar.MaxDays)
+		}
 	case ID:
 		if strings.ContainsAny(value, " \t") {
 			return value, "An ID has no spaces"
@@ -190,4 +331,12 @@ func Check(field Field, typed string) (string, string) {
 		}
 	}
 	return value, ""
+}
+
+// refused says why the calendar can't pick a day typed, or "".
+func (field Field) refused(day datepicker.Date) string {
+	if field.Calendar == nil {
+		return ""
+	}
+	return field.Calendar.Why(day)
 }

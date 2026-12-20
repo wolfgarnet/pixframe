@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/table"
 )
@@ -118,6 +119,8 @@ func (dialog *Dialog) field(column int) form.Field {
 		field.Hint = "2026-01-01..2026-03-31, 2026-01-01.., or a day"
 		field.Description = "The days to keep, both ends included; leave an end out for no end."
 		field.Check = func(value string) string { _, _, problem := parseDays(value); return problem }
+		// A calendar picks a range with both ends; an open end is typed.
+		field.Calendar = &datepicker.Options{Mode: datepicker.Range}
 	case kind == table.Integer || kind == table.Decimal || kind == table.Float:
 		field.Value = joinRange(numberText(current.Least), numberText(current.Most))
 		field.Hint = "100..500, 100.., ..0, or a number"
