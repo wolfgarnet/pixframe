@@ -826,6 +826,8 @@ depth after an arrow.
 - **State:** `State()` is plain data with JSON names: the rows open by
   path, the sort, the filter, the cursor and the widths. `SetState`
   after `SetRows` puts them back, making lazy rows on the way.
+- **Folders:** `Row.Folder` makes a row a folder with nothing in it,
+  so `FoldersFirst` puts it with the folders.
 - `Register(window)` as for a table. A tree has no marks of the user's,
   groups or open details: those are the table's.
 
@@ -1163,7 +1165,7 @@ the view from them with the app's code.
 
 **Container images** (`imagefs`): an image's files, read without an
 engine, for an app that shows or checks what is inside one. No window:
-`imagefs/browser` shows it (to come).
+`imagefs/browser` shows it.
 
 - **Sources:** an archive as `docker save` or `podman save` writes it
   (the older layout and the OCI one), or an OCI image layout in a
@@ -1211,6 +1213,40 @@ engine, for an app that shows or checks what is inside one. No window:
   whiteouts, opaque folders, compression) as `WriteDocker`,
   `WriteLayout` and `WriteLayoutTar`; images of one name and several
   platforms go under one index.
+
+**Browsing an image** (`imagefs/browser`): a view of an image's files,
+for an app made of it or one that has it as a page.
+
+- **Making it:** `browser.New(kit, browser.Options{…})`, place its
+  `Container`, set `Files` to the app's files dialog, and `Register` it
+  on the window. Its `Options` are plain data with JSON names, each
+  with a default: `Source` (an image to open at the start), `Image` and
+  `Platform` (which of several), `UpToLayer`, `OnlyChanged`, `Columns`
+  (of `AllColumns`: name, size, mode, owner, layer, modified, target;
+  the name always first) and `TempDir`. `Options()` gives them back as
+  the user has them now, to keep.
+- **What it shows:** the layers on the left, as a tree of one level
+  (All layers, then each from the bottom, with its size, what it added,
+  modified and deleted, and the command that made it), a column whose
+  edge drags. On the right the files of the layer picked: all of them
+  for All layers; a layer's own, signed `+` `~` `−` and coloured
+  (Link, Notice, Problem), deletions struck through, folders only there
+  for what changed dim. `UpToLayer` shows the image up to the layer,
+  what it changed marked; with `OnlyChanged`, only that. Folders are
+  made as they open, and what is open stays as another layer is
+  picked. The line at the foot is the file under the cursor: its path,
+  size, mode, owner and layer.
+- **Opening:** `Open(path)` reads off the window's goroutine behind a
+  block with progress; Escape cancels, and a failure is a notice, the
+  image shown staying. `Loading()`, `Image()`, `Source()`, `Close()`.
+  `OnImage(image)` is told of each image shown (nil when closed);
+  `Summary()` says what it is ("name · platform · size · n layers"),
+  for the app's status bar.
+- **Actions:** `Actions()` for the app's menus and command line: Open
+  image…, Open image folder… (a layout's folder), Image details (the
+  config as a detail modal: what it runs, environment, labels,
+  history), the two views, and Close image. `PickLayer(n)`, `-1` for
+  all; `Layers()` and `FilesTree()` are the two trees.
 
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
 takes the clicks on it before ebitenui's widgets under it, but parts

@@ -129,6 +129,10 @@ func TestSort(t *testing.T) {
 	tree.FoldersFirst = true
 	tree.SortBy(0, false)
 	assert.Equal(t, []string{"etc", "  hosts", "  motd", "usr", "  bin", "    tool", "  lib", "    a.so", "    b.so", "README"}, names(tree))
+	tree.Rows()[2].Folder = true
+	tree.FoldAll()
+	tree.SortBy(0, true)
+	assert.Equal(t, []string{"usr", "README", "etc"}, names(tree), "an empty folder is a folder too")
 	tree.SortBy(-1, false)
 	column, _ := tree.Sorting()
 	assert.Equal(t, -1, column)

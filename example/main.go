@@ -42,6 +42,8 @@ import (
 	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/imagefs"
+	"github.com/wolfgarnet/pixframe/imagefs/browser"
 	"github.com/wolfgarnet/pixframe/keys"
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
@@ -104,9 +106,11 @@ type example struct {
 	sold *chart.View
 	// menuTree shows the menus as a tree.
 	menuTree *tree.Tree
-	events   *live.View
-	showing  string
-	beside   *widget.Container
+	// images browses a container image: the example's own.
+	images  *browser.Browser
+	events  *live.View
+	showing string
+	beside  *widget.Container
 	// overEvents is the live graph with a strip over it, and kinds the
 	// strip's switch of how it draws.
 	overEvents *widget.Container
@@ -268,12 +272,12 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	)
 	// A few choices seen at once are a segmented switch; more are a
 	// dropdown.
-	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}, {Label: "Shop", Value: "shop"}, {Label: "Menus", Value: "menus"}}, "table",
+	result.view = kit.Segmented([]widgets.Choice{{Label: "Table", Value: "table"}, {Label: "Chart", Value: "chart"}, {Label: "Live", Value: "live"}, {Label: "Shop", Value: "shop"}, {Label: "Menus", Value: "menus"}, {Label: "Image", Value: "image"}}, "table",
 		func(value string) {
 			switch value {
 			case "chart":
 				result.showChart(chart.Bars, false)
-			case "live", "shop", "menus":
+			case "live", "shop", "menus", "image":
 				result.put(value)
 			default:
 				result.showTable()
@@ -347,6 +351,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	content.AddChild(column, beside)
 
 	result.help = help.New(kit, keySections)
+	result.images = browser.New(kit, browser.Options{})
 	result.menus = menu.New(kit, result.menuList())
 	result.menus.Register(result.window)
 	result.menuTree = result.newMenuTree(kit)
@@ -384,6 +389,9 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.menuTree.Register(result.window)
+	result.images.Files = result.picker
+	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
+	result.images.Register(result.window)
 	result.shop.Register(result.window)
 	result.sold.Register(result.window)
 	result.events.Register(result.window)
@@ -740,6 +748,12 @@ var keySections = []help.Section{
 		{Key: "/", Does: "filter by text; esc clears it"},
 		{Key: "click a column's name", Does: "sort by it: up, down, then not"},
 	}},
+	{Name: "Image", Keys: []help.Key{
+		{Key: "View › Browse an image", Does: "the example's own image, in place of the table"},
+		{Key: "a layer, on the left", Does: "its own files, marked + ~ −; All layers: the image"},
+		{Key: "View › Image", Does: "open another, its details, the image up to the layer"},
+		{Key: "→ ← * / and a letter", Does: "in the files, as in the menus' tree"},
+	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},
 		{Key: "tab, ↑ ↓", Does: "next or previous field"},
@@ -805,6 +819,8 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Find an action…", Key: "ctrl+p", Run: func() { example.commands.Open() }}),
 			menu.Action(pixframe.Action{Name: "Alert", Run: func() { example.status.Alert = !example.status.Alert }}),
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
+			menu.Action(pixframe.Action{Name: "Browse an image", Run: example.browseImage}),
+			{Name: "Image", Items: imageItems(example.images.Actions())},
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
 			menu.Action(pixframe.Action{Name: "Follow the monitor's density", Run: example.toggleFollowing}),
@@ -1018,7 +1034,7 @@ func (example *example) put(name string) {
 	places := map[string]interface {
 		widget.PreferredSizeLocateableWidget
 		SetLocation(stdimage.Rectangle)
-	}{"table": example.sales, "chart": example.sold, "live": example.overEvents, "shop": example.shop, "menus": example.menuTree}
+	}{"table": example.sales, "chart": example.sold, "live": example.overEvents, "shop": example.shop, "menus": example.menuTree, "image": example.images.Container}
 	if name != example.showing {
 		// A widget hidden still takes its place, so one takes another's.
 		shown := places[example.showing]

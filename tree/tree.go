@@ -29,10 +29,12 @@ import (
 // as "+" for added, in Colour; Colour is its text's too, nil for the
 // theme's. Struck draws a line through it, as for what was deleted. Note
 // is dim text after its last cell. Value is the app's, never looked at.
+// Folder says it is a folder even with nothing in it, for FoldersFirst.
 type Row struct {
 	Cells    []table.Cell
 	Children []*Row
 	Lazy     bool
+	Folder   bool
 	Key      string
 	Sign     string
 	Colour   color.Color
@@ -316,8 +318,8 @@ func (tree *Tree) matches(row *Row, filter string) bool {
 // compare orders two siblings: those that open first, when asked, then
 // by the column sorted by, as its kind sorts.
 func (tree *Tree) compare(left *Row, right *Row) int {
-	if tree.FoldersFirst && left.Opens() != right.Opens() {
-		if left.Opens() {
+	if leftFolder, rightFolder := left.Opens() || left.Folder, right.Opens() || right.Folder; tree.FoldersFirst && leftFolder != rightFolder {
+		if leftFolder {
 			return -1
 		}
 		return 1

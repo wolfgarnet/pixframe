@@ -1,6 +1,6 @@
 # Container images: their files, browsed
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. Phases wait for confirmation.
 
 ## Goal
 An app shows what is inside a container image without running it: the
@@ -132,7 +132,10 @@ data with JSON names, so a recipe can set them.
 | `Source` | a path to open at the start | none |
 | `Platform` | the platform picked from an index | the machine's |
 | `MaxPreview` | the most bytes of a file shown | 1 MiB |
-| `ShowLayerOnly` | a layer shows its own entries, not the image up to it | true |
+| `UpToLayer` | a layer picked shows the image up to it, not its own entries | false |
+| `OnlyChanged` | up to a layer, only what it changed shows | false |
+| `Image` | which of several images in a source | the first |
+| `TempDir` | where a gzipped source is unpacked | the system's |
 | `Columns` | the tree's columns, and their order | all |
 | `Engine.List` | the command that lists local images | `docker image ls --format {{json .}}` |
 | `Engine.Save` | the command that writes an image | `docker save {image}` |
@@ -153,7 +156,7 @@ delete files. "Browse an image" in its View menu opens it.
 - [x] **Phase 2 — The tree.** `tree`: rows, columns, folding, keys,
   sort, filter, marks, lazy children, state. The example shows its own
   menus as a tree.
-- [ ] **Phase 3 — The browser.** `imagefs/browser`: layers, the tree of
+- [x] **Phase 3 — The browser.** `imagefs/browser`: layers, the tree of
   files with changes marked, the line at the foot, the status, the
   image's details, opening a file from disk. The example's image.
 - [ ] **Phase 4 — A file's contents.** The text and hex viewer,
@@ -220,6 +223,23 @@ delete files. "Browse an image" in its View menu opens it.
   shows its menus as a tree, on the view switch ("Menus"): menus are
   lazy rows, actions with a key are signed, and Enter runs an action.
 
+- Phase 3: `ShowLayerOnly`, true by default, became `UpToLayer`,
+  false by default, so every option's zero value is its default and a
+  recipe leaves out what it doesn't change. `OnlyChanged`, `Image` and
+  `TempDir` are options too. The layers are a `tree` of one level, in a
+  column whose edge drags, so they sort, jump by letter and keep their
+  widths as the files do. A layer's own view marks Added `+` in Link,
+  Modified `~` in Notice and Deleted `−` in Problem, struck through; a
+  folder there only for what changed is dim; one new to the layer is
+  `+`. The status bar is the app's: the browser says what to put there
+  (`OnImage`, `Summary`), and gives its actions (`Actions`) rather than
+  a menu of its own, so the app places them. Opening a layout's folder
+  is its own action, as the files dialog picks a file or a folder. The
+  tree got `Row.Folder`, so an empty folder sorts with the folders. The
+  example writes a shop's image of three layers to the temporary folder
+  when "Browse an image" is picked, and has "Image" on its view switch
+  and an Image submenu in View.
+
 ## Open questions
 - None yet.
 
@@ -236,3 +256,4 @@ delete files. "Browse an image" in its View menu opens it.
 - v2 (2026-12-20): zstd, the names, saving files and the tree decided.
 - v3 (2026-12-20): phase 1 done.
 - v4 (2026-12-20): phase 2 done.
+- v5 (2026-12-20): phase 3 done.

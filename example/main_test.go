@@ -1019,3 +1019,28 @@ func TestMenusAsATree(t *testing.T) {
 	assert.True(t, recent.Opens())
 	example.put("table")
 }
+
+// The example's own image opens in the browser, in the table's place,
+// and the status bar says what it is.
+func TestBrowseTheExamplesImage(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.browseImage()
+	assert.Equal(t, "image", example.view.Value())
+	deadline := time.Now().Add(10 * time.Second)
+	for example.images.Loading() {
+		require.True(t, time.Now().Before(deadline), "still opening")
+		require.NoError(t, example.window.Update())
+		time.Sleep(time.Millisecond)
+	}
+	require.NotNil(t, example.images.Image())
+	assert.Len(t, example.images.Image().Layers, 3)
+	assert.Contains(t, example.status.Left, "fruit-shop:1.0")
+	example.images.PickLayer(2)
+	settings := example.images.FilesTree().Find([]string{"shop", "settings.toml"})
+	require.NotNil(t, settings)
+	assert.Equal(t, "~", settings.Sign)
+	assert.NotNil(t, example.menuTree.Find([]string{"View", "Image", "Image details"}))
+	example.images.Close()
+	example.put("table")
+}

@@ -1,0 +1,384 @@
+// Package browser shows a container image's files: its layers, the files
+// of all of them together or of one, marked by what the layer changed,
+// the file the cursor is on, and the image's settings. Images are read by
+// imagefs, off the window's goroutine, with progress and a cancel.
+//
+// Everything it can be set to is in Options, plain data with JSON names,
+// so a recipe can set it.
+package browser
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/ebitenui/ebitenui/widget"
+
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/files"
+	"github.com/wolfgarnet/pixframe/imagefs"
+	"github.com/wolfgarnet/pixframe/table"
+	"github.com/wolfgarnet/pixframe/tree"
+	"github.com/wolfgarnet/pixframe/widgets"
+)
+
+// Column names, as Options.Columns lists them.
+const (
+	ColumnName     = "name"
+	ColumnSize     = "size"
+	ColumnMode     = "mode"
+	ColumnOwner    = "owner"
+	ColumnLayer    = "layer"
+	ColumnModified = "modified"
+	ColumnTarget   = "target"
+)
+
+// AllColumns are the files' columns, in their order by default.
+var AllColumns = []string{ColumnName, ColumnSize, ColumnMode, ColumnOwner, ColumnLayer, ColumnModified, ColumnTarget}
+
+// Options say what the browser opens and how it shows it. Every one has a
+// default when left out.
+type Options struct {
+	// Source is an image to open at the start: an archive or a layout's
+	// folder. None: the browser waits for one.
+	Source string `json:"source,omitempty"`
+	// Image picks one of several images in a source, by tag or ID; the
+	// first by default.
+	Image string `json:"image,omitempty"`
+	// Platform picks one of several platforms, as "linux/arm64"; the
+	// machine's by default, else the first.
+	Platform string `json:"platform,omitempty"`
+	// UpToLayer shows, for a layer picked, the image as it is once the
+	// layer is on; by default, the layer's own files.
+	UpToLayer bool `json:"upToLayer,omitempty"`
+	// OnlyChanged shows, of the image up to a layer, only the files the
+	// layer changed, and the folders they are in.
+	OnlyChanged bool `json:"onlyChanged,omitempty"`
+	// Columns are the files' columns shown, in order, by name (see
+	// AllColumns); the name is always first. All by default.
+	Columns []string `json:"columns,omitempty"`
+	// TempDir is where a gzipped source is unpacked; the system's by
+	// default.
+	TempDir string `json:"tempDir,omitempty"`
+}
+
+// columns are the options' columns, the name first, unknown names left
+// out.
+func (options Options) columns() []string {
+	if len(options.Columns) == 0 {
+		return AllColumns
+	}
+	shown := []string{ColumnName}
+	for _, name := range options.Columns {
+		if name != ColumnName && slices.Contains(AllColumns, name) && !slices.Contains(shown, name) {
+			shown = append(shown, name)
+		}
+	}
+	return shown
+}
+
+// Browser is the view. Make it with New, place Container in the app's
+// layout, and register it on the window.
+type Browser struct {
+	// Container holds the layers, the files and the line at the foot.
+	Container *widget.Container
+	// Files is the dialog Open image… asks with; with none, it does
+	// nothing.
+	Files *files.Dialog
+	// OnImage is told when an image is opened, and nil when closed, so
+	// the app can say so: in its status bar, its title.
+	OnImage func(image *imagefs.Image)
+
+	options Options
+	kit     widgets.Kit
+	window  *pixframe.Window
+	layers  *tree.Tree
+	files   *tree.Tree
+	foot    *widget.Text
+	details *detail.Stack
+
+	image  *imagefs.Image
+	source string
+	// layer is the layer picked, -1 for all.
+	layer int
+	// loading is the read going on, nil for none.
+	loading *loading
+}
+
+// New makes a browser with options; with a Source, Register starts to
+// open it.
+func New(kit widgets.Kit, options Options) *Browser {
+	browser := &Browser{options: options, kit: kit, layer: -1}
+	browser.layers = tree.New(kit, layerColumns)
+	browser.layers.OnCursor = browser.pickLayer
+	browser.files = tree.New(kit, fileColumns(options.columns()))
+	browser.files.FoldersFirst = true
+	browser.files.Children = browser.childRows
+	browser.files.OnCursor = func(*tree.Row) { browser.foot.Label = browser.footText() }
+	browser.details = detail.New(kit)
+
+	browser.foot = widget.NewText(widget.TextOpts.Text("", kit.MonoFace(), kit.Theme.Dim),
+		widget.TextOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(24*kit.Factor()))))
+	side := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+	)))
+	side.AddChild(browser.layers)
+	column := widgets.NewSideWidth(side, int(360*kit.Factor()), int(6*kit.Factor()), kit.Factor(), kit.Theme)
+	content := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(2),
+		widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
+	)))
+	content.AddChild(column, browser.files)
+	browser.Container = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false}),
+		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(8 * kit.Factor()), Right: int(8 * kit.Factor())}),
+	)))
+	browser.Container.AddChild(content, browser.foot)
+	browser.show(nil)
+	return browser
+}
+
+// Register gives the browser its keys, its poll and its details modal,
+// and starts to open Options.Source.
+func (browser *Browser) Register(window *pixframe.Window) {
+	browser.window = window
+	browser.layers.Register(window)
+	browser.files.Register(window)
+	browser.details.Register(window)
+	window.AddPoll(browser.poll)
+	if browser.options.Source != "" {
+		browser.Open(browser.options.Source)
+	}
+}
+
+// Options are the options as they are now: those given, and what the
+// user changed since.
+func (browser *Browser) Options() Options {
+	options := browser.options
+	options.Source = browser.source
+	return options
+}
+
+// Image is the image shown, nil for none.
+func (browser *Browser) Image() *imagefs.Image { return browser.image }
+
+// Source is the path of the image shown, "" for none.
+func (browser *Browser) Source() string { return browser.source }
+
+// Layers is the tree of layers, and FilesTree the tree of files: for an
+// app that sets their state or reads their cursor.
+func (browser *Browser) Layers() *tree.Tree    { return browser.layers }
+func (browser *Browser) FilesTree() *tree.Tree { return browser.files }
+
+// Actions are what the browser does, for the app's menus and command
+// line. Opening asks with Files: set it before they run.
+func (browser *Browser) Actions() []pixframe.Action {
+	return []pixframe.Action{
+		{Name: "Open image…", Run: browser.AskForFile},
+		{Name: "Open image folder…", Run: browser.AskForFolder},
+		{Name: "Image details", Run: browser.ShowDetails},
+		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
+		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
+		{Name: "Close image", Run: browser.Close},
+	}
+}
+
+// AskForFile asks for an image archive with the files dialog, and opens
+// it.
+func (browser *Browser) AskForFile() {
+	if browser.Files == nil {
+		return
+	}
+	browser.Files.Open(files.Request{Title: "Open an image", Folder: browser.folder(),
+		Extensions: []string{".tar", ".gz", ".tgz"}}, browser.Open)
+}
+
+// AskForFolder asks for an OCI image layout's folder, and opens it.
+func (browser *Browser) AskForFolder() {
+	if browser.Files == nil {
+		return
+	}
+	browser.Files.Open(files.Request{Kind: files.PickFolder, Title: "Open an image folder", Folder: browser.folder()}, browser.Open)
+}
+
+// folder is where the dialog starts: by the image shown.
+func (browser *Browser) folder() string {
+	if browser.source == "" {
+		return ""
+	}
+	return filepath.Dir(browser.source)
+}
+
+// SetUpToLayer shows, for a layer picked, the image up to it, or the
+// layer's own files.
+func (browser *Browser) SetUpToLayer(upTo bool) {
+	browser.options.UpToLayer = upTo
+	browser.showFiles()
+}
+
+// SetOnlyChanged shows, of the image up to a layer, only what the layer
+// changed, or all.
+func (browser *Browser) SetOnlyChanged(only bool) {
+	browser.options.OnlyChanged = only
+	browser.showFiles()
+}
+
+// Close closes the image shown, and stops one being opened.
+func (browser *Browser) Close() {
+	browser.cancelLoading()
+	browser.show(nil)
+}
+
+// Layer is the layer picked, -1 for all.
+func (browser *Browser) Layer() int { return browser.layer }
+
+// PickLayer shows a layer's files, or with -1 all the image's.
+func (browser *Browser) PickLayer(layer int) {
+	rows := browser.layers.Rows()
+	if layer+1 >= 0 && layer+1 < len(rows) {
+		browser.layers.SetCursor(rows[layer+1])
+		browser.pickLayer(rows[layer+1])
+	}
+}
+
+// Summary says what image is shown, for the app's status bar: its name,
+// platform, size and layers.
+func (browser *Browser) Summary() string {
+	if browser.image == nil {
+		if browser.loading != nil {
+			return "Opening " + filepath.Base(browser.loading.source) + "…"
+		}
+		return "No image"
+	}
+	image := browser.image
+	return fmt.Sprintf("%s · %s · %s · %d layers", image.Name, image.Platform, files.Size(image.Size), len(image.Layers))
+}
+
+// show puts an image in the view, closing the one there; nil shows none.
+func (browser *Browser) show(image *imagefs.Image) {
+	if browser.image != nil && browser.image != image {
+		browser.image.Close()
+	}
+	browser.image = image
+	if image == nil {
+		browser.source = ""
+	}
+	browser.layer = -1
+	browser.layers.SetRows(layerRows(image))
+	browser.showFiles()
+	if browser.OnImage != nil {
+		browser.OnImage(image)
+	}
+}
+
+// pickLayer shows the files of the layer row the cursor is on.
+func (browser *Browser) pickLayer(row *tree.Row) {
+	layer := -1
+	if row != nil {
+		if picked, ok := row.Value.(*imagefs.Layer); ok {
+			layer = picked.Index
+		}
+	}
+	if layer == browser.layer {
+		return
+	}
+	browser.layer = layer
+	browser.showFiles()
+}
+
+// showFiles fills the files' tree for the layer picked and the options,
+// keeping what was open and the cursor where the paths are still there.
+func (browser *Browser) showFiles() {
+	state := browser.files.State()
+	browser.files.SetRows(browser.fileRows())
+	browser.files.SetState(state)
+	browser.foot.Label = browser.footText()
+}
+
+// footText says what the file under the cursor is, or with none, what
+// is shown.
+func (browser *Browser) footText() string {
+	if browser.image == nil {
+		if browser.Files != nil {
+			return "No image. Open image… picks one."
+		}
+		return "No image."
+	}
+	row := browser.files.Cursor()
+	if row == nil {
+		return "Nothing here."
+	}
+	node, ok := row.Value.(*imagefs.Node)
+	if !ok {
+		return ""
+	}
+	entry := node.Entry
+	parts := []string{"/" + entry.Path}
+	switch {
+	case entry.Kind == imagefs.Folder:
+		parts = append(parts, fmt.Sprintf("folder of %d files, %s", node.Files(), files.Size(node.Size())))
+	case entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink:
+		parts = append(parts, entry.Kind.String()+" to "+entry.Target)
+	default:
+		parts = append(parts, files.Size(entry.Size))
+	}
+	parts = append(parts, entry.Mode.String(), owner(entry))
+	if entry.Change == imagefs.Deleted {
+		parts = append(parts, fmt.Sprintf("deleted in layer %d", entry.Layer+1))
+	} else if !isImplied(entry) {
+		parts = append(parts, fmt.Sprintf("from layer %d", entry.Layer+1))
+	}
+	return strings.Join(parts, "  ·  ")
+}
+
+// cancelLoading stops a read going on.
+func (browser *Browser) cancelLoading() {
+	if browser.loading == nil {
+		return
+	}
+	browser.loading.cancel()
+	if browser.window != nil {
+		browser.window.EndBlock(browser.loading.block)
+	}
+	browser.loading = nil
+}
+
+// loadNow reads an image on the caller's goroutine, for tests and for an
+// app that has no window yet.
+func (browser *Browser) loadNow(path string) error {
+	image, err := imagefs.Load(context.Background(), path, browser.loadOptions())
+	if err != nil {
+		return err
+	}
+	browser.source = path
+	browser.show(image)
+	return nil
+}
+
+func (browser *Browser) loadOptions() imagefs.Options {
+	return imagefs.Options{Image: browser.options.Image, Platform: browser.options.Platform, TempDir: browser.options.TempDir}
+}
+
+// fileColumns are the table columns for column names.
+func fileColumns(names []string) []table.Column {
+	var columns []table.Column
+	for _, name := range names {
+		columns = append(columns, fileColumn[name])
+	}
+	return columns
+}
+
+var fileColumn = map[string]table.Column{
+	ColumnName:     {Name: "Name", Kind: table.Text},
+	ColumnSize:     {Name: "Size", Kind: table.Integer},
+	ColumnMode:     {Name: "Mode", Kind: table.ID},
+	ColumnOwner:    {Name: "Owner", Kind: table.Text},
+	ColumnLayer:    {Name: "Layer", Kind: table.Integer, Tip: "The layer the file is from"},
+	ColumnModified: {Name: "Modified", Kind: table.Time},
+	ColumnTarget:   {Name: "Target", Kind: table.Text, Tip: "Where a link points"},
+}

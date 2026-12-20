@@ -61,7 +61,8 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                scrollbars drawn by hand
 textedit/      multi-line text: the model, and its widget in editor/
 imagefs/       container images read from files: layers, whiteouts, the
-               files as trees and fs.FS; imagetest/ writes images
+               files as trees and fs.FS; imagetest/ writes images;
+               browser/ shows them: layers, files marked by change
 example/       the smallest app on the framework; built by its test
 docs/          living specs
 ```
