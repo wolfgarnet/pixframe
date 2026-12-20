@@ -23,6 +23,10 @@ type frame struct {
 	// categories name the places along X; nil on a line chart's numbers.
 	categories []string
 	cells      [][]cell
+	// window says a line chart's numbers are shown from low to high, as
+	// zoomed to, rather than to round ends around them.
+	window    bool
+	low, high float64
 }
 
 // cell is a series' value at a place on X. A box plot's cell has the

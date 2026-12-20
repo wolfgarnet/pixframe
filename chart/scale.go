@@ -66,16 +66,20 @@ func WithZero(low float64, high float64) (float64, float64) {
 	return min(low, 0), max(high, 0)
 }
 
-// Ticks are the scale's round values, from Low to High.
+// Ticks are the scale's round values, from Low to High: the multiples of
+// Step within them, as a zoomed scale's ends needn't be round.
 func (scale Scale) Ticks() []float64 {
 	if scale.Step <= 0 {
 		return []float64{scale.Low}
 	}
-	count := int(math.Round((scale.High-scale.Low)/scale.Step)) + 1
 	places := scale.decimals()
-	ticks := make([]float64, count)
+	// A step's millionth of slack, so ends that are multiples count.
+	slack := scale.Step * 1e-6
+	first := math.Ceil((scale.Low-slack)/scale.Step) * scale.Step
+	count := int(math.Floor((scale.High+slack-first)/scale.Step)) + 1
+	ticks := make([]float64, max(count, 0))
 	for index := range ticks {
-		ticks[index] = roundTo(scale.Low+float64(index)*scale.Step, places)
+		ticks[index] = roundTo(first+float64(index)*scale.Step, places)
 	}
 	return ticks
 }

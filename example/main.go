@@ -296,6 +296,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
 	result.sold = chart.New(kit)
+	result.sold.Zoom = true
 	result.sold.OnLink = func(link detail.Link) { result.openLink(link) }
 	// Events are counted as they come, by the second for an hour; the
 	// graph shows the last five minutes.

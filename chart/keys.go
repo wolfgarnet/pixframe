@@ -256,6 +256,10 @@ func (view *View) Escape() bool {
 		view.hovered, view.keyed = noHover, false
 		return true
 	}
+	if view.zoomed {
+		view.ResetZoom()
+		return true
+	}
 	return false
 }
 

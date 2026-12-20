@@ -233,6 +233,7 @@ func buildChart(viewer *Viewer, snapshot chartSnapshot) error {
 		made.Format = format
 	}
 	view := chart.New(viewer.Kit)
+	view.Zoom = true // a window of its own: nothing else wants the wheel
 	view.SetChart(made)
 	for _, series := range snapshot.Hidden {
 		view.SetHidden(series, true)

@@ -38,6 +38,22 @@ type View struct {
 	// legend: to open it larger, or in a window of its own. The first
 	// click does what a click does.
 	OnDoubleClick func()
+	// Zoom lets the wheel zoom along X about the mouse, a drag pan what is
+	// zoomed to, and Escape show it all again: off, as a chart in a pane
+	// that scrolls leaves the wheel to the pane.
+	Zoom bool
+	// full is the whole chart's frame; data is what is shown of it, all
+	// of it unless zoomed: from and to are the numbers shown on a line
+	// chart, or the categories, from and up to. panned is a drag's part
+	// of a category not yet moved by.
+	full     frame
+	zoomed   bool
+	from, to float64
+	panned   float64
+	// pressing says the button went down on the chart, at pressedAt;
+	// dragging that it moved since, panning, last at dragFrom.
+	pressing, dragging  bool
+	pressedAt, dragFrom stdimage.Point
 	// lastClick is when and where the last click was, for a double click.
 	lastClick   time.Time
 	lastClickAt stdimage.Point
@@ -120,7 +136,8 @@ func (view *View) SetChart(chart Chart) {
 	}
 	view.chart = chart
 	view.shownAt = view.clock()
-	view.data = frameOf(chart)
+	view.full = frameOf(chart)
+	view.data, view.zoomed = view.full, false
 	view.hidden = map[int]bool{}
 	view.hovered, view.keyed = noHover, false
 	view.version++
@@ -217,6 +234,15 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 		// Under something floating over it: as if the mouse were away.
 		point = stdimage.Pt(view.widget.Rect.Min.X-1, view.widget.Rect.Min.Y-1)
 	}
+	if view.Zoom {
+		_, wheel := ebiten.Wheel()
+		if !point.In(view.widget.Rect) {
+			wheel = 0
+		}
+		if view.watchZoom(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), wheel) || view.dragging {
+			released = false // the end of a drag, not a click
+		}
+	}
 	// A pick made by keys stays until the mouse moves or clicks.
 	if !view.keyed || point != view.mouse || released {
 		view.Pointer(point, released)
@@ -296,7 +322,11 @@ func (view *View) layout() *layout {
 	rect := view.widget.Rect
 	if rect != view.laidFor || view.version != view.laidVersion {
 		area := box{float64(rect.Min.X), float64(rect.Min.Y), float64(rect.Max.X), float64(rect.Max.Y)}
-		view.laid = lay(view.chart, view.data, view.hidden, area, view.metrics())
+		shown := view.chart
+		if view.zoomed {
+			shown.Title += " · zoomed: esc shows all"
+		}
+		view.laid = lay(shown, view.data, view.hidden, area, view.metrics())
 		view.laidFor, view.laidVersion = rect, view.version
 	}
 	return &view.laid

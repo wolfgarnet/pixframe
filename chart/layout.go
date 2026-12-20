@@ -394,6 +394,11 @@ func bandGap(chart Chart) float64 {
 
 // numberScale lays a line chart's numbers along its width.
 func numberScale(data frame, width float64, measure metrics) *Scale {
+	if data.window {
+		// Zoomed: the stretch itself, ticked at round steps within it.
+		nice := Nice(data.low, data.high, tickCount(width, measure.width("00000000")))
+		return &Scale{Low: data.low, High: data.high, Step: nice.Step}
+	}
 	low, high := math.Inf(1), math.Inf(-1)
 	for _, cells := range data.cells {
 		for _, current := range cells {

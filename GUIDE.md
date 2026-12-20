@@ -705,7 +705,14 @@ The mouse, or ← → and ↑ ↓, picks a place, point or slice, and the
 tooltip gives its numbers; a point's `Link` opens through
 `View.OnLink` on a click or Enter. `View.OnDoubleClick` is a double
 click off the legend, for an app to open the chart larger or undocked
-(`host.OpenChart`); the first click does what a click does. From a table, a place in a column
+(`host.OpenChart`); the first click does what a click does.
+`View.Zoom` lets the wheel zoom along X about the mouse: a stretch of
+numbers on a line chart, its axis exactly that stretch; a run of
+categories otherwise, two at least. The values' axis fits what is
+shown, a drag pans, the title says it is zoomed, and Escape shows it
+all. It is off, as a chart in a pane that scrolls leaves the wheel to
+the pane; a chart in a window of its own (`OpenChart`) always zooms.
+`ZoomAt`, `Pan`, `ResetZoom` and `Zoomed` do it from code. From a table, a place in a column
 with `Link` links as its cells do. `t` shows the chart's numbers as a
 table in its place, which sorts, filters, marks and copies as any;
 `View.Table()` gives it to an export dialog. Escape goes from the
