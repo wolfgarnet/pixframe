@@ -133,10 +133,12 @@ type example struct {
 	// columnPicker asks which of the sales' columns show; the example
 	// only says what was picked.
 	columnPicker *columns.Dialog
-	// datePicker asks for a day; delivery is the last delivery day picked,
-	// which it opens on next time.
+	// datePicker asks for a day, a range or days; delivery, holiday and
+	// marketDays are what was picked last, which it opens on next time.
 	datePicker *datepicker.Picker
 	delivery   datepicker.Date
+	holiday    [2]datepicker.Date
+	marketDays []datepicker.Date
 	// shop is the shop's settings, a sheet shown in the table's place,
 	// made from shopSettings and writing to them.
 	shop         *sheet.Sheet
@@ -733,9 +735,10 @@ var keySections = []help.Section{
 		{Key: "page up, page down", Does: "a month; with shift, a year"},
 		{Key: "home, end", Does: "the start or end of the week"},
 		{Key: "t", Does: "today"},
-		{Key: "enter, space", Does: "pick the day marked"},
+		{Key: "enter, space", Does: "pick the day marked: a range's first or last, or add it to the days"},
+		{Key: "ctrl+enter", Does: "confirm a range or days"},
 		{Key: "click the month or year", Does: "pick one from a grid"},
-		{Key: "esc", Does: "back to the days, or cancel"},
+		{Key: "esc", Does: "back to the days, let go of a range's first day, or cancel"},
 	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},
@@ -834,6 +837,8 @@ func (example *example) menuList() []menu.Menu {
 		{Name: "&Dates", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Pick a date…", Run: example.pickDate}),
 			menu.Action(pixframe.Action{Name: "Pick a delivery day…", Run: example.pickDelivery}),
+			menu.Action(pixframe.Action{Name: "Pick a holiday…", Run: example.pickHoliday}),
+			menu.Action(pixframe.Action{Name: "Pick market days…", Run: example.pickMarketDays}),
 		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
@@ -862,6 +867,33 @@ func (example *example) pickDelivery() {
 	}, func(selection datepicker.Selection) {
 		example.delivery = selection.Date
 		example.window.Notices.Notify("Delivery on " + selection.Date.Words())
+	})
+}
+
+// pickHoliday asks for a range of up to two weeks.
+func (example *example) pickHoliday() {
+	example.datePicker.Open(datepicker.Options{
+		Mode:    datepicker.Range,
+		Title:   "Pick a holiday",
+		First:   example.holiday[0],
+		Last:    example.holiday[1],
+		MaxDays: 14,
+	}, func(selection datepicker.Selection) {
+		example.holiday = [2]datepicker.Date{selection.First, selection.Last}
+		example.window.Notices.Notify("Holiday: " + datepicker.RangeWords(selection.First, selection.Last))
+	})
+}
+
+// pickMarketDays asks for any number of days, none on a Sunday.
+func (example *example) pickMarketDays() {
+	example.datePicker.Open(datepicker.Options{
+		Mode:             datepicker.Multiple,
+		Title:            "Pick market days",
+		Dates:            example.marketDays,
+		DisabledWeekdays: []datepicker.Weekday{datepicker.Sunday},
+	}, func(selection datepicker.Selection) {
+		example.marketDays = selection.Dates
+		example.window.Notices.Notify(fmt.Sprintf("%d market days", len(selection.Dates)))
 	})
 }
 

@@ -605,13 +605,26 @@ use that a palette entry has shows as the entry. `Expression` writes
 what was picked as a theme does, keeping the palette entry's name where
 only lightness or alpha moved.
 
-**Date picker** (`datepicker`): a month to click a day in, over the
-window as a modal. `picker := datepicker.New(kit)`, `Register(window)`
-after the forms, then `Open(datepicker.Options{…}, picked)`: `picked`
-gets a `Selection` whose `Date` is the day, and `Text()` writes it as a
-form's date ("2026-12-20"). Single picks close at once; there is no
-Confirm.
+**Date picker** (`datepicker`): a month to click days in, over the
+window as a modal: one day, a range, or any number of days.
+`picker := datepicker.New(kit)`, `Register(window)` after the forms,
+then `Open(datepicker.Options{…}, picked)`. `picked` gets a `Selection`
+of the `Mode`: `Date` for one day, `First` and `Last` for a range, and
+`Dates`, in order, for a set. `Text()` writes it as a form's value:
+"2026-12-20", "2026-12-03..2026-12-09" (the filters' range), or
+"2026-12-03, 2026-12-05".
 
+- **Modes** (`Options.Mode`): `Single`, the default, picks with a
+  click and closes. `Range`: the first click sets the start, the days
+  up to the mouse (or the key mark) are marked in either direction and
+  across months, and the second click sets the end; a click after that
+  starts again. `Multiple`: each click adds a day or takes it away.
+  A range or a set is kept only by Confirm (or Ctrl+Enter); Clear lets
+  go of all. `MaxDays` bounds a range's or a set's days. A range can't
+  take in a day that can't be picked: its marks stop short, the foot
+  says why, and a click past it is refused. The foot says what is
+  picked: "3 – 9 Dec 2026 · 7 days" (`datepicker.RangeWords`), "4 days
+  picked".
 - **Dates** are `datepicker.Date{Year, Month, Day}`: a day with no time
   or zone, so it is the same day wherever it is read. `Of(time)`,
   `Today()`, `Parse("2026-12-20")`, `Time(zone)`, `AddDays`,
@@ -619,8 +632,11 @@ Confirm.
   December 2026") and `Short` ("20 Dec 2026"). The zero `Date` is no
   day.
 - **Options** are plain data with JSON names, so a recipe can set them;
-  each left out takes its default. `Title` ("Pick a date"), `Value` (the
-  day picked already, marked and shown first), `Month` (another month
+  each left out takes its default. `Mode` ("single", "range",
+  "multiple" in JSON), `Title` ("Pick a date", "Pick a range of dates",
+  "Pick dates"), `Value` (the day picked already, marked and shown
+  first), `First` and `Last` (a range's), `Dates` (a set's), `MaxDays`,
+  `Month` (another month
   to show first), `WeekStart` (a `Weekday`, ISO-numbered; Monday when
   left out), `Min` and `Max`, `DisabledWeekdays`, `DisabledDays` and
   `WeekNumbers` (ISO). In JSON a date is "2026-12-20" and a weekday its
@@ -636,16 +652,19 @@ Confirm.
   the month's name shows the twelve months, on the year twelve years;
   choosing one goes back to the days, and Escape goes back without
   choosing. Six weeks always show, the days of the months either side
-  muted; today is ringed. Today and Cancel are buttons at the foot. A
-  click outside the box does nothing.
+  muted; today is ringed. Today and Cancel are buttons at the foot, and
+  for a range or a set Clear and Confirm, lit once there is something
+  to confirm. A click outside the box does nothing.
 - **Keys:** ← → ↑ ↓ a day or a week, Page Up and Down a month (Shift: a
-  year), Home and End the week's ends, T today, Enter or Space picks,
-  Escape cancels. In the grids, the arrows, Page Up and Down, Enter, and
+  year), Home and End the week's ends, T today, Enter or Space picks
+  (a range's end, or a day of a set), Ctrl+Enter confirms, Escape lets
+  go of a range's first day and then cancels. In the grids, the arrows, Page Up and Down, Enter, and
   Escape back to the days.
 - **For tests:** `Key`, `Typed`, `Pointer(point, pressed, released)`,
-  `Wheel`; `Pick(date)`, `MoveTo`, `Previous`, `Next`, `ShowMonths`,
-  `ShowYears`, `Choose(cell)`; `Cursor`, `Month`, `View`, `Problem`,
-  `Line`. `picker.Today` sets today.
+  `Wheel`; `Pick(date)`, `Confirm`, `Clear`, `Escape`, `MoveTo`,
+  `Previous`, `Next`, `ShowMonths`, `ShowYears`, `Choose(cell)`;
+  `Cursor`, `Month`, `View`, `Anchor`, `Preview`, `Range`, `Dates`,
+  `CanConfirm`, `Problem`, `Line`. `picker.Today` sets today.
 
 **Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
 for the format (CSV, JSON, Markdown, text), the rows (marked or all

@@ -8,6 +8,7 @@
 package datepicker
 
 import (
+	"fmt"
 	stdimage "image"
 	"time"
 	"unicode"
@@ -68,6 +69,11 @@ type Picker struct {
 	year       int
 	firstYear  int
 	fromMonths bool
+	// anchor is a range's first day clicked, while its other end waits;
+	// first and last are a range with both ends. dates are the days of a
+	// set, in order.
+	anchor, first, last Date
+	dates               []Date
 	// problem says why the last pick was refused, until the cursor moves.
 	problem string
 	// pointer is where the mouse was last: only a move marks by hovering.
@@ -102,12 +108,26 @@ func (picker *Picker) Register(window *pixframe.Window) {
 	})
 }
 
-// Open shows the picker. picked gets the day once one is picked; a
-// cancel gives it nothing and tells options.Cancelled.
+// Open shows the picker. picked gets the day once one is picked, or the
+// range or the days once confirmed; a cancel gives it nothing and tells
+// options.Cancelled.
 func (picker *Picker) Open(options Options, picked func(selection Selection)) {
 	picker.open, picker.request, picker.picked = true, options, picked
 	picker.view, picker.problem, picker.quiet = Days, "", quietTicks
+	picker.anchor, picker.first, picker.last, picker.dates = Date{}, Date{}, Date{}, nil
 	start := options.Value
+	switch options.Mode {
+	case Range:
+		if !options.First.IsZero() && !options.Last.IsZero() {
+			picker.first, picker.last = order(options.First, options.Last)
+		}
+		start = picker.first
+	case Multiple:
+		picker.dates = sortedDays(options.Dates)
+		if len(picker.dates) > 0 {
+			start = picker.dates[0]
+		}
+	}
 	if start.IsZero() {
 		start = picker.today()
 	}
@@ -165,18 +185,37 @@ func (picker *Picker) FirstYear() int { return picker.firstYear }
 // Problem says why the last pick was refused, or "".
 func (picker *Picker) Problem() string { return picker.problem }
 
-// Line is the line at the picker's foot: why the last pick was refused,
-// or the day the cursor is on, and why it can't be picked when it can't.
+// Line is the line at the picker's foot: why the last pick was refused;
+// why the day the cursor is on can't be picked, or a range can't reach
+// it; or else what is picked, in words, or the day the cursor is on.
 // problem says the line is a problem.
 func (picker *Picker) Line() (line string, problem bool) {
 	if picker.problem != "" {
 		return picker.problem, true
 	}
-	if picker.view != Days {
-		return picker.cursor.Words(), false
+	if picker.view == Days {
+		if why := picker.request.Why(picker.cursor); why != "" {
+			return why, true
+		}
+		if !picker.anchor.IsZero() {
+			first, last, why := picker.Preview()
+			if why != "" {
+				return why, true
+			}
+			return RangeWords(first, last), false
+		}
 	}
-	if why := picker.request.Why(picker.cursor); why != "" {
-		return why, true
+	switch picker.request.Mode {
+	case Range:
+		if !picker.first.IsZero() {
+			return RangeWords(picker.first, picker.last), false
+		}
+		return "Pick the first day", false
+	case Multiple:
+		if count := len(picker.dates); count > 0 {
+			return fmt.Sprintf("%d %s picked", count, plural(count, "day")), false
+		}
+		return "Pick the days", false
 	}
 	return picker.cursor.Words(), false
 }
@@ -267,8 +306,10 @@ func (picker *Picker) GoToday() {
 	picker.MoveTo(picker.today())
 }
 
-// Pick picks a day, as a click on it does: it closes the picker and gives
-// the day, unless the day can't be picked, when Problem says why.
+// Pick picks a day, as a click on it does: one day closes the picker and
+// gives the day; in a range it is the first day, or the last; in a set it
+// is added or taken away. A day that can't be picked stays, and Problem
+// says why.
 func (picker *Picker) Pick(date Date) {
 	if !picker.open {
 		return
@@ -276,6 +317,14 @@ func (picker *Picker) Pick(date Date) {
 	if why := picker.request.Why(date); why != "" {
 		picker.MoveTo(date)
 		picker.problem = why
+		return
+	}
+	switch picker.request.Mode {
+	case Range:
+		picker.pickRangeEnd(date)
+		return
+	case Multiple:
+		picker.toggle(date)
 		return
 	}
 	picked := picker.picked
@@ -365,11 +414,18 @@ func (picker *Picker) moveCell(by int) {
 
 // Key acts on a key. In the days: the arrows move a day or a week, Page
 // Up and Down a month (with Shift a year), Home and End to the week's
-// ends, Enter or Space picks, Escape cancels. In the grid of months or
+// ends, Enter or Space picks, Escape lets go of a range's first day or
+// cancels, and Ctrl+Enter confirms a range or a set. In the grid of months or
 // years: the arrows move, Page Up and Down step a year or twelve, Enter
 // or Space goes to the one marked, and Escape back to the days.
 func (picker *Picker) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
-	if !picker.open || modifiers.Control || modifiers.Alt {
+	if !picker.open || modifiers.Alt {
+		return
+	}
+	if modifiers.Control {
+		if key == ebiten.KeyEnter || key == ebiten.KeyNumpadEnter {
+			picker.Confirm()
+		}
 		return
 	}
 	if picker.view != Days {
@@ -382,7 +438,7 @@ func (picker *Picker) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	}
 	switch key {
 	case ebiten.KeyEscape:
-		picker.Cancel()
+		picker.Escape()
 	case ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeySpace:
 		picker.Pick(picker.cursor)
 	case ebiten.KeyArrowLeft:
@@ -499,6 +555,10 @@ func (picker *Picker) press(target target) {
 		picker.GoToday()
 	case onCancel:
 		picker.Cancel()
+	case onClear:
+		picker.Clear()
+	case onConfirm:
+		picker.Confirm()
 	}
 }
 

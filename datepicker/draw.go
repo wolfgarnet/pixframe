@@ -36,8 +36,12 @@ type layout struct {
 	area    stdimage.Rectangle
 	cell    float64
 	lineTop float64
+	// The buttons: Today at the left; Cancel at the right, and for a
+	// range or a set, Clear and Cancel left of Confirm.
 	today   stdimage.Rectangle
 	cancel  stdimage.Rectangle
+	clear   stdimage.Rectangle
+	confirm stdimage.Rectangle
 }
 
 func (picker *Picker) scale() float64 { return picker.kit.Factor() }
@@ -78,6 +82,12 @@ func (picker *Picker) boxWidth() float64 {
 	options := picker.request
 	widest := float64(picker.columns()) * picker.cellSize()
 	lines := []string{options.title(), "Wednesday 30 September 2026", "30 Sep 2026 can't be picked"}
+	if options.confirmed() {
+		lines = append(lines, "28 Sep 2026 – 30 Sep 2027 · 368 days", "A range can't take in 30 Sep 2026", "Pick the last day first")
+	}
+	if options.MaxDays > 0 {
+		lines = append(lines, options.tooMany())
+	}
 	if !options.Min.IsZero() {
 		lines = append(lines, options.Why(options.Min.AddDays(-1)))
 	}
@@ -90,7 +100,11 @@ func (picker *Picker) boxWidth() float64 {
 	for _, line := range lines {
 		widest = max(widest, picker.advance(line))
 	}
-	widest = max(widest, picker.buttonWidth("Today")+picker.gap()+picker.buttonWidth("Cancel"))
+	buttons := picker.buttonWidth("Today") + picker.gap() + picker.buttonWidth("Cancel")
+	if options.confirmed() {
+		buttons += 2*picker.gap() + picker.buttonWidth("Clear") + picker.buttonWidth("Confirm")
+	}
+	widest = max(widest, buttons)
 	return math.Ceil(widest + 2*picker.padding())
 }
 
@@ -162,8 +176,16 @@ func (picker *Picker) layOut() layout {
 
 	result.lineTop = float64(result.grid.Max.Y) + gap
 	buttonTop := result.lineTop + line + gap
-	cancelWidth := picker.buttonWidth("Cancel")
-	result.cancel = rectangle(right-cancelWidth, buttonTop, right, buttonTop+line)
+	edge := right
+	if picker.request.confirmed() {
+		result.confirm = rectangle(edge-picker.buttonWidth("Confirm"), buttonTop, edge, buttonTop+line)
+		edge = float64(result.confirm.Min.X) - gap
+	}
+	result.cancel = rectangle(edge-picker.buttonWidth("Cancel"), buttonTop, edge, buttonTop+line)
+	if picker.request.confirmed() {
+		edge = float64(result.cancel.Min.X) - gap
+		result.clear = rectangle(edge-picker.buttonWidth("Clear"), buttonTop, edge, buttonTop+line)
+	}
 	result.today = rectangle(inner, buttonTop, inner+picker.buttonWidth("Today"), buttonTop+line)
 	return result
 }
@@ -214,6 +236,8 @@ const (
 	onCell
 	onToday
 	onCancel
+	onClear
+	onConfirm
 )
 
 // target is what a point is on: date for a day, cell for a month or a
@@ -233,6 +257,10 @@ func (picker *Picker) targetAt(point stdimage.Point) target {
 		return target{kind: onToday, active: true}
 	case point.In(layout.cancel):
 		return target{kind: onCancel, active: true}
+	case point.In(layout.clear):
+		return target{kind: onClear, active: true}
+	case point.In(layout.confirm):
+		return target{kind: onConfirm, active: picker.CanConfirm()}
 	case point.In(layout.previous):
 		return target{kind: onPrevious, active: picker.CanStep(-1)}
 	case point.In(layout.next):
@@ -300,14 +328,24 @@ func (picker *Picker) draw(screen *ebiten.Image) {
 		box  stdimage.Rectangle
 		name string
 		kind targetKind
-	}{{layout.today, "Today", onToday}, {layout.cancel, "Cancel", onCancel}} {
-		background := theme.Raised
-		if hovered.kind == button.kind {
+	}{{layout.today, "Today", onToday}, {layout.cancel, "Cancel", onCancel}, {layout.clear, "Clear", onClear}, {layout.confirm, "Confirm", onConfirm}} {
+		if button.box.Empty() {
+			continue
+		}
+		background, edge, colour := theme.Raised, theme.Border, theme.Text
+		if hovered.kind == button.kind && hovered.active {
 			background = theme.ButtonHover
 		}
-		fill(screen, button.box.Inset(-border), theme.Border)
+		if button.kind == onConfirm {
+			// The main button: lit once there is something to confirm.
+			edge = theme.Accent
+			if !picker.CanConfirm() {
+				edge, colour = theme.Border, theme.Dim
+			}
+		}
+		fill(screen, button.box.Inset(-border), edge)
 		fill(screen, button.box, background)
-		picker.drawCentred(screen, button.name, button.box, theme.Text)
+		picker.drawCentred(screen, button.name, button.box, colour)
 	}
 }
 
@@ -340,8 +378,9 @@ func (picker *Picker) drawHeader(screen *ebiten.Image, layout layout, hovered ta
 }
 
 // drawDays draws the weekday names, the week numbers and the days: the
-// value picked filled, the cursor lit, today ringed, days of other months
-// muted, and days that can't be picked muted and struck out.
+// days picked, and a range's ends, filled; the days inside a range
+// shaded; the cursor lit; today ringed; days of other months muted; and
+// days that can't be picked muted and struck out.
 func (picker *Picker) drawDays(screen *ebiten.Image, layout layout) {
 	theme := picker.kit.Theme
 	options := picker.request
@@ -357,6 +396,7 @@ func (picker *Picker) drawDays(screen *ebiten.Image, layout layout) {
 	}
 	first := picker.FirstShown()
 	today := picker.today()
+	previewFirst, previewLast, _ := picker.Preview()
 	border := float32(max(1, math.Round(picker.scale())))
 	for index := range rows * 7 {
 		date := first.AddDays(index)
@@ -368,11 +408,16 @@ func (picker *Picker) drawDays(screen *ebiten.Image, layout layout) {
 			picker.drawCentred(screen, fmt.Sprint(thursday.Week()), weekBox, theme.Dim)
 		}
 		inner := box.Inset(int(math.Max(1, math.Round(picker.scale()))))
-		picked := !options.Value.IsZero() && date == options.Value
+		end, inside := picker.mark(date, previewFirst, previewLast)
+		if inside {
+			// The days between a range's ends join up: shaded the cell's
+			// full width, so the range reads as one band.
+			fill(screen, rectangle(float64(box.Min.X), float64(inner.Min.Y), float64(box.Max.X), float64(inner.Max.Y)), theme.ListSelected)
+		}
 		switch {
-		case picked && date == picker.cursor:
+		case end && date == picker.cursor:
 			fill(screen, inner, theme.PickedHover)
-		case picked:
+		case end:
 			fill(screen, inner, theme.Picked)
 		case date == picker.cursor:
 			fill(screen, inner, theme.ListFocused)

@@ -1,6 +1,6 @@
 # Date pickers
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phases 1 and 2 done**. Phases wait for confirmation.
 
 ## Goal
 An app asks for dates by showing a month to click in, not a field to
@@ -118,7 +118,7 @@ and the options are plain data, so a recipe can set them later (see
   numbers, the days that can't be picked, the keys. `Single` in a
   modal. The example gets a Dates menu with Pick a date, which shows the day
   picked as a notice. Tests and a section in `GUIDE.md`.
-- [ ] **Phase 2 — Ranges and sets.** `Range` with the marks that follow
+- [x] **Phase 2 — Ranges and sets.** `Range` with the marks that follow
   the mouse and the keys, `Multiple` with its toggles, `MaxDays`, the
   foot's words, Clear, Cancel and Confirm. The example's Dates menu gets
   Pick a range and Pick dates.
@@ -162,6 +162,23 @@ and the options are plain data, so a recipe can set them later (see
   today, not Christmas Day, week numbers), which opens on the last
   picked.
 
+- Phase 2: `Options` gains `Mode` (named in JSON), `First`, `Last`,
+  `Dates` and `MaxDays`; `Selection` gains `Mode`, `First`, `Last` and
+  `Dates`. A range's text uses the filters' separator with no spaces,
+  "2026-12-03..2026-12-09", as the filter writes it; a set's is joined
+  by ", " until phase 4's form kind settles it. Escape closes one thing
+  a press: the grids, then a range's first day, then the picker. Enter
+  on a day after a range has both ends starts a new range; only
+  Ctrl+Enter and Confirm keep one. Confirm with nothing to keep stays
+  and says what's missing. A range's marks stop at the last day it can
+  take in, and the foot says why ("A range can't take in 24 Dec 2026",
+  "At most 14 days"); a pick past them is refused. The days inside a
+  range are shaded the cell's full width, so it reads as one band; its
+  ends and a set's days are filled as the day picked is. The example's
+  Dates menu adds Pick a holiday (a range of up to 14 days) and Pick
+  market days (a set, no Sundays), each opening on what was picked
+  last.
+
 ## Open questions
 - Should Enter on a picked range's end also confirm it, rather than
   only Ctrl+Enter? Planned: only Ctrl+Enter and Confirm, so a slip of
@@ -177,3 +194,4 @@ and the options are plain data, so a recipe can set them later (see
 ## Revision history
 - v1 (2026-12-20): planned.
 - v2 (2026-12-20): phase 1 done.
+- v3 (2026-12-20): phase 2 done.

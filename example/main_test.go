@@ -891,3 +891,40 @@ func TestPickADate(t *testing.T) {
 	example.datePicker.Key(ebiten.KeyEscape, pixframe.Modifiers{})
 	assert.False(t, example.datePicker.IsOpen())
 }
+
+// A holiday is a range, confirmed, and opens on the one picked last;
+// market days are a set.
+func TestPickARangeAndDays(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	picker := example.datePicker
+	example.pickHoliday()
+	require.True(t, picker.IsOpen())
+	first := picker.Cursor()
+	picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	picker.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
+	picker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	picker.Key(ebiten.KeyEnter, pixframe.Modifiers{Control: true})
+	assert.False(t, picker.IsOpen())
+	assert.Equal(t, [2]datepicker.Date{first, first.AddDays(7)}, example.holiday)
+	assert.Equal(t, "Holiday: "+datepicker.RangeWords(first, first.AddDays(7)), example.window.Notices.Notice())
+
+	example.pickHoliday()
+	from, to := picker.Range()
+	assert.Equal(t, first, from, "it opens on the holiday picked")
+	assert.Equal(t, first.AddDays(7), to)
+	picker.Key(ebiten.KeyEscape, pixframe.Modifiers{})
+
+	example.pickMarketDays()
+	monday := datepicker.Today()
+	for monday.Weekday() != datepicker.Monday {
+		monday = monday.AddDays(1)
+	}
+	picker.Pick(monday)
+	picker.Pick(monday.AddDays(2))
+	picker.Pick(monday.AddDays(-1))
+	assert.Equal(t, "Sundays can't be picked", picker.Problem())
+	picker.Confirm()
+	assert.Equal(t, []datepicker.Date{monday, monday.AddDays(2)}, example.marketDays)
+	assert.Equal(t, "2 market days", example.window.Notices.Notice())
+}
