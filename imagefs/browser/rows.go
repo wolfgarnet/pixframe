@@ -45,7 +45,7 @@ func layerRows(image *imagefs.Image) []*tree.Row {
 			Cells: []table.Cell{
 				table.TextCell(strconv.Itoa(layer.Index + 1)), sizeCell(layer.Size),
 				table.IntegerCell(int64(layer.Added)), table.IntegerCell(int64(layer.Modified)), table.IntegerCell(int64(layer.Deleted)),
-				table.TextCell(command(layer.Command)),
+				table.TextCell(stepCommand(layer.Command)),
 			},
 			Value: layer,
 		})
@@ -53,9 +53,9 @@ func layerRows(image *imagefs.Image) []*tree.Row {
 	return rows
 }
 
-// command is a step's command as shown: without the shell docker puts
+// stepCommand is a step's command as shown: without the shell docker puts
 // before a RUN.
-func command(step string) string {
+func stepCommand(step string) string {
 	step = strings.TrimSpace(step)
 	for _, shell := range []string{"/bin/sh -c #(nop) ", "/bin/sh -c "} {
 		if rest, ok := strings.CutPrefix(step, shell); ok {
@@ -246,7 +246,7 @@ func Details(image *imagefs.Image, source string) detail.Detail {
 	var history []detail.Field
 	for index, step := range config.History {
 		label := fmt.Sprintf("%d. %s", index+1, formatTime(step.Created))
-		value := command(step.CreatedBy)
+		value := stepCommand(step.CreatedBy)
 		if step.Layer >= 0 && step.Layer < len(image.Layers) {
 			value += fmt.Sprintf("  (layer %d, %s)", step.Layer+1, files.Size(image.Layers[step.Layer].Size))
 		}

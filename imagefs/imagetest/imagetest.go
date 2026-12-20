@@ -516,3 +516,14 @@ func writeLayout(out output, made []built, dockerManifest bool) error {
 	}
 	return out.write("manifest.json", data)
 }
+
+// Script writes a shell script to folder that runs body, and gives back
+// the command that runs it, quoted, as an Engine's commands are written:
+// a stand-in for Docker in tests.
+func Script(folder string, name string, body string) (string, error) {
+	path := filepath.Join(folder, name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		return "", fmt.Errorf("writing the script %s: %w", name, err)
+	}
+	return "'" + path + "'", nil
+}

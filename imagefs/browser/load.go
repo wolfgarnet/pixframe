@@ -13,14 +13,20 @@ import (
 // it gives back is run on the window's goroutine by the poll. read and
 // total say how far it has come, in bytes, when it can tell.
 type job struct {
-	// opening is the path of an image being opened, "" for other work.
+	// opening is the path or reference of an image being opened, "" for
+	// other work.
 	opening string
 	cancel  context.CancelFunc
 	done    chan func()
 	block   *pixframe.Block
 	read    atomic.Int64
 	total   atomic.Int64
+	// message is what the block says next, nil for no change.
+	message atomic.Pointer[string]
 }
+
+// say has the block say what the work does now.
+func (started *job) say(message string) { started.message.Store(&message) }
 
 // progress is for work to say how far it has come.
 func (started *job) progress(read int64, total int64) {
@@ -57,6 +63,9 @@ func (browser *Browser) poll() {
 	started := browser.job
 	if started == nil {
 		return
+	}
+	if message := started.message.Swap(nil); message != nil && started.block != nil {
+		started.block.Message = *message
 	}
 	select {
 	case finish := <-started.done:

@@ -1208,11 +1208,27 @@ engine, for an app that shows or checks what is inside one. No window:
 - **The config:** `image.Config`: entrypoint, command, environment,
   working folder, user, ports, volumes, labels, and the `History` of
   steps, each with the layer it made, or -1.
+- **The local engine:** `imagefs.Engine{List, Save}` reaches Docker or
+  Podman through its command line, so Podman, a remote context or a
+  wrapper work by changing the commands; by default `DefaultList`
+  (`docker image ls --format '{{json .}}'`) and `DefaultSave`
+  (`docker save {image}`). A command is split into words as a shell
+  does, quotes kept together, and run without a shell; `{image}` is
+  the image's reference, added at the end when left out.
+  `engine.Images(ctx)` lists the `Local` images (`Repository`, `Tag`,
+  `ID`, `Created`, `Size` as the engine says it and `Bytes` read from
+  it; `Reference()` names one, its ID when it has no name) from JSON a
+  line or an array. `engine.Saving(ctx, reference)` gives what the
+  engine writes as it comes; a command that failed is an error at the
+  end of the read, with the last line it wrote to its error output, so
+  what was read isn't taken for the image. `Close` it: one closed
+  before the end is stopped.
 - **Images for tests:** `imagefs/imagetest` writes images from a
   description (`Image`, `Layer`, `File`: content, folders, links,
   whiteouts, opaque folders, compression) as `WriteDocker`,
   `WriteLayout` and `WriteLayoutTar`; images of one name and several
-  platforms go under one index.
+  platforms go under one index. `Script(folder, name, body)` writes a
+  shell script and gives the command that runs it: an engine in tests.
 
 **Browsing an image** (`imagefs/browser`): a view of an image's files,
 for an app made of it or one that has it as a page.
@@ -1223,8 +1239,12 @@ for an app made of it or one that has it as a page.
   with a default: `Source` (an image to open at the start), `Image` and
   `Platform` (which of several), `UpToLayer`, `OnlyChanged`, `Columns`
   (of `AllColumns`: name, size, mode, owner, layer, modified, target;
-  the name always first), `TempDir` and `MaxPreview` (the most bytes a
-  file shows; 1 MiB). `Options()` gives them back as
+  the name always first), `TempDir`, `MaxPreview` (the most bytes a
+  file shows; 1 MiB), `Engine` (`Enabled`, off by default, and the
+  commands, as `{"enabled": true, "save": "podman save {image}"}`) and
+  `KeepSaved` (a folder for images from the engine). Set `Commands` to
+  the app's command line, which Open from Docker… asks in. `Options()`
+  gives them back as
   the user has them now, to keep.
 - **What it shows:** the layers on the left, as a tree of one level
   (All layers, then each from the bottom, with its size, what it added,
@@ -1243,6 +1263,16 @@ for an app made of it or one that has it as a page.
   `OnImage(image)` is told of each image shown (nil when closed);
   `Summary()` says what it is ("name · platform · size · n layers"),
   for the app's status bar.
+- **From the engine:** with `Engine.Enabled`, Open from Docker…
+  (`AskForLocal`) lists the local images behind the block and asks for
+  one in `Commands`, matched as typed, its size and ID beside it.
+  `OpenLocal(local)` has the engine write it out, the bytes counted
+  against the size listed, then reads it, the block saying which; Escape
+  stops either. It goes to a temporary file in `TempDir`, removed once
+  the image is closed, or with `KeepSaved` to that folder, named by
+  `SavedName` (its reference and ID), where opening it again finds it
+  without the engine. `ListLocal(listed)` lists for an app that asks
+  its own way. A failure is a notice with what the engine said.
 - **A file's contents:** Enter or a double click on a file, or `View`,
   reads its first `MaxPreview` bytes off the window's goroutine and
   shows them over the window: text by numbered lines, tabs as spaces;
@@ -1257,7 +1287,7 @@ for an app made of it or one that has it as a page.
 - **Actions:** `Actions()` for the app's menus and command line: Open
   image…, Open image folder… (a layout's folder), Image details (the
   config as a detail modal: what it runs, environment, labels,
-  history), View the file, Save the file as…, Copy the file's path,
+  history), Open from Docker… when enabled, View the file, Save the file as…, Copy the file's path,
   the two views, and Close image. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
 

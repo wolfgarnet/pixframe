@@ -16,6 +16,7 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/command"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/imagefs"
@@ -65,6 +66,13 @@ type Options struct {
 	// MaxPreview is the most bytes of a file the viewer reads and shows;
 	// DefaultMaxPreview (1 MiB) by default. Saving writes it whole.
 	MaxPreview int64 `json:"maxPreview,omitempty"`
+	// Engine is the local Docker or Podman to open images from: off by
+	// default, and Docker's commands when on.
+	Engine Engine `json:"engine,omitzero"`
+	// KeepSaved is a folder the images opened from the engine are kept
+	// in, so opening one again is quick; by default they are written to
+	// a temporary file, removed once the image is closed.
+	KeepSaved string `json:"keepSaved,omitempty"`
 }
 
 // columns are the options' columns, the name first, unknown names left
@@ -90,6 +98,9 @@ type Browser struct {
 	// Files is the dialog Open image… asks with; with none, it does
 	// nothing.
 	Files *files.Dialog
+	// Commands is the command line Open from Docker… asks in; with none,
+	// it does nothing.
+	Commands *command.Line
 	// OnImage is told when an image is opened, and nil when closed, so
 	// the app can say so: in its status bar, its title.
 	OnImage func(image *imagefs.Image)
@@ -112,6 +123,9 @@ type Browser struct {
 	viewer *viewer
 	// saveFolder is where the last file was saved.
 	saveFolder string
+	// temporary is the file the image shown was written to by the
+	// engine, removed when it is closed; "" for none.
+	temporary string
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -188,9 +202,14 @@ func (browser *Browser) FilesTree() *tree.Tree { return browser.files }
 // Actions are what the browser does, for the app's menus and command
 // line. Opening asks with Files: set it before they run.
 func (browser *Browser) Actions() []pixframe.Action {
-	return []pixframe.Action{
+	actions := []pixframe.Action{
 		{Name: "Open image…", Run: browser.AskForFile},
 		{Name: "Open image folder…", Run: browser.AskForFolder},
+	}
+	if browser.options.Engine.Enabled {
+		actions = append(actions, pixframe.Action{Name: "Open from Docker…", Run: browser.AskForLocal})
+	}
+	return append(actions, []pixframe.Action{
 		{Name: "Image details", Run: browser.ShowDetails},
 		{Name: "View the file", Run: browser.ViewFile},
 		{Name: "Save the file as…", Run: browser.SaveFile},
@@ -198,7 +217,7 @@ func (browser *Browser) Actions() []pixframe.Action {
 		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
 		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
 		{Name: "Close image", Run: browser.Close},
-	}
+	}...)
 }
 
 // AskForFile asks for an image archive with the files dialog, and opens
@@ -277,6 +296,7 @@ func (browser *Browser) Summary() string {
 func (browser *Browser) show(image *imagefs.Image) {
 	if browser.image != nil && browser.image != image {
 		browser.image.Close()
+		browser.forgetTemporary()
 	}
 	browser.image = image
 	if image == nil {

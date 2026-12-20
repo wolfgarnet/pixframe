@@ -1041,6 +1041,8 @@ func TestBrowseTheExamplesImage(t *testing.T) {
 	require.NotNil(t, settings)
 	assert.Equal(t, "~", settings.Sign)
 	assert.NotNil(t, example.menuTree.Find([]string{"View", "Image", "Image details"}))
+	assert.NotNil(t, example.menuTree.Find([]string{"View", "Image", "Open from Docker…"}))
+	assert.Same(t, example.commands, example.images.Commands, "the local images are picked in the command line")
 	example.images.Close()
 	example.put("table")
 }

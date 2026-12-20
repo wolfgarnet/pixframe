@@ -351,7 +351,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	content.AddChild(column, beside)
 
 	result.help = help.New(kit, keySections)
-	result.images = browser.New(kit, browser.Options{})
+	// Open from Docker… lists the local images; with no Docker, it says so.
+	result.images = browser.New(kit, browser.Options{Engine: browser.Engine{Enabled: true}})
 	result.menus = menu.New(kit, result.menuList())
 	result.menus.Register(result.window)
 	result.menuTree = result.newMenuTree(kit)
@@ -476,6 +477,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)
 	result.makeCommands(kit)
+	result.images.Commands = result.commands
 	result.window.AddPoll(result.pollWork)
 	result.undocks = undock.NewHost(undockKinds(), result.window, undock.HostOptions{Class: "pixframe-example"})
 	undock.Handle(result.undocks, "sales", result.answerSales)

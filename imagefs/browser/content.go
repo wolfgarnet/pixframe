@@ -207,7 +207,12 @@ type counting struct {
 func (reader *counting) Read(buffer []byte) (int, error) {
 	read, err := reader.reader.Read(buffer)
 	reader.read += int64(read)
-	reader.started.progress(reader.read, reader.total)
+	// A total that was a guess may be passed: it grows with the read.
+	total := reader.total
+	if total > 0 && reader.read > total {
+		total = reader.read
+	}
+	reader.started.progress(reader.read, total)
 	return read, err
 }
 

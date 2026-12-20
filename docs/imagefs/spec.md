@@ -1,6 +1,6 @@
 # Container images: their files, browsed
 
-Status: **phase 4 done**. Phases wait for confirmation.
+Status: **done**: all five phases.
 
 ## Goal
 An app shows what is inside a container image without running it: the
@@ -137,7 +137,7 @@ data with JSON names, so a recipe can set them.
 | `Image` | which of several images in a source | the first |
 | `TempDir` | where a gzipped source is unpacked | the system's |
 | `Columns` | the tree's columns, and their order | all |
-| `Engine.List` | the command that lists local images | `docker image ls --format {{json .}}` |
+| `Engine.List` | the command that lists local images | `docker image ls --format '{{json .}}'` |
 | `Engine.Save` | the command that writes an image | `docker save {image}` |
 | `Engine.Enabled` | whether "Open from Docker…" shows | false |
 | `KeepSaved` | a folder to keep saved images in | none |
@@ -161,7 +161,7 @@ delete files. "Browse an image" in its View menu opens it.
   image's details, opening a file from disk. The example's image.
 - [x] **Phase 4 — A file's contents.** The text and hex viewer,
   `MaxPreview`, Save as, Copy path.
-- [ ] **Phase 5 — The local engine.** `Engine` commands, the list of
+- [x] **Phase 5 — The local engine.** `Engine` commands, the list of
   local images, saving as a stream with progress and cancel,
   `KeepSaved`.
 
@@ -257,6 +257,25 @@ delete files. "Browse an image" in its View menu opens it.
   registered before the files dialog, so the dialog opens over the
   viewer.
 
+- Phase 5: the commands are `imagefs.Engine`, no UI, and the browser's
+  `Engine` adds `Enabled`, its JSON flat. A command is split into words
+  as a shell does and run without one, so the default list command is
+  quoted: `docker image ls --format '{{json .}}'`; `{image}` left out
+  puts the reference at the end. The list is read as JSON a line
+  (Docker, Podman's `{{json .}}`) or an array (Podman's `json`), sizes
+  read from "77.9MB" and numbers alike. What `Save` writes is read as a
+  stream, but not into the image: `imagefs` reads files from their
+  place in the archive, so the stream goes to a file, a temporary one
+  removed when the image closes, or with `KeepSaved` one named by the
+  reference and the ID, so a tag moved isn't taken for the old image.
+  A failed command is an error at the end of the read, not at its
+  close, so `atomicfile.WriteFrom` keeps nothing. The local images are
+  picked in the command line (`Commands`, as `Files` is the files
+  dialog), not a dialog of the browser's: it matches as typed and shows
+  the size and ID. The block's message changes from saving to reading;
+  the size listed is the total, grown when passed. The example turns
+  the engine on: without Docker, Open from Docker… says why.
+
 ## Open questions
 - None yet.
 
@@ -275,3 +294,4 @@ delete files. "Browse an image" in its View menu opens it.
 - v4 (2026-12-20): phase 2 done.
 - v5 (2026-12-20): phase 3 done.
 - v6 (2026-12-20): phase 4 done.
+- v7 (2026-12-20): phase 5 done; the spec is done.
