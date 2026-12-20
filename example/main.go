@@ -35,6 +35,7 @@ import (
 	"github.com/wolfgarnet/pixframe/columns"
 	"github.com/wolfgarnet/pixframe/command"
 	"github.com/wolfgarnet/pixframe/crash"
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
@@ -132,6 +133,10 @@ type example struct {
 	// columnPicker asks which of the sales' columns show; the example
 	// only says what was picked.
 	columnPicker *columns.Dialog
+	// datePicker asks for a day; delivery is the last delivery day picked,
+	// which it opens on next time.
+	datePicker *datepicker.Picker
+	delivery   datepicker.Date
 	// shop is the shop's settings, a sheet shown in the table's place,
 	// made from shopSettings and writing to them.
 	shop         *sheet.Sheet
@@ -383,6 +388,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.picker.Register(result.window)
 	result.columnPicker = columns.New(kit)
 	result.columnPicker.Register(result.window)
+	result.datePicker = datepicker.New(kit)
+	result.datePicker.Register(result.window)
 	result.sales.OnColumns = result.pickColumns
 	// The export asks in the same modal as Find; one form shows at a time.
 	result.exporter = export.NewDialog(kit, result.finder, result.sales, export.Options{
@@ -721,6 +728,15 @@ var keySections = []help.Section{
 		{Key: "enter, esc", Does: "find, or cancel"},
 		{Key: "ctrl+e", Does: "export the marked sales, or all shown: CSV, JSON, Markdown or text"},
 	}},
+	{Name: "Dates", Keys: []help.Key{
+		{Key: "← → ↑ ↓", Does: "a day or a week"},
+		{Key: "page up, page down", Does: "a month; with shift, a year"},
+		{Key: "home, end", Does: "the start or end of the week"},
+		{Key: "t", Does: "today"},
+		{Key: "enter, space", Does: "pick the day marked"},
+		{Key: "click the month or year", Does: "pick one from a grid"},
+		{Key: "esc", Does: "back to the days, or cancel"},
+	}},
 	{Name: "Menus", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick an item"},
 		{Key: "← →", Does: "another menu, or out of and into a submenu"},
@@ -815,10 +831,38 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Table", Run: example.showTable}),
 			menu.Action(pixframe.Action{Name: "Undock the chart shown", Run: example.undockChart}),
 		}},
+		{Name: "&Dates", Items: []menu.Item{
+			menu.Action(pixframe.Action{Name: "Pick a date…", Run: example.pickDate}),
+			menu.Action(pixframe.Action{Name: "Pick a delivery day…", Run: example.pickDelivery}),
+		}},
 		{Name: "&Help", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "Keys", Key: "F1", Run: example.help.Open}),
 		}},
 	}
+}
+
+// pickDate asks for any day and says which was picked.
+func (example *example) pickDate() {
+	example.datePicker.Open(datepicker.Options{}, func(selection datepicker.Selection) {
+		example.window.Notices.Notify("Picked " + selection.Date.Words())
+	})
+}
+
+// pickDelivery asks for a delivery day: a weekday from today, not
+// Christmas Day, with the weeks numbered.
+func (example *example) pickDelivery() {
+	today := datepicker.Today()
+	example.datePicker.Open(datepicker.Options{
+		Title:            "Pick a delivery day",
+		Value:            example.delivery,
+		Min:              today,
+		DisabledWeekdays: []datepicker.Weekday{datepicker.Saturday, datepicker.Sunday},
+		Disabled:         func(date datepicker.Date) bool { return date.Month == time.December && date.Day == 25 },
+		WeekNumbers:      true,
+	}, func(selection datepicker.Selection) {
+		example.delivery = selection.Date
+		example.window.Notices.Notify("Delivery on " + selection.Date.Words())
+	})
 }
 
 // pickFolder asks for a folder and says which was picked.

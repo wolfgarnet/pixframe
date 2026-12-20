@@ -17,6 +17,7 @@ import (
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/crash"
+	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/live"
@@ -64,7 +65,7 @@ func TestMenuAndStatusBar(t *testing.T) {
 func TestHelpFromTheMenu(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
-	example.menus.OpenMenu(4, true)
+	example.menus.OpenMenu(5, true)
 	example.menus.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.True(t, example.help.IsOpen())
 	assert.Contains(t, example.help.Shown(), "light the menu bar")
@@ -855,4 +856,38 @@ func TestTheCommandLineFindsFruitAndMovesIt(t *testing.T) {
 	assert.Equal(t, "damson", line.Selected(), "the fruit run is recent, recalled from its source")
 	line.SetQuery("Fruit: ")
 	assert.Empty(t, line.Selected(), "not the Fruit submenu too")
+}
+
+// The Dates menu asks for a day and says which was picked; a delivery day
+// is a weekday from today, and opens on the last one picked.
+func TestPickADate(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.pickDate()
+	require.True(t, example.datePicker.IsOpen())
+	assert.Equal(t, example.datePicker.Cursor(), datepicker.Today(), "it opens on today")
+	example.datePicker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	assert.False(t, example.datePicker.IsOpen())
+	assert.Equal(t, "Picked "+datepicker.Today().Words(), example.window.Notices.Notice())
+
+	example.pickDelivery()
+	require.True(t, example.datePicker.IsOpen())
+	options := example.datePicker.Options()
+	assert.False(t, options.Allowed(datepicker.Today().AddDays(-1)), "not before today")
+	assert.True(t, options.WeekNumbers)
+	for example.datePicker.Problem() == "" && example.datePicker.IsOpen() {
+		example.datePicker.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
+		if !options.Allowed(example.datePicker.Cursor()) {
+			continue
+		}
+		example.datePicker.Key(ebiten.KeyEnter, pixframe.Modifiers{})
+	}
+	require.False(t, example.delivery.IsZero())
+	assert.NotContains(t, []datepicker.Weekday{datepicker.Saturday, datepicker.Sunday}, example.delivery.Weekday())
+	assert.Equal(t, "Delivery on "+example.delivery.Words(), example.window.Notices.Notice())
+
+	example.pickDelivery()
+	assert.Equal(t, example.delivery, example.datePicker.Cursor(), "it opens on the last day picked")
+	example.datePicker.Key(ebiten.KeyEscape, pixframe.Modifiers{})
+	assert.False(t, example.datePicker.IsOpen())
 }

@@ -52,6 +52,7 @@ undock/        views taken out into windows of their own: viewers run
 fonts/         Go Mono in its four styles
 keys/          shortcuts by physical key, characters as typed
 dropdown/      a button that opens a list of choices beneath it
+datepicker/    a month to click a day in: options as plain data
 widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                segmented switch, colour picker, tabs, cards and chips,
                a flow layout, strips over a canvas, a question,

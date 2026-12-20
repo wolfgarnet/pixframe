@@ -605,6 +605,48 @@ use that a palette entry has shows as the entry. `Expression` writes
 what was picked as a theme does, keeping the palette entry's name where
 only lightness or alpha moved.
 
+**Date picker** (`datepicker`): a month to click a day in, over the
+window as a modal. `picker := datepicker.New(kit)`, `Register(window)`
+after the forms, then `Open(datepicker.Options{…}, picked)`: `picked`
+gets a `Selection` whose `Date` is the day, and `Text()` writes it as a
+form's date ("2026-12-20"). Single picks close at once; there is no
+Confirm.
+
+- **Dates** are `datepicker.Date{Year, Month, Day}`: a day with no time
+  or zone, so it is the same day wherever it is read. `Of(time)`,
+  `Today()`, `Parse("2026-12-20")`, `Time(zone)`, `AddDays`,
+  `AddMonths` (kept in the month), `Compare`, `Words` ("Sunday 20
+  December 2026") and `Short` ("20 Dec 2026"). The zero `Date` is no
+  day.
+- **Options** are plain data with JSON names, so a recipe can set them;
+  each left out takes its default. `Title` ("Pick a date"), `Value` (the
+  day picked already, marked and shown first), `Month` (another month
+  to show first), `WeekStart` (a `Weekday`, ISO-numbered; Monday when
+  left out), `Min` and `Max`, `DisabledWeekdays`, `DisabledDays` and
+  `WeekNumbers` (ISO). In JSON a date is "2026-12-20" and a weekday its
+  name ("sunday", or "sun"). `Disabled func(Date) bool` is the app's
+  own rule and `Cancelled func()` hears of a cancel; being code, they
+  stay out of JSON.
+- **Days that can't be picked** are muted and struck out; picking one
+  leaves the picker open and the line at its foot says why ("Sundays
+  can't be picked"). `options.Why(date)` and `Allowed(date)` say the
+  same to the app. Months and years with no day within `Min` and `Max`
+  are muted in their grids, and ‹ › stop at them.
+- **The calendar:** ‹ and › step a month, and the wheel too. A click on
+  the month's name shows the twelve months, on the year twelve years;
+  choosing one goes back to the days, and Escape goes back without
+  choosing. Six weeks always show, the days of the months either side
+  muted; today is ringed. Today and Cancel are buttons at the foot. A
+  click outside the box does nothing.
+- **Keys:** ← → ↑ ↓ a day or a week, Page Up and Down a month (Shift: a
+  year), Home and End the week's ends, T today, Enter or Space picks,
+  Escape cancels. In the grids, the arrows, Page Up and Down, Enter, and
+  Escape back to the days.
+- **For tests:** `Key`, `Typed`, `Pointer(point, pressed, released)`,
+  `Wheel`; `Pick(date)`, `MoveTo`, `Previous`, `Next`, `ShowMonths`,
+  `ShowYears`, `Choose(cell)`; `Cursor`, `Month`, `View`, `Problem`,
+  `Line`. `picker.Today` sets today.
+
 **Export** (`export`): `NewDialog(kit, formModal, table, Options)` asks
 for the format (CSV, JSON, Markdown, text), the rows (marked or all
 shown), the columns (all at first, then the last pick) and where to (the
