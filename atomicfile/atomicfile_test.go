@@ -1,9 +1,13 @@
 package atomicfile
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,4 +60,25 @@ func TestWriteFailureKeepsTheOldFile(t *testing.T) {
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, "old", string(data))
+}
+
+// WriteFrom writes what a reader reads; a reader that fails leaves the
+// old file and no temporary one.
+func TestWriteFrom(t *testing.T) {
+	folder := t.TempDir()
+	path := filepath.Join(folder, "big.bin")
+	require.NoError(t, WriteFrom(path, strings.NewReader("old"), 0o644))
+	require.NoError(t, WriteFrom(path, strings.NewReader("new"), 0o600))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(data))
+
+	err = WriteFrom(path, io.MultiReader(strings.NewReader("half"), iotest.ErrReader(errors.New("cut"))), 0o600)
+	assert.ErrorContains(t, err, "cut")
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(data))
+	entries, err := os.ReadDir(folder)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
 }

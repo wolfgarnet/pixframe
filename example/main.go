@@ -389,7 +389,6 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.menuTree.Register(result.window)
-	result.images.Files = result.picker
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
@@ -405,6 +404,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.picker = files.New(kit)
 	result.picker.Places = []files.Place{{Name: "Temporary", Path: os.TempDir()}}
 	result.picker.Register(result.window)
+	// The browser was registered first, so the dialog opens over its viewer.
+	result.images.Files = result.picker
 	result.columnPicker = columns.New(kit)
 	result.columnPicker.Register(result.window)
 	result.datePicker = datepicker.New(kit)
@@ -753,6 +754,8 @@ var keySections = []help.Section{
 		{Key: "a layer, on the left", Does: "its own files, marked + ~ −; All layers: the image"},
 		{Key: "View › Image", Does: "open another, its details, the image up to the layer"},
 		{Key: "→ ← * / and a letter", Does: "in the files, as in the menus' tree"},
+		{Key: "enter on a file", Does: "its contents: text by lines, or hex"},
+		{Key: "h, ctrl+s, ctrl+c", Does: "in a file: hex or text, save as, copy its path"},
 	}},
 	{Name: "Find", Keys: []help.Key{
 		{Key: "ctrl+f", Does: "find sales: by fruit, market, days, kilos or sale"},

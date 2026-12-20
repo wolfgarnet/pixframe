@@ -8,7 +8,6 @@
 package browser
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -63,6 +62,9 @@ type Options struct {
 	// TempDir is where a gzipped source is unpacked; the system's by
 	// default.
 	TempDir string `json:"tempDir,omitempty"`
+	// MaxPreview is the most bytes of a file the viewer reads and shows;
+	// DefaultMaxPreview (1 MiB) by default. Saving writes it whole.
+	MaxPreview int64 `json:"maxPreview,omitempty"`
 }
 
 // columns are the options' columns, the name first, unknown names left
@@ -104,8 +106,12 @@ type Browser struct {
 	source string
 	// layer is the layer picked, -1 for all.
 	layer int
-	// loading is the read going on, nil for none.
-	loading *loading
+	// job is the work going on, nil for none.
+	job *job
+	// viewer shows a file's contents.
+	viewer *viewer
+	// saveFolder is where the last file was saved.
+	saveFolder string
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -118,7 +124,9 @@ func New(kit widgets.Kit, options Options) *Browser {
 	browser.files.FoldersFirst = true
 	browser.files.Children = browser.childRows
 	browser.files.OnCursor = func(*tree.Row) { browser.foot.Label = browser.footText() }
+	browser.files.OnActivate = browser.activate
 	browser.details = detail.New(kit)
+	browser.viewer = &viewer{browser: browser}
 
 	browser.foot = widget.NewText(widget.TextOpts.Text("", kit.MonoFace(), kit.Theme.Dim),
 		widget.TextOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(24*kit.Factor()))))
@@ -143,13 +151,15 @@ func New(kit widgets.Kit, options Options) *Browser {
 	return browser
 }
 
-// Register gives the browser its keys, its poll and its details modal,
-// and starts to open Options.Source.
+// Register gives the browser its keys, its poll, its details modal and
+// its viewer, and starts to open Options.Source. Register it before the
+// files dialog, so the dialog opens over the viewer to save.
 func (browser *Browser) Register(window *pixframe.Window) {
 	browser.window = window
 	browser.layers.Register(window)
 	browser.files.Register(window)
 	browser.details.Register(window)
+	browser.viewer.register(window)
 	window.AddPoll(browser.poll)
 	if browser.options.Source != "" {
 		browser.Open(browser.options.Source)
@@ -182,6 +192,9 @@ func (browser *Browser) Actions() []pixframe.Action {
 		{Name: "Open image…", Run: browser.AskForFile},
 		{Name: "Open image folder…", Run: browser.AskForFolder},
 		{Name: "Image details", Run: browser.ShowDetails},
+		{Name: "View the file", Run: browser.ViewFile},
+		{Name: "Save the file as…", Run: browser.SaveFile},
+		{Name: "Copy the file's path", Run: browser.CopyPath},
 		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
 		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
 		{Name: "Close image", Run: browser.Close},
@@ -230,7 +243,8 @@ func (browser *Browser) SetOnlyChanged(only bool) {
 
 // Close closes the image shown, and stops one being opened.
 func (browser *Browser) Close() {
-	browser.cancelLoading()
+	browser.cancelJob()
+	browser.viewer.close()
 	browser.show(nil)
 }
 
@@ -250,8 +264,8 @@ func (browser *Browser) PickLayer(layer int) {
 // platform, size and layers.
 func (browser *Browser) Summary() string {
 	if browser.image == nil {
-		if browser.loading != nil {
-			return "Opening " + filepath.Base(browser.loading.source) + "…"
+		if browser.Loading() {
+			return "Opening " + filepath.Base(browser.job.opening) + "…"
 		}
 		return "No image"
 	}
@@ -274,6 +288,19 @@ func (browser *Browser) show(image *imagefs.Image) {
 	if browser.OnImage != nil {
 		browser.OnImage(image)
 	}
+}
+
+// activate opens or folds a folder, and shows a file's contents.
+func (browser *Browser) activate(row *tree.Row) {
+	node, ok := row.Value.(*imagefs.Node)
+	if !ok {
+		return
+	}
+	if node.IsFolder() {
+		browser.files.Open(row, !browser.files.Opened(row))
+		return
+	}
+	browser.View(node)
 }
 
 // pickLayer shows the files of the layer row the cursor is on.
@@ -334,30 +361,6 @@ func (browser *Browser) footText() string {
 		parts = append(parts, fmt.Sprintf("from layer %d", entry.Layer+1))
 	}
 	return strings.Join(parts, "  ·  ")
-}
-
-// cancelLoading stops a read going on.
-func (browser *Browser) cancelLoading() {
-	if browser.loading == nil {
-		return
-	}
-	browser.loading.cancel()
-	if browser.window != nil {
-		browser.window.EndBlock(browser.loading.block)
-	}
-	browser.loading = nil
-}
-
-// loadNow reads an image on the caller's goroutine, for tests and for an
-// app that has no window yet.
-func (browser *Browser) loadNow(path string) error {
-	image, err := imagefs.Load(context.Background(), path, browser.loadOptions())
-	if err != nil {
-		return err
-	}
-	browser.source = path
-	browser.show(image)
-	return nil
 }
 
 func (browser *Browser) loadOptions() imagefs.Options {

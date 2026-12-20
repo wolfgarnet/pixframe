@@ -330,6 +330,13 @@ func (image *Image) Close() error {
 // OpenEntry reads an entry's bytes: a file's, or a hard link's file's.
 // A folder, a symlink or a deleted entry has none to read.
 func (image *Image) OpenEntry(entry *Entry) (io.ReadCloser, error) {
+	return image.OpenEntryContext(context.Background(), entry)
+}
+
+// OpenEntryContext reads an entry's bytes as OpenEntry does, stopping
+// with the context: a file of a compressed layer is unpacked from the
+// layer's start, which can take a while.
+func (image *Image) OpenEntryContext(ctx context.Context, entry *Entry) (io.ReadCloser, error) {
 	if image.source == nil {
 		return nil, errors.New("the image is closed")
 	}
@@ -342,7 +349,7 @@ func (image *Image) OpenEntry(entry *Entry) (io.ReadCloser, error) {
 	case holder.Layer < 0 || holder.Layer >= len(image.Layers):
 		return nil, fmt.Errorf("%s is in no layer", entry.Path)
 	}
-	return image.Layers[holder.Layer].open(holder)
+	return image.Layers[holder.Layer].open(ctx, holder)
 }
 
 // Open reads a file of the image, by its path, following links.

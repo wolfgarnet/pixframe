@@ -4,7 +4,9 @@
 package atomicfile
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -12,6 +14,13 @@ import (
 // Write replaces the file at path with data, making its folder if missing.
 // The file gets perm; a file that was there keeps the new perm too.
 func Write(path string, data []byte, perm os.FileMode) error {
+	return WriteFrom(path, bytes.NewReader(data), perm)
+}
+
+// WriteFrom replaces the file at path with what source reads, as Write
+// does, so a big file need not be held whole. A source that fails leaves
+// the old file.
+func WriteFrom(path string, source io.Reader, perm os.FileMode) error {
 	folder := filepath.Dir(path)
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
@@ -22,7 +31,7 @@ func Write(path string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	defer os.Remove(temporary.Name()) // a no-op once renamed
-	if _, err := temporary.Write(data); err != nil {
+	if _, err := io.Copy(temporary, source); err != nil {
 		temporary.Close()
 		return fmt.Errorf("writing %s: %w", path, err)
 	}

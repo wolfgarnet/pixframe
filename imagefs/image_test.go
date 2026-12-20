@@ -390,3 +390,18 @@ func TestReadingTwice(t *testing.T) {
 	_, err := image.Open("nowhere")
 	assert.True(t, errors.Is(err, fs.ErrNotExist))
 }
+
+// Reading a file stops with its context.
+func TestOpenEntryStops(t *testing.T) {
+	image := loadShop(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, name := range []string{"usr/bin/tool", "etc/motd", "var/log/x.log"} {
+		reader, err := image.OpenEntryContext(ctx, image.Files().Lookup(name).Entry)
+		if err == nil {
+			_, err = io.ReadAll(reader)
+			reader.Close()
+		}
+		assert.ErrorIs(t, err, context.Canceled, name)
+	}
+}

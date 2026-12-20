@@ -1204,7 +1204,7 @@ engine, for an app that shows or checks what is inside one. No window:
   root); `ReadLink` and `Lstat` give the links. `image.Open(path)` and
   `OpenEntry(entry)` read a file: in place from an uncompressed layer,
   unpacked from the layer's start up to it from a compressed one, which
-  takes longer. A hard link reads its file.
+  takes longer. A hard link reads its file. `OpenEntryContext` stops with a context.
 - **The config:** `image.Config`: entrypoint, command, environment,
   working folder, user, ports, volumes, labels, and the `History` of
   steps, each with the layer it made, or -1.
@@ -1223,7 +1223,8 @@ for an app made of it or one that has it as a page.
   with a default: `Source` (an image to open at the start), `Image` and
   `Platform` (which of several), `UpToLayer`, `OnlyChanged`, `Columns`
   (of `AllColumns`: name, size, mode, owner, layer, modified, target;
-  the name always first) and `TempDir`. `Options()` gives them back as
+  the name always first), `TempDir` and `MaxPreview` (the most bytes a
+  file shows; 1 MiB). `Options()` gives them back as
   the user has them now, to keep.
 - **What it shows:** the layers on the left, as a tree of one level
   (All layers, then each from the bottom, with its size, what it added,
@@ -1242,10 +1243,22 @@ for an app made of it or one that has it as a page.
   `OnImage(image)` is told of each image shown (nil when closed);
   `Summary()` says what it is ("name · platform · size · n layers"),
   for the app's status bar.
+- **A file's contents:** Enter or a double click on a file, or `View`,
+  reads its first `MaxPreview` bytes off the window's goroutine and
+  shows them over the window: text by numbered lines, tabs as spaces;
+  anything with a zero byte or not UTF-8 as hex, 16 bytes a line; `h`
+  turns one into the other. A file cut short says so. A link shows what
+  it leads to, within the image as shown; a deletion shows the file as
+  it was in the layers below. `SaveAs(node)` (Ctrl+S in the viewer)
+  asks with `Files` and writes the file whole, streamed, readable and
+  writable by the user; `CopyPath` (Ctrl+C) copies "/etc/hosts".
+  Register the browser before the files dialog, so the dialog opens
+  over its viewer.
 - **Actions:** `Actions()` for the app's menus and command line: Open
   image…, Open image folder… (a layout's folder), Image details (the
   config as a detail modal: what it runs, environment, labels,
-  history), the two views, and Close image. `PickLayer(n)`, `-1` for
+  history), View the file, Save the file as…, Copy the file's path,
+  the two views, and Close image. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
 
 **What floats over the window** (`Window.AddCover`, `Covered`): a panel
@@ -1267,7 +1280,8 @@ typed), `clip` (the clipboard), `look` (themes, colours, effects),
 `widgets` (house-style lists, buttons, rounded buttons, edged
 surfaces, tooltips, resizable panes), `markdown` (Markdown as coloured text), `palette`
 (fuzzy matching), `textedit` (multi-line text), `atomicfile` (files
-written whole or not at all), `notice`, `fonts`.
+written whole or not at all: `Write` from bytes, `WriteFrom` from a
+reader), `notice`, `fonts`.
 
 ## Pitfalls
 

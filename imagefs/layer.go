@@ -250,11 +250,12 @@ func readLayer(ctx context.Context, layer *Layer, progress func(read int64)) err
 
 // open reads an entry's bytes from its layer: in place when the layer
 // isn't packed, else unpacked from the layer's start up to it.
-func (layer *Layer) open(entry *Entry) (io.ReadCloser, error) {
+func (layer *Layer) open(ctx context.Context, entry *Entry) (io.ReadCloser, error) {
 	if layer.Compression == Uncompressed {
-		return io.NopCloser(io.NewSectionReader(layer.blob, entry.offset, entry.Size)), nil
+		return io.NopCloser(&watched{reader: io.NewSectionReader(layer.blob, entry.offset, entry.Size), context: ctx}), nil
 	}
-	opened, closeUnpacked, err := unpacked(bufio.NewReader(io.NewSectionReader(layer.blob, 0, layer.blob.Size())), layer.Compression)
+	stream := &watched{reader: io.NewSectionReader(layer.blob, 0, layer.blob.Size()), context: ctx}
+	opened, closeUnpacked, err := unpacked(bufio.NewReader(stream), layer.Compression)
 	if err != nil {
 		return nil, fmt.Errorf("layer %d: %w", layer.Index+1, err)
 	}

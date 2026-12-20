@@ -66,7 +66,8 @@ func opened(t *testing.T, options Options) *Browser {
 	browser := New(testKit(t), options)
 	browser.files.SetLocation(stdimage.Rect(0, 0, 800, 600))
 	browser.layers.SetLocation(stdimage.Rect(0, 0, 400, 600))
-	require.NoError(t, browser.loadNow(writeShop(t)))
+	browser.Open(writeShop(t))
+	require.NotNil(t, browser.Image(), browser.foot.Label)
 	t.Cleanup(browser.Close)
 	return browser
 }

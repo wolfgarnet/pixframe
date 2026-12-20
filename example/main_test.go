@@ -1044,3 +1044,33 @@ func TestBrowseTheExamplesImage(t *testing.T) {
 	example.images.Close()
 	example.put("table")
 }
+
+// A file of the example's image shows in the viewer, over the browser,
+// and Save as opens the files dialog over it.
+func TestViewAFileOfTheImage(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.browseImage()
+	deadline := time.Now().Add(10 * time.Second)
+	for example.images.Busy() {
+		require.True(t, time.Now().Before(deadline), "still opening")
+		require.NoError(t, example.window.Update())
+		time.Sleep(time.Millisecond)
+	}
+	csv := example.images.FilesTree().Find([]string{"shop", "fruit.csv"})
+	require.NotNil(t, csv)
+	example.images.FilesTree().SetCursor(csv)
+	example.images.ViewFile()
+	for example.images.Busy() {
+		require.True(t, time.Now().Before(deadline), "still reading")
+		require.NoError(t, example.window.Update())
+		time.Sleep(time.Millisecond)
+	}
+	require.True(t, example.images.IsViewing())
+	assert.Equal(t, "name,price", example.images.Viewed()[0])
+	example.images.SaveFile()
+	assert.True(t, example.picker.IsOpen())
+	example.picker.Close()
+	example.images.Close()
+	example.put("table")
+}

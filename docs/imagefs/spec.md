@@ -1,6 +1,6 @@
 # Container images: their files, browsed
 
-Status: **phase 3 done**. Phases wait for confirmation.
+Status: **phase 4 done**. Phases wait for confirmation.
 
 ## Goal
 An app shows what is inside a container image without running it: the
@@ -159,7 +159,7 @@ delete files. "Browse an image" in its View menu opens it.
 - [x] **Phase 3 — The browser.** `imagefs/browser`: layers, the tree of
   files with changes marked, the line at the foot, the status, the
   image's details, opening a file from disk. The example's image.
-- [ ] **Phase 4 — A file's contents.** The text and hex viewer,
+- [x] **Phase 4 — A file's contents.** The text and hex viewer,
   `MaxPreview`, Save as, Copy path.
 - [ ] **Phase 5 — The local engine.** `Engine` commands, the list of
   local images, saving as a stream with progress and cancel,
@@ -240,6 +240,23 @@ delete files. "Browse an image" in its View menu opens it.
   when "Browse an image" is picked, and has "Image" on its view switch
   and an Image submenu in View.
 
+- Phase 4: the viewer is the browser's own overlay, drawn by hand, not
+  a framework part: it reads, it doesn't edit, and nothing else needs
+  it yet. Text is UTF-8 with no zero byte, a rune cut where the read
+  stopped forgiven; `h` turns text to hex and back. A link is followed
+  within the image as shown (all layers, or up to the layer picked), so
+  a layer's link reaches the layers below; a deletion shows the file as
+  it was before, which the plan didn't have. Reading, saving and
+  opening share one job behind the window's block, so Escape cancels
+  any of them; `imagefs` got `OpenEntryContext`, so a read from a
+  compressed layer stops when cancelled. Saving streams the file whole
+  (not cut to `MaxPreview`) through `atomicfile.WriteFrom`, new, with
+  the file's mode and the user's read and write; the dialog starts in
+  the folder saved to last, else home. Copy path and Save as are
+  actions, and Ctrl+C and Ctrl+S in the viewer. The browser must be
+  registered before the files dialog, so the dialog opens over the
+  viewer.
+
 ## Open questions
 - None yet.
 
@@ -257,3 +274,4 @@ delete files. "Browse an image" in its View menu opens it.
 - v3 (2026-12-20): phase 1 done.
 - v4 (2026-12-20): phase 2 done.
 - v5 (2026-12-20): phase 3 done.
+- v6 (2026-12-20): phase 4 done.

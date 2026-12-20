@@ -9,75 +9,117 @@ import (
 	"github.com/wolfgarnet/pixframe/imagefs"
 )
 
-// loading is an image being read: its result comes on done, and read and
-// total say how far it has come, from the goroutine reading.
-type loading struct {
-	source string
-	cancel context.CancelFunc
-	done   chan loaded
-	block  *pixframe.Block
-	read   atomic.Int64
-	total  atomic.Int64
+// job is work going on off the window's goroutine, behind a block: what
+// it gives back is run on the window's goroutine by the poll. read and
+// total say how far it has come, in bytes, when it can tell.
+type job struct {
+	// opening is the path of an image being opened, "" for other work.
+	opening string
+	cancel  context.CancelFunc
+	done    chan func()
+	block   *pixframe.Block
+	read    atomic.Int64
+	total   atomic.Int64
 }
 
-type loaded struct {
-	image *imagefs.Image
-	err   error
+// progress is for work to say how far it has come.
+func (started *job) progress(read int64, total int64) {
+	started.read.Store(read)
+	started.total.Store(total)
 }
 
-// Open opens an image from a path, an archive or a layout's folder, off
-// the window's goroutine: the window is blocked meanwhile, saying how far
-// it has come, and Escape cancels it. The image shown stays until the new
-// one is read. Without a window registered, it reads at once.
-func (browser *Browser) Open(path string) {
+// start runs work behind a block saying message: Escape cancels it. What
+// work gives back runs on the window's goroutine once it is done. Work
+// already going on is cancelled. Without a window, work runs at once.
+func (browser *Browser) start(message string, opening string, work func(ctx context.Context, started *job) func()) {
+	browser.cancelJob()
+	ctx, cancel := context.WithCancel(context.Background())
+	started := &job{opening: opening, cancel: cancel, done: make(chan func(), 1)}
 	if browser.window == nil {
-		if err := browser.loadNow(path); err != nil {
-			browser.foot.Label = "Not opened: " + err.Error()
-		}
+		finish := work(ctx, started)
+		cancel()
+		finish()
 		return
 	}
-	browser.cancelLoading()
-	ctx, cancel := context.WithCancel(context.Background())
-	started := &loading{source: path, cancel: cancel, done: make(chan loaded, 1)}
-	options := browser.loadOptions()
-	options.Progress = func(read int64, total int64) {
-		started.read.Store(read)
-		started.total.Store(total)
-	}
-	started.block = browser.window.Block("Opening "+filepath.Base(path), pixframe.BlockOptions{
-		Cancel: browser.cancelLoading,
+	started.block = browser.window.Block(message, pixframe.BlockOptions{
+		Cancel: browser.cancelJob,
 		Progress: func() (int, int) {
 			// In kilobytes, so the counts read as sizes do.
 			return int(started.read.Load() / 1024), int(started.total.Load() / 1024)
 		},
 	})
-	browser.loading = started
-	go func() {
-		image, err := imagefs.Load(ctx, path, options)
-		started.done <- loaded{image: image, err: err}
-	}()
+	browser.job = started
+	go func() { started.done <- work(ctx, started) }()
 }
 
-// poll takes in an image read, or says why it wasn't.
+// poll runs what finished work gave back.
 func (browser *Browser) poll() {
-	started := browser.loading
+	started := browser.job
 	if started == nil {
 		return
 	}
 	select {
-	case result := <-started.done:
-		browser.loading = nil
+	case finish := <-started.done:
+		browser.job = nil
 		started.cancel()
 		browser.window.EndBlock(started.block)
-		if result.err != nil {
-			browser.window.Notices.Notify("Not opened: " + result.err.Error())
-			return
-		}
-		browser.source = started.source
-		browser.show(result.image)
+		finish()
 	default:
 	}
 }
 
-// Loading says whether an image is being read.
-func (browser *Browser) Loading() bool { return browser.loading != nil }
+// cancelJob stops work going on.
+func (browser *Browser) cancelJob() {
+	if browser.job == nil {
+		return
+	}
+	browser.job.cancel()
+	if browser.window != nil {
+		browser.window.EndBlock(browser.job.block)
+	}
+	browser.job = nil
+}
+
+// Busy says whether work goes on: an image opened, a file read or saved.
+func (browser *Browser) Busy() bool { return browser.job != nil }
+
+// Loading says whether an image is being opened.
+func (browser *Browser) Loading() bool { return browser.job != nil && browser.job.opening != "" }
+
+// Open opens an image from a path, an archive or a layout's folder, off
+// the window's goroutine: the window is blocked meanwhile, saying how far
+// it has come, and Escape cancels it. The image shown stays until the new
+// one is read; one that can't be read is a notice. Without a window
+// registered, it reads at once.
+func (browser *Browser) Open(path string) {
+	options := browser.loadOptions()
+	browser.start("Opening "+filepath.Base(path), path, func(ctx context.Context, started *job) func() {
+		options.Progress = started.progress
+		image, err := imagefs.Load(ctx, path, options)
+		return func() {
+			if err != nil {
+				browser.problem("Not opened: " + err.Error())
+				return
+			}
+			browser.source = path
+			browser.show(image)
+		}
+	})
+}
+
+// problem says what went wrong: as a notice, or with no window, at the
+// foot.
+func (browser *Browser) problem(message string) {
+	if browser.window != nil {
+		browser.window.Notices.Notify(message)
+		return
+	}
+	browser.foot.Label = message
+}
+
+// say tells the user something done.
+func (browser *Browser) say(message string) {
+	if browser.window != nil {
+		browser.window.Notices.Notify(message)
+	}
+}
