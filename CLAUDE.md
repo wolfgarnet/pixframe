@@ -28,7 +28,7 @@ crash/         a panic at a goroutine's root as a report; the window's
 clip/          clipboard
 palette/       fuzzy matching for a command line
 command/       the command line: a box that finds an action and runs it
-markdown/      Markdown as coloured text (BBCode)
+markdown/      Markdown as coloured text (BBCode); page/ shows it, scrolled
 look/          window colours: theme, names, expressions, picker, effects
 notice/        the window's notice and problem, and how long a notice shows
 help/          a page of an app's keys, in sections, with a filter
@@ -40,7 +40,8 @@ tree/          rows that hold rows: folding, lazy children, sort, filter
 filter/        a column's filter: values to pick, ranges, text
 columns/       which columns show, and their order: a dialog
 form/          modal forms of typed fields that check what was typed
-sheet/         property sheets: settings edited in place, marked until saved
+sheet/         property sheets: settings edited in place, marked until saved;
+               settings kept in a JSON file
 export/        a table's rows as JSON, CSV, Markdown or text; its dialog
 files/         dialogs to open a file, save one, or pick a folder; the
                recent files
@@ -59,7 +60,8 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                a flow layout, strips over a canvas, a question,
                side panes of sections and property rows, a scroll,
                scrollbars drawn by hand
-textedit/      multi-line text: the model, and its widget in editor/
+textedit/      multi-line text: the model, and its widget in editor/; a
+               text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the
                files as trees and fs.FS; the local engine through its
                commands; imagetest/ writes images; browser/ shows them:
@@ -68,7 +70,8 @@ recipe/        apps made from parts by a JSON recipe: the format, kinds,
                the shell, layouts, menus, keys, state and schema;
                builtin/ lists pixframe's own kinds
 cmd/pixframe/  the tool: runs, checks, builds and describes recipes
-recipes/       apps made from recipes alone: images/, the image browser
+recipes/       apps made from recipes alone: images/, the image browser;
+               notes/, notes beside their preview
 example/       the smallest app on the framework; built by its test
 docs/          living specs
 ```
@@ -114,6 +117,10 @@ Every part an app places must be able to go in a recipe (`recipe`,
   a `State` of plain data.
 - It names no other part: it takes the shell's (the files dialog, the
   command line) from `recipe.App`.
+- A package `recipe` imports (the editor, `markdown`, `help`, …) can't
+  import it back: its kind goes in a part of its own beside it, as
+  `textedit/textfile` and `markdown/page`.
+- Its place is a recipe in `recipes/`, built by a test.
 - Its `GUIDE.md` section lists its kind and its options' JSON.
 
 ## Testing

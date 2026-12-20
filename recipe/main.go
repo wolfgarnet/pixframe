@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // RecipeFile is the recipe's name in an app's files.
@@ -68,4 +70,15 @@ func FromFiles(files fs.FS) (Recipe, error) {
 		return Recipe{}, fmt.Errorf("%s: %w", RecipeFile, err)
 	}
 	return recipe, nil
+}
+
+// Path is a path as a recipe writes it, made the system's: a leading ~
+// is the user's home folder.
+func Path(written string) string {
+	if written == "~" || strings.HasPrefix(written, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, strings.TrimPrefix(written, "~"))
+		}
+	}
+	return filepath.FromSlash(written)
 }

@@ -125,14 +125,24 @@ func (app *App) tabs(layout Layout, where string) (place, error) {
 	if err != nil {
 		return nil, err
 	}
-	tabs := app.Kit.Tabs(func(value string) { app.shown[where] = value })
+	// A page not shown keeps its place unless told: with none, it takes
+	// no keys, no Escape and no mouse.
+	hideOthers := func(value string) {
+		for index, child := range children {
+			if strconv.Itoa(index) != value {
+				child.SetLocation(stdimage.Rectangle{})
+			}
+		}
+		app.shown[where] = value
+	}
+	tabs := app.Kit.Tabs(hideOthers)
 	for index, child := range children {
 		tabs.Add(widgets.Tab{Label: app.label(layout.Tabs[index], index), Value: strconv.Itoa(index), Page: child})
 	}
 	app.choosers = append(app.choosers, chooser{where: where, show: func(value string) {
 		if index, err := strconv.Atoi(value); err == nil && index >= 0 && index < len(children) {
 			tabs.Show(value)
-			app.shown[where] = value
+			hideOthers(value)
 		}
 	}})
 	return tabs.Container(), nil

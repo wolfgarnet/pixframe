@@ -49,6 +49,9 @@ type Options struct {
 	Placeholder string
 	// MaxLines is how high the editor grows before it scrolls; at least 1.
 	MaxLines int
+	// Fill shows as many lines as the editor's place has, as a page of
+	// text does, in place of growing to MaxLines.
+	Fill bool
 	// TabWidth is the columns between tab stops.
 	TabWidth int
 	// Submit is called on Enter without Shift, with the text. Without
@@ -138,9 +141,15 @@ func (editor *Editor) SetLocation(rect image.Rectangle) {
 	editor.keepCaretShown()
 }
 
-// PreferredSize is as high as the rows to show, up to MaxLines.
+// PreferredSize is as high as the rows to show, up to MaxLines; a line,
+// when it fills its place.
 func (editor *Editor) PreferredSize() (int, int) {
-	height := int(math.Ceil(float64(editor.rowsToShow())*editor.lineHeight)) + 2*editor.options.Padding
+	rows := editor.rowsToShow()
+	if editor.options.Fill {
+		// As small as a line: the place it fills says how high it is.
+		rows = 1
+	}
+	height := int(math.Ceil(float64(rows)*editor.lineHeight)) + 2*editor.options.Padding
 	width := 50
 	if editor.widget.MinWidth > width {
 		width = editor.widget.MinWidth
@@ -149,6 +158,10 @@ func (editor *Editor) PreferredSize() (int, int) {
 }
 
 func (editor *Editor) rowsToShow() int {
+	if editor.options.Fill {
+		fits := int((float64(editor.widget.Rect.Dy()) - float64(2*editor.options.Padding)) / editor.lineHeight)
+		return max(fits, 1)
+	}
 	return min(max(len(editor.text.Rows()), 1), editor.options.MaxLines)
 }
 

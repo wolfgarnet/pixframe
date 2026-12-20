@@ -92,33 +92,33 @@ const (
 // under its group's path, with a dot: "contact.phone", and an item's
 // is its place in the list: "markets.0.city".
 type Row struct {
-	Name        string
-	Label       string
-	Kind        Kind
-	Value       string
-	Choices     []string
-	Description string
-	Hint        string
-	Check       func(value string) string
-	Required    bool
-	ReadOnly    bool
-	Rows        []Row
-	Open        bool
-	Template    []Row
-	ItemLabel   func(item form.Values) string
-	Min         float64
-	Max         float64
-	Step        float64
-	Fallback    string
-	Inherits    *Inherited
-	Calendar    *datepicker.Options
+	Name        string                        `json:"name"`
+	Label       string                        `json:"label,omitempty"`
+	Kind        Kind                          `json:"kind,omitzero"`
+	Value       string                        `json:"value,omitempty"`
+	Choices     []string                      `json:"choices,omitempty"`
+	Description string                        `json:"description,omitempty"`
+	Hint        string                        `json:"hint,omitempty"`
+	Check       func(value string) string     `json:"-"`
+	Required    bool                          `json:"required,omitempty"`
+	ReadOnly    bool                          `json:"readOnly,omitempty"`
+	Rows        []Row                         `json:"rows,omitempty"`
+	Open        bool                          `json:"open,omitempty"`
+	Template    []Row                         `json:"template,omitempty"`
+	ItemLabel   func(item form.Values) string `json:"-"`
+	Min         float64                       `json:"min,omitempty"`
+	Max         float64                       `json:"max,omitempty"`
+	Step        float64                       `json:"step,omitempty"`
+	Fallback    string                        `json:"fallback,omitempty"`
+	Inherits    *Inherited                    `json:"inherits,omitempty"`
+	Calendar    *datepicker.Options           `json:"calendar,omitempty"`
 }
 
 // Inherited is the value a row inherits while it is empty, and where from,
 // as "Defaults" or "Country".
 type Inherited struct {
-	From  string
-	Value string
+	From  string `json:"from"`
+	Value string `json:"value"`
 }
 
 // label is what the row's name reads.

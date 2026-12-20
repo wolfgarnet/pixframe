@@ -460,3 +460,14 @@ func TestSchema(t *testing.T) {
 	assert.Equal(t, "object", described.Properties["picked"].Type)
 	assert.Equal(t, "", described.Properties["raw"].Type)
 }
+
+// A part in a tab not shown has no place, so its keys aren't its to run.
+func TestHiddenPartsTakeNoKeys(t *testing.T) {
+	app := mustBuild(t, t.TempDir(), placed)
+	bee := app.Part("b")
+	bee.Widget().SetLocation(stdimage.Rect(0, 0, 100, 100))
+	assert.True(t, isShown(bee))
+	app.Show("layout.parts[1]", 1)
+	assert.False(t, isShown(bee), "its tab hidden")
+	assert.True(t, isShown(&note{options: noteOptions{Place: false}}), "a part with no place is always shown")
+}

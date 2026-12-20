@@ -370,6 +370,11 @@ file, names the app and lists its parts (`recipe`).
   version it was installed at, else the one the recipe's folder's
   module uses), and `-keep folder` keeps the module, for an app that
   grows Go of its own. Flags go before the recipe.
+- **Keys and unsaved work:** an action's key runs only while its part
+  is on screen (or has no place), so parts in two tabs can each have
+  Ctrl+S. A part that is a `Keeper` (`Unsaved() []string`) names its
+  unsaved work, and quitting asks first. `recipe.Path` makes a
+  recipe's path the system's, a leading `~` the home folder.
 - **State:** in the app's folder (the user's settings folder, by its
   `id`): the theme, the tab or switch shown, and each part's `State`,
   written whole at the end (`App.Save`) and read at the start; `Fresh`
@@ -385,7 +390,10 @@ run by the app, so the part doesn't read that key itself. It may also
 be a `Summarizer` (the status bar), `Stateful` (`State()` and
 `SetState(json)`), `Helper` (keys of its own for the help) and a
 `Closer`. It takes what it needs of the shell from the `App`, as the
-files dialog, rather than being given it by a recipe. `recipe.Basic`
+files dialog, rather than being given it by a recipe. A package the
+runtime itself uses (the editor, `markdown`, `help`) can't import
+`recipe`, so its kind is in a part beside it: `textedit/textfile`,
+`markdown/page`. `recipe.Basic`
 is a part of a widget and actions, for a kind with no type of its own.
 A kind of pixframe's own is listed in `recipe/builtin`, so the tool
 runs recipes of it with no build. A kind of another module needs
@@ -713,6 +721,26 @@ is a problem under the row, and a type the sheet can't show is an error
 from `From`, naming the field. After the app changes the struct,
 `Reload()` reads it again: values still judged against what was saved,
 folds and the marked row kept.
+
+**Rows as JSON:** a `Row` is plain data with JSON names (`name`,
+`label`, `kind`, `value`, `choices`, `description`, `hint`,
+`required`, `readOnly`, `rows`, `open`, `template`, `min`, `max`,
+`step`, `fallback`, `inherits`, `calendar`), its kind by name ("text",
+"integer", "decimal", "date", "id", "choice", "checklist", "toggle",
+"group", "list", "duration", "colour", "slider"; text when left out).
+`Check` and `ItemLabel` are funcs, set in Go only.
+
+**Settings in a file** (`sheet.NewSettings(sheet, path, rows)`): the
+rows' values kept in a JSON file, an object of each value by its path
+("contact.phone"), a toggle as true or false and a number as a number,
+so another program reads it as it would its own. Read when made (one
+not there leaves the rows as given), `Save` whole (refused while a row
+is wrong), `Revert`; `Summary` says the file and how many are changed,
+`Unsaved` names it while any is. Lists aren't kept. In a recipe: the
+kind `github.com/wolfgarnet/pixframe/sheet` (`sheet.Recipe()`), its
+options `{"file": "~/.config/app/settings.json", "rows": [{"name":
+"open", "kind": "toggle", "value": "true"}]}`; Save is Ctrl+S.
+`sheet.SettingsOf(part)` is the `*Settings` of a part.
 
 **Choices outside a form** (`dropdown`, `widgets.Segmented`): for a
 pane's or a toolbar's setting. A `widgets.Choice` is a label and a
@@ -1423,6 +1451,25 @@ aren't asked there. A part of an app's own that reads the mouse asks
 `CursorResizeCornerRight`, beside `CursorResize`. For something lying over one part
 only, as a strip, there are `table.Table.Covered` and
 `live.View.Covered`.
+
+**A text file edited** (`textedit/textfile`): `textfile.New(kit, path,
+textfile.Options{Placeholder, TabWidth})` reads the file (one not there
+is empty, and made when saved) into an editor that fills its place
+(`editor.Options.Fill`). `Container()` to place, `Register(window)`;
+`Save` (whole, its mode kept), `SaveAndSay`, `Revert`, `Changed`,
+`Text`, `Editor()`. Ctrl+S saves while writing. `Summary` and
+`Unsaved` name the file while it is changed. In a recipe: the kind
+`github.com/wolfgarnet/pixframe/textedit/textfile`, its options
+`{"file": "~/notes.md", "placeholder": "…", "tabWidth": 4}`;
+`textfile.Of(part)`.
+
+**A page of Markdown** (`markdown/page`): `page.New(kit, text, path)`
+shows Markdown in the theme's colours, scrolled: the text, or the file
+at path, read again when it changes (looked at each second) and by
+`Reload` (F5), and rendered again when the theme switches. A file not
+there says so, and shows once it is. In a recipe: the kind
+`github.com/wolfgarnet/pixframe/markdown/page`, its options `{"text":
+"# …"}` or `{"file": "~/notes.md"}`; `page.Of(part)`.
 
 **Smaller parts:** `keys` (shortcuts by physical key, characters as
 typed), `clip` (the clipboard), `look` (themes, colours, effects),

@@ -1,0 +1,41 @@
+{
+  "recipe": 1,
+  "id": "com.github.wolfgarnet.pixframe.notes",
+  "name": "Notes",
+  "description": "Notes in a Markdown file, written beside a preview of them",
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "window": { "width": 1200, "height": 800 },
+  "parts": [
+    {
+      "id": "notes",
+      "kind": "github.com/wolfgarnet/pixframe/textedit/textfile",
+      "name": "Notes",
+      "options": { "file": "~/notes.md", "placeholder": "Click to write your notes, in Markdown" }
+    },
+    {
+      "id": "preview",
+      "kind": "github.com/wolfgarnet/pixframe/markdown/page",
+      "name": "Preview",
+      "options": { "file": "~/notes.md" }
+    },
+    {
+      "id": "markdown",
+      "kind": "github.com/wolfgarnet/pixframe/markdown/page",
+      "name": "Markdown",
+      "options": {
+        "text": "# Writing notes\n\nNotes are kept in `~/notes.md`. **Ctrl+S** saves them; the preview follows once saved.\n\n## Markdown\n\n- `# Heading`, `## Smaller heading`\n- `**strong**` and `_emphasis_`\n- `` `code` ``\n- `- a list`, and `1. a numbered one`\n\n## Keys\n\n- **Ctrl+S** save, **Escape** stop writing\n- **F1** every key, **Ctrl+P** every action\n"
+      }
+    }
+  ],
+  "layout": {
+    "tabs": [
+      { "name": "Write", "split": "row", "size": 640, "parts": [{ "part": "notes" }, { "part": "preview" }] },
+      { "part": "markdown" }
+    ]
+  },
+  "menus": [
+    { "name": "&Notes", "actions": ["notes:*", "-", "preview:*"] }
+  ],
+  "status": { "left": "notes" }
+}

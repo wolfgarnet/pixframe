@@ -3,6 +3,7 @@ package editor
 import (
 	"bytes"
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,4 +155,16 @@ func TestRescale(t *testing.T) {
 	assert.InDelta(t, 2*width, editor.characterWidth, 0.5, "measured again")
 	assert.InDelta(t, 2*height, editor.lineHeight, 1.5)
 	assert.Equal(t, 4, editor.options.Padding)
+}
+
+// Filling, the editor shows as many lines as its place has, and asks for
+// no more than a line, so its place can shrink.
+func TestFillsItsPlace(t *testing.T) {
+	editor := newEditor(t, Options{Fill: true, MaxLines: 2})
+	_, oneLine := editor.PreferredSize()
+	editor.SetText(strings.Repeat("line\n", 50))
+	_, many := editor.PreferredSize()
+	assert.Equal(t, oneLine, many, "a line, whatever the text")
+	editor.SetLocation(image.Rect(0, 0, 400, int(editor.lineHeight*10)+2*editor.options.Padding))
+	assert.Equal(t, 10, editor.shownRows, "the rows its place has, not MaxLines")
 }

@@ -1,6 +1,6 @@
 # Recipes: apps made from parts, described in JSON
 
-Status: **phase 3 done**. Phases wait for confirmation.
+Status: **phase 4 done**. Phases wait for confirmation.
 
 ## Goal
 An app is made from a recipe alone: a JSON file that names the app
@@ -211,7 +211,7 @@ thing.
 - [x] **Phase 3 — The tool.** `cmd/pixframe`: `run`, `build`, `check`,
   `describe`, `schema`. Parts from another module: a test module with a
   kind of its own, built into an app.
-- [ ] **Phase 4 — The rest of the parts.** A kind for each part an app
+- [x] **Phase 4 — The rest of the parts.** A kind for each part an app
   places that has no data to be given: help, notices, the date picker,
   forms' fields, panels, the text editor, the colour picker, the
   dropdown, files' recent list, … Their options made plain data where
@@ -300,6 +300,27 @@ thing.
   test module `cmd/pixframe/testdata/parts` has two kinds, one by `#`,
   built into a program that checks itself and writes its schema.
 
+- Phase 4: kinds for the parts that stand alone, not for every part
+  the plan listed. A date picker, a colour picker, a dropdown, a form's
+  field or the recent files give a value to someone; with no way yet
+  for one part to hand another a value (Later), each would be a part
+  that does nothing, so they wait for that. The kinds: `markdown/page`,
+  Markdown shown scrolled, of a text or of a file read again when it
+  changes; `textedit/textfile`, a text file edited, saved and reverted;
+  and `sheet`'s settings, rows kept in a JSON file, typed. The editor
+  and `markdown` are imported by the runtime (the command line, the
+  help), so they can't import `recipe`: their kinds are new parts
+  beside them, which the rule in `CLAUDE.md` now says. The editor got
+  `Fill`, to fill its place. `sheet.Row` became plain data with JSON
+  names, its `Kind` read by name. The runtime got `Keeper` (unsaved
+  work, asked about before quitting), `recipe.Path` (`~`), keys run
+  only for a part on screen, and tabs that take the place of the pages
+  they hide. No recipe of the example: it is made of data the app
+  gives, which phase 5 brings; `recipes/notes/` is the recipe of this
+  phase, notes in a file beside their preview, and a page about
+  Markdown. The settings have no app: a settings file that nothing
+  reads would show them working but do nothing.
+
 ## Open questions
 - **Other repos' parts mean building.** Go can't load a part at run
   time, so a recipe that names another module's kind is built into a
@@ -326,3 +347,4 @@ thing.
 - v3 (2026-12-20): phase 1 done.
 - v4 (2026-12-20): phase 2 done.
 - v5 (2026-12-20): phase 3 done.
+- v6 (2026-12-20): phase 4 done.

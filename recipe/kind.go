@@ -76,6 +76,12 @@ type Helper interface {
 	Help() []help.Key
 }
 
+// Keeper is a part that holds work the user hasn't saved: Unsaved names
+// it, as the user calls it ("notes.md"), so quitting asks first.
+type Keeper interface {
+	Unsaved() []string
+}
+
 // Closer is a part with something to let go of when the app ends.
 type Closer interface {
 	Close()

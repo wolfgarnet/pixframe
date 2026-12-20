@@ -274,6 +274,7 @@ func (app *App) register() {
 	app.Details.Register(app.Window)
 	app.Commands.Register()
 	app.Window.AddOpener(app.runKeys)
+	app.Window.Unsaved = app.unsaved
 	app.Window.AddPoll(app.showStatus)
 	app.showStatus()
 }
@@ -413,11 +414,29 @@ func (app *App) runKeys(typing bool) {
 		return
 	}
 	for _, binding := range app.keys {
-		if binding.key.pressed() {
+		if binding.key.pressed() && isShown(binding.part) {
 			runAction(binding.part, binding.action)
 			return
 		}
 	}
+}
+
+// isShown says whether a part is on screen, or has no place: a key of a
+// part in a tab not shown isn't its to run, so two parts can share one.
+func isShown(part Part) bool {
+	placed := part.Widget()
+	return placed == nil || !placed.GetWidget().Rect.Empty()
+}
+
+// unsaved names the work the parts hold unsaved.
+func (app *App) unsaved() []string {
+	var names []string
+	for _, part := range app.parts {
+		if keeper, ok := part.part.(Keeper); ok {
+			names = append(names, keeper.Unsaved()...)
+		}
+	}
+	return names
 }
 
 // helpSections are the keys anywhere, then each part's: its actions'
