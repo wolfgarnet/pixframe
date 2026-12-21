@@ -131,6 +131,8 @@ type Browser struct {
 	// pending is a state given before its image was open: put once it
 	// is.
 	pending *State
+	// live is the running container shown, nil for none.
+	live *live
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -139,6 +141,7 @@ func New(kit widgets.Kit, options Options) *Browser {
 	browser := &Browser{options: options, kit: kit, layer: -1}
 	browser.layers = tree.New(kit, layerColumns)
 	browser.layers.OnCursor = browser.pickLayer
+	browser.layers.OnActivate = browser.activateSide
 	browser.files = tree.New(kit, fileColumns(options.columns()))
 	browser.files.FoldersFirst = true
 	browser.files.Children = browser.childRows
@@ -180,7 +183,10 @@ func (browser *Browser) Register(window *pixframe.Window) {
 	browser.details.Register(window)
 	browser.viewer.register(window)
 	window.AddPoll(browser.poll)
-	if browser.options.Source != "" {
+	switch {
+	case browser.pending != nil && browser.pending.Container != "":
+		browser.OpenContainer(imagefs.Container{Name: browser.pending.Container})
+	case browser.options.Source != "":
 		browser.Open(browser.options.Source)
 	}
 }
@@ -214,6 +220,11 @@ func (browser *Browser) Actions() []pixframe.Action {
 	if browser.options.Engine.Enabled {
 		actions = append(actions, pixframe.Action{Name: "Open from Docker…", Run: browser.AskForLocal})
 	}
+	if browser.options.Engine.Containers.Enabled {
+		actions = append(actions,
+			pixframe.Action{Name: "Open running container…", Run: browser.AskForContainer},
+			pixframe.Action{Name: "Read the folders again", Key: "f5", Run: browser.ReadAgain})
+	}
 	return append(actions, []pixframe.Action{
 		{Name: "Image details", Run: browser.ShowDetails},
 		{Name: "View the file", Run: browser.ViewFile},
@@ -221,7 +232,7 @@ func (browser *Browser) Actions() []pixframe.Action {
 		{Name: "Copy the file's path", Run: browser.CopyPath},
 		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
 		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
-		{Name: "Close image", Run: browser.Close},
+		{Name: "Close", Run: browser.Close},
 	}...)
 }
 
@@ -265,7 +276,8 @@ func (browser *Browser) SetOnlyChanged(only bool) {
 	browser.showFiles()
 }
 
-// Close closes the image shown, and stops one being opened.
+// Close closes the image or container shown, and stops one being
+// opened.
 func (browser *Browser) Close() {
 	browser.cancelJob()
 	browser.viewer.close()
@@ -287,6 +299,9 @@ func (browser *Browser) PickLayer(layer int) {
 // Summary says what image is shown, for the app's status bar: its name,
 // platform, size and layers.
 func (browser *Browser) Summary() string {
+	if browser.live != nil {
+		return browser.containerSummary()
+	}
 	if browser.image == nil {
 		if browser.Loading() {
 			return "Opening " + filepath.Base(browser.job.opening) + "…"
@@ -303,6 +318,7 @@ func (browser *Browser) show(image *imagefs.Image) {
 		browser.image.Close()
 		browser.forgetTemporary()
 	}
+	browser.closeContainer()
 	browser.image = image
 	if image == nil {
 		browser.source = ""
@@ -347,6 +363,10 @@ func (browser *Browser) pickLayer(row *tree.Row) {
 // keeping what was open and the cursor where the paths are still there.
 func (browser *Browser) showFiles() {
 	state := browser.files.State()
+	if browser.live != nil && browser.live.restoring != nil {
+		// Folders open deeper than those read yet: kept until they are.
+		state = *browser.live.restoring
+	}
 	browser.files.SetRows(browser.fileRows())
 	browser.files.SetState(state)
 	browser.foot.Label = browser.footText()
@@ -355,6 +375,9 @@ func (browser *Browser) showFiles() {
 // footText says what the file under the cursor is, or with none, what
 // is shown.
 func (browser *Browser) footText() string {
+	if browser.live != nil {
+		return browser.liveFootText()
+	}
 	if browser.image == nil {
 		if browser.Files != nil {
 			return "No image. Open image… picks one."

@@ -1440,6 +1440,10 @@ engine, for an app that shows or checks what is inside one. No window:
   `WriteLayout` and `WriteLayoutTar`; images of one name and several
   platforms go under one index. `Script(folder, name, body)` writes a
   shell script and gives the command that runs it: an engine in tests.
+  `WriteContainerFiles(root)` and `FakeContainers(folder, root, kind)`
+  stand for docker over a folder, a container's files: its commands as
+  `ContainerScripts`, as GNU, busybox, an older busybox or a distroless
+  container would answer them (`ContainerKinds`).
 
 **Browsing an image** (`imagefs/browser`): a view of an image's files,
 for an app made of it or one that has it as a page.
@@ -1501,19 +1505,38 @@ for an app made of it or one that has it as a page.
   image…, Open image folder… (a layout's folder), Image details (the
   config as a detail modal: what it runs, environment, labels,
   history), Open from Docker… when enabled, View the file, Save the file as…, Copy the file's path,
-  the two views, and Close image. `PickLayer(n)`, `-1` for
+  the two views, and Close. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
+- **Running containers:** with `Engine.Containers.Enabled`, Open
+  running container… (`AskForContainer`) lists them behind the block
+  and asks in `Commands`, a compose service as "project/service".
+  `OpenContainer(container)` reads its mounts and root, and closes what
+  was shown. The side shows the container, then its mounts; Enter on
+  one goes to its folder (`Reveal(path)`). A folder is read when it
+  opens, off the window's goroutine, one at a time: "Reading…" under it
+  meanwhile, or "Not read: …" in the problem colour; one read and empty
+  says so. A mounted folder or file is signed ↔ in the link colour, its
+  kind as its note ("bind from /home/…, read only"). Viewing, saving
+  and copying a path work as for an image, through the engine's copy;
+  a link to a file reads as the file. Read the folders again (F5,
+  `ReadAgain`) reads what was read again, what is open and the cursor
+  kept. `ShownContainer()`, `Listing()`; `Summary()` and Image details
+  say what the container is. Containers have no layers.
 - **State:** `State()` is how the user left it: `Source` (none for an
   image from the engine not kept), `UpToLayer`, `OnlyChanged`, `Layer`
-  and the files' `tree.State`; `SetState` opens the image (when
-  registered) and puts the layer and the folders back once it is read.
+  and the files' `tree.State`, or with a container open its name
+  (`Container`); `SetState` opens the image or container (when
+  registered) and puts the layer and the folders back once it is read,
+  a container's folders as they are read.
   `HelpKeys()` are its keys, for the app's help page.
 - **In a recipe:** the kind `github.com/wolfgarnet/pixframe/imagefs/browser`
   (`browser.Recipe()`, `browser.Kind`), its options `Options` as JSON:
   `{"source": "…", "image": "…", "platform": "linux/arm64",
   "upToLayer": true, "onlyChanged": true, "columns": ["name", "size"],
   "tempDir": "…", "maxPreview": 1048576, "engine": {"enabled": true,
-  "list": "…", "save": "…"}, "keepSaved": "…"}`. It takes the app's
+  "list": "…", "save": "…", "containers": {"enabled": true, "list":
+  "…", "exec": "…", "copy": "…", "inspect": "…"}}, "keepSaved":
+  "…"}`. It takes the app's
   files dialog and command line, gives its `Summary` to the status bar,
   its help keys, and keeps its `State`. `browser.Of(part)` is the
   `*Browser` of a part. `recipes/images` is an app made of it alone.

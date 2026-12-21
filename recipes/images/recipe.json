@@ -11,7 +11,7 @@
       "id": "images",
       "kind": "github.com/wolfgarnet/pixframe/imagefs/browser",
       "name": "Image",
-      "options": { "engine": { "enabled": true }, "keepSaved": "~/.cache/pixframe/images" }
+      "options": { "engine": { "enabled": true, "containers": { "enabled": true } }, "keepSaved": "~/.cache/pixframe/images" }
     }
   ],
   "layout": { "part": "images" },
@@ -19,9 +19,9 @@
     {
       "name": "&Image",
       "actions": [
-        "images:Open image…", "images:Open image folder…", "images:Open from Docker…", "-",
+        "images:Open image…", "images:Open image folder…", "images:Open from Docker…", "images:Open running container…", "-",
         "images:Image details", "images:Show the image up to the layer", "images:Show only what the layer changed", "-",
-        "images:Close image"
+        "images:Read the folders again", "images:Close"
       ]
     },
     {

@@ -38,6 +38,13 @@ type content struct {
 // in the layers below.
 func (browser *Browser) contentOf(node *imagefs.Node) (content, error) {
 	image, entry := browser.image, node.Entry
+	if browser.live != nil {
+		// The engine's copy follows a link, and says what it came to.
+		if entry.Kind == imagefs.Symlink {
+			return content{entry: entry, how: "through the link to " + entry.Target}, nil
+		}
+		return content{entry: entry}, nil
+	}
 	if image == nil {
 		return content{}, errors.New("no image is open")
 	}
@@ -106,32 +113,59 @@ func (browser *Browser) View(node *imagefs.Node) {
 		browser.problem(err.Error())
 		return
 	}
-	image, most := browser.image, browser.options.maxPreview()
+	open, most := browser.opener(), browser.options.maxPreview()
 	browser.start("Reading "+node.Name(), "", func(ctx context.Context, started *job) func() {
-		data, err := readStart(ctx, image, found.entry, most, started)
+		entry, data, err := readStart(ctx, open, found.entry, most, started)
 		return func() {
 			if err != nil {
 				browser.problem(fmt.Sprintf("Not read: /%s: %s", node.Path(), err.Error()))
 				return
 			}
+			found.entry = entry
 			browser.viewer.show(node, found, data, browser.options)
 		}
 	})
 }
 
-// readStart reads up to most bytes of an entry.
-func readStart(ctx context.Context, image *imagefs.Image, entry *imagefs.Entry, most int64, started *job) ([]byte, error) {
+// opener opens an entry's bytes, and says what it came to: from the
+// image's layers, or through the container's engine, which follows a
+// link to the file it points to.
+type opener func(ctx context.Context, entry *imagefs.Entry) (*imagefs.Entry, io.ReadCloser, error)
+
+// opener is how the files shown are read.
+func (browser *Browser) opener() opener {
+	if browser.live != nil {
+		files := browser.live.files
+		return func(ctx context.Context, entry *imagefs.Entry) (*imagefs.Entry, io.ReadCloser, error) {
+			found, reader, err := files.Read(ctx, entry.Path)
+			if err == nil && entry.Kind == imagefs.Symlink {
+				found.Path = entry.Path
+			}
+			return found, reader, err
+		}
+	}
+	image := browser.image
+	return func(ctx context.Context, entry *imagefs.Entry) (*imagefs.Entry, io.ReadCloser, error) {
+		reader, err := image.OpenEntryContext(ctx, entry)
+		return entry, reader, err
+	}
+}
+
+// readStart reads up to most bytes of an entry, and gives the entry its
+// bytes came from.
+func readStart(ctx context.Context, open opener, entry *imagefs.Entry, most int64, started *job) (*imagefs.Entry, []byte, error) {
 	started.progress(0, min(entry.Size, most))
-	reader, err := image.OpenEntryContext(ctx, entry)
+	found, reader, err := open(ctx, entry)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer reader.Close()
+	started.progress(0, min(found.Size, most))
 	data, err := io.ReadAll(io.LimitReader(reader, most))
 	if err != nil {
-		return nil, fmt.Errorf("reading: %w", err)
+		return nil, nil, fmt.Errorf("reading: %w", err)
 	}
-	return data, nil
+	return found, data, nil
 }
 
 // SaveFile asks where to save the file under the cursor, or the one
@@ -170,30 +204,34 @@ func (browser *Browser) SaveAs(node *imagefs.Node) {
 
 // saveTo writes a file's content to a path, behind a block.
 func (browser *Browser) saveTo(node *imagefs.Node, found content, path string) {
-	image := browser.image
+	open := browser.opener()
 	browser.saveFolder = filepath.Dir(path)
 	browser.start("Saving "+node.Name(), "", func(ctx context.Context, started *job) func() {
-		err := save(ctx, image, found.entry, path, started)
+		size, err := save(ctx, open, found.entry, path, started)
 		return func() {
 			if err != nil {
 				browser.problem("Not saved: " + err.Error())
 				return
 			}
-			browser.say(fmt.Sprintf("Saved /%s to %s (%s)", node.Path(), path, files.Size(found.entry.Size)))
+			browser.say(fmt.Sprintf("Saved /%s to %s (%s)", node.Path(), path, files.Size(size)))
 		}
 	})
 }
 
 // save writes an entry's bytes to a path, whole or not at all, readable
-// and writable by the user whatever its mode in the image.
-func save(ctx context.Context, image *imagefs.Image, entry *imagefs.Entry, path string, started *job) error {
-	reader, err := image.OpenEntryContext(ctx, entry)
+// and writable by the user whatever its mode in the image, and says how
+// many bytes it wrote.
+func save(ctx context.Context, open opener, entry *imagefs.Entry, path string, started *job) (int64, error) {
+	found, reader, err := open(ctx, entry)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer reader.Close()
-	counted := &counting{reader: reader, started: started, total: entry.Size}
-	return atomicfile.WriteFrom(path, counted, entry.Mode.Perm()|0o600)
+	counted := &counting{reader: reader, started: started, total: found.Size}
+	if err := atomicfile.WriteFrom(path, counted, found.Mode.Perm()|0o600); err != nil {
+		return 0, err
+	}
+	return counted.read, nil
 }
 
 // counting tells a job how far a read has come.

@@ -18,12 +18,15 @@ import (
 
 // Engine is the local Docker or Podman the browser opens images from:
 // its commands, and whether "Open from Docker…" is offered. Its JSON is
-// flat: {"enabled": true, "list": "…", "save": "…"}.
+// flat: {"enabled": true, "list": "…", "save": "…", "containers":
+// {…}}.
 type Engine struct {
 	// Enabled offers "Open from Docker…"; off by default, as an app may
 	// run where there is no engine.
 	Enabled bool `json:"enabled,omitempty"`
 	imagefs.Engine
+	// Containers offers running containers, read live, and says how.
+	Containers Containers `json:"containers,omitzero"`
 }
 
 // AskForLocal lists the engine's images and asks in the command line for

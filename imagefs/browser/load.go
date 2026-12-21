@@ -60,6 +60,7 @@ func (browser *Browser) start(message string, opening string, work func(ctx cont
 
 // poll runs what finished work gave back.
 func (browser *Browser) poll() {
+	browser.pollListing()
 	started := browser.job
 	if started == nil {
 		return

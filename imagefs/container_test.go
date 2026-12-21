@@ -17,93 +17,16 @@ import (
 	"github.com/wolfgarnet/pixframe/imagefs/imagetest"
 )
 
-// fakeContainers is an engine whose commands are scripts that stand for
-// docker over a folder: the container's files. kind is "gnu" (find
-// writes as asked), "busybox" (find has no -printf; ls writes as
-// busybox does) or "distroless" (neither find nor ls).
+// fakeContainers is an engine whose commands are scripts standing for
+// docker over a folder, the container's files, of a kind (see
+// imagetest.ContainerKinds); and that folder.
 func fakeContainers(t *testing.T, kind string) (Engine, string) {
 	t.Helper()
-	scripts := t.TempDir()
 	root := filepath.Join(t.TempDir(), "root")
-	for name, content := range map[string]string{
-		"etc/hosts":                  "localhost",
-		"etc/motd":                   "welcome",
-		"work/notes with spaces.txt": "notes",
-		"usr/bin/tool":               "#!/bin/sh",
-	} {
-		full := filepath.Join(root, name)
-		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
-		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
-	}
-	require.NoError(t, os.Chmod(filepath.Join(root, "usr/bin/tool"), 0o755))
-	require.NoError(t, os.Mkdir(filepath.Join(root, "srv"), 0o755))
-	require.NoError(t, os.Symlink("usr/bin", filepath.Join(root, "bin")))
-	when := time.Date(2026, 12, 14, 16, 56, 12, 0, time.UTC)
-	require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
-			return err
-		}
-		return os.Chtimes(path, when, when)
-	}))
-
-	list, err := imagetest.Script(scripts, "ps", `cat <<'END'
-{"ID":"0a1b2c3d4e5f","Names":"shop-web-1","Image":"shop:1.0","Status":"Up 2 hours","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web"}
-{"ID":"ffeeddccbbaa","Names":"lonely","Image":"alpine","Status":"Up 5 minutes","Labels":""}
-END`)
+	require.NoError(t, imagetest.WriteContainerFiles(root))
+	scripts, err := imagetest.FakeContainers(t.TempDir(), root, kind)
 	require.NoError(t, err)
-	exec := map[string]string{
-		"gnu": `container=$1; shift
-[ "$container" = shop-web-1 ] || { echo "Error response from daemon: No such container: $container" >&2; exit 1; }
-tool=$1; shift
-case $tool in
-find) folder=$1; shift; exec find "` + root + `$folder" "$@" ;;
-ls) exec ls "$@" ;;
-esac`,
-		// As busybox 1.36 writes, which has --full-time.
-		"busybox": `case $2 in
-find) echo "find: unrecognized: -printf" >&2; echo "BusyBox v1.36.1 multi-call binary." >&2; exit 1 ;;
-ls) case "$*" in
-  *--full-time*" /etc/") printf '%s\n' 'total 12' \
-    '-rw-r--r--    1 0        0                9 2026-12-14 16:56:12 +0000 hosts' \
-    '-rw-r--r--    1 0        0                7 2026-12-04 18:56:12 +0200 motd name' \
-    'crw-rw-rw-    1 0        0           1,   3 2026-12-14 16:56:12 +0000 null' \
-    'drwxrwxrwt    2 0        0               40 2026-12-14 16:56:12 +0000 tmp' \
-    'lrwxrwxrwx    1 0        0               12 2026-12-14 16:56:12 +0000 localtime -> /usr/share/zoneinfo/UTC' ;;
-  *--full-time*) echo "ls: /nowhere/: No such file or directory" >&2; exit 1 ;;
-  esac ;;
-esac`,
-		// As older busybox writes, with -e and no --full-time.
-		"old busybox": `case $2 in
-find) echo "find: unrecognized: -printf" >&2; exit 1 ;;
-ls) case "$*" in
-  *--full-time*) echo "ls: unrecognized option: full-time" >&2; exit 1 ;;
-  *" /etc/") printf '%s\n' \
-    '-rw-r--r--    1 0        0                9 Mon Dec 14 16:56:12 2026 hosts' \
-    '-rw-r--r--    1 0        0                7 Fri Dec  4 16:56:12 2026 motd name' \
-    'crw-rw-rw-    1 0        0           1,   3 Mon Dec 14 16:56:12 2026 null' \
-    'drwxrwxrwt    2 0        0               40 Mon Dec 14 16:56:12 2026 tmp' \
-    'lrwxrwxrwx    1 0        0               12 Mon Dec 14 16:56:12 2026 localtime -> /usr/share/zoneinfo/UTC' ;;
-  *) echo "ls: /nowhere/: No such file or directory" >&2; exit 1 ;;
-  esac ;;
-esac`,
-		"distroless": `echo 'OCI runtime exec failed: exec failed: unable to start container process: exec: "'$2'": executable file not found in $PATH: unknown' >&2; exit 126`,
-	}[kind]
-	execScript, err := imagetest.Script(scripts, "exec", exec)
-	require.NoError(t, err)
-	copyScript, err := imagetest.Script(scripts, "cp", `source=${2#*:}
-full="`+root+`$source"
-[ -e "$full" ] || { echo "Error response from daemon: Could not find the file $source in container ${2%%:*}" >&2; exit 1; }
-cd "$(dirname "$full")" && exec tar -chf - "$(basename "$full")"`)
-	require.NoError(t, err)
-	inspect, err := imagetest.Script(scripts, "inspect", `cat <<'END'
-[{"Name":"/shop-web-1","Mounts":[
- {"Type":"bind","Source":"/home/me/shop","Destination":"/work","RW":true},
- {"Type":"volume","Source":"/var/lib/docker/volumes/cache/_data","Destination":"/root/.cache/","RW":false}]}]
-END`)
-	require.NoError(t, err)
-	return Engine{ContainerCommands: ContainerCommands{
-		List: list, Exec: execScript + " {container}", Copy: copyScript + " -L {container}:{path} -", Inspect: inspect,
-	}}, root
+	return Engine{ContainerCommands: ContainerCommands{List: scripts.List, Exec: scripts.Exec, Copy: scripts.Copy, Inspect: scripts.Inspect}}, root
 }
 
 func TestContainersListed(t *testing.T) {
@@ -255,4 +178,20 @@ func TestCommandWords(t *testing.T) {
 	words, err = commandWords("docker cp {container}:{path} -", map[string]string{"{container}": "web", "{path}": "/a b"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"docker", "cp", "web:/a b", "-"}, words)
+}
+
+func TestAFolderFilledAsListed(t *testing.T) {
+	root := LiveRoot()
+	root.SetChildren([]*Entry{{Path: "etc", Kind: Folder}, {Path: "motd", Size: 7}})
+	etc := root.Child("etc")
+	etc.SetChildren([]*Entry{{Path: "etc/hosts", Size: 9}})
+	assert.Equal(t, int64(7), root.Child("motd").Size())
+	assert.Equal(t, etc, root.Lookup("etc"))
+
+	root.SetChildren([]*Entry{{Path: "etc", Kind: Folder, Mode: fs.ModeDir | 0o700}, {Path: "new", Kind: File}})
+	assert.Same(t, etc, root.Child("etc"), "a folder still a folder keeps what it holds")
+	assert.Equal(t, fs.ModeDir|0o700, etc.Entry.Mode)
+	assert.NotNil(t, root.Lookup("etc/hosts"))
+	assert.Nil(t, root.Child("motd"), "gone when no longer listed")
+	assert.Same(t, root, etc.Parent())
 }

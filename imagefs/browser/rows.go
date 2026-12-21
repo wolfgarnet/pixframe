@@ -72,6 +72,8 @@ func stepCommand(step string) string {
 func (browser *Browser) view() *imagefs.Node {
 	image := browser.image
 	switch {
+	case browser.live != nil:
+		return browser.live.root
 	case image == nil:
 		return nil
 	case browser.layer < 0:
@@ -96,6 +98,9 @@ func (browser *Browser) fileRows() []*tree.Row {
 // changed shows, and the folders it is in.
 func (browser *Browser) childRows(parent *tree.Row) []*tree.Row {
 	node := parent.Value.(*imagefs.Node)
+	if browser.live != nil {
+		return browser.liveRows(node)
+	}
 	onlyChanged := browser.options.OnlyChanged && browser.options.UpToLayer && browser.layer >= 0
 	var rows []*tree.Row
 	for _, child := range node.Children() {
@@ -144,6 +149,9 @@ func (browser *Browser) fileRow(node *imagefs.Node) *tree.Row {
 	}
 	if entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink {
 		values[ColumnTarget] = table.TextCell(entry.Target)
+	}
+	if browser.live != nil {
+		return browser.liveRow(node)
 	}
 	empty := entry.Kind == imagefs.Folder && len(node.Children()) == 0
 	if entry.Kind == imagefs.Folder {
@@ -209,6 +217,10 @@ func owner(entry *imagefs.Entry) string {
 // ShowDetails shows the image's settings in a modal: what it runs, its
 // environment, ports, volumes, labels and history.
 func (browser *Browser) ShowDetails() {
+	if browser.live != nil {
+		browser.details.Show(ContainerDetails(browser.live.container, browser.live.mounts))
+		return
+	}
 	if browser.image == nil {
 		if browser.window != nil {
 			browser.window.Notices.Notify("No image is open")

@@ -1,6 +1,6 @@
 # Running containers: their files, browsed live
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 The image browser also opens a running container and shows its files
@@ -74,7 +74,7 @@ Podman works as Docker does.
   denied"); the rest of the tree stays usable. Only one command runs at
   a time per container; opening many folders queues them.
 - **Mounted folders are marked,** a sign and the mount's kind beside
-  the name (`work/  ⇄ bind`), so a folder full in the container and
+  the name (`work/  ↔ bind`), so a folder full in the container and
   empty in its image explains itself.
 - **F5 reads the open folders again,** what is open and the cursor
   kept. A folder that went away closes.
@@ -108,7 +108,7 @@ path is tested without Docker.
 - [x] **Phase 1 — The engine.** Listing containers, a folder (GNU find
   and busybox's ls, told apart on the first listing), reading a file,
   the mounts; a container as an `fs.FS`. Tested with a fake engine.
-- [ ] **Phase 2 — The browser.** Open running container…, folders
+- [x] **Phase 2 — The browser.** Open running container…, folders
   read as they open, mounts shown and marked, F5, viewing and saving,
   state; the recipe's options; `recipes/images` turns it on; GUIDE.
 - [ ] **Phase 3 — Links to folders.** A link to a folder, in an image
@@ -136,6 +136,33 @@ path is tested without Docker.
   browser will keep what it read.
 - Not run against a real Docker: its socket refuses this machine's
   user. The fake engine's scripts answer as Docker's commands do.
+
+### Phase 2, as done
+- The browser shows an image or a container, not both: opening one
+  closes the other. The side's tree takes the container's columns
+  (container, kind, from) and gives the layers' back when it closes.
+- The container's files are `imagefs.Node`s, as an image's are, so the
+  rows, the foot, viewing, saving and copying a path are the same
+  code: `imagefs.LiveRoot()` and `Node.SetChildren(entries)` fill the
+  tree as folders are read, a folder still a folder keeping what was
+  read under it. Rows are made again from the nodes when a folder
+  comes, what is open and the cursor kept; F5, a state from the last
+  run and going to a mount all go that way. A state's folders open
+  deeper than those read yet are kept until the reading settles.
+- Viewing and saving read through an `opener`: an image's layers, or
+  the container's copy, which says what a link came to.
+- A mount is signed ↔ (Go Mono has no ⇄, which the spec drew; the
+  fonts' test caught it) in the link colour, its kind as the row's note,
+  not in the Target column, which says where a link points.
+- A container reopened from a state is named only; opening it finds
+  the rest (image, status, compose names) in the list.
+- "Close image" became "Close", for either; a recipe's menu names it
+  so (`recipes/images` changed).
+- `imagetest` stands for docker now (`FakeContainers`,
+  `WriteContainerFiles`), for the browser's tests and `imagefs`'s.
+- Checked against a real container (a compose app's dev service, 11
+  mounts) through `sg docker`, read only: `home/dev` revealed in 0.15
+  seconds, its volumes and binds signed.
 
 ## Decisions
 - A second way in, not instead of `docker save`: listing by `exec`
@@ -167,3 +194,4 @@ path is tested without Docker.
 ## Revision history
 - v1 (2026-12-21): planned.
 - v2 (2026-12-21): phase 1 done.
+- v3 (2026-12-21): phase 2 done.

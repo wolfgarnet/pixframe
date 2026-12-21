@@ -2,6 +2,7 @@ package browser
 
 import (
 	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/imagefs"
 	"github.com/wolfgarnet/pixframe/tree"
 )
 
@@ -11,7 +12,10 @@ import (
 type State struct {
 	// Source is the image open; "" for none, or one from the engine not
 	// kept.
-	Source      string `json:"source,omitempty"`
+	Source string `json:"source,omitempty"`
+	// Container is the running container open, by its name; "" for
+	// none.
+	Container   string `json:"container,omitempty"`
 	UpToLayer   bool   `json:"upToLayer,omitempty"`
 	OnlyChanged bool   `json:"onlyChanged,omitempty"`
 	// Layer is the layer picked, -1 for all.
@@ -25,7 +29,12 @@ func (browser *Browser) State() State {
 	if browser.pending != nil {
 		return *browser.pending
 	}
+	container := ""
+	if browser.live != nil {
+		container = browser.live.files.Container()
+	}
 	return State{
+		Container:   container,
 		Source:      browser.source,
 		UpToLayer:   browser.options.UpToLayer,
 		OnlyChanged: browser.options.OnlyChanged,
@@ -42,6 +51,13 @@ func (browser *Browser) SetState(state State) {
 	browser.options.UpToLayer = state.UpToLayer
 	browser.options.OnlyChanged = state.OnlyChanged
 	browser.options.Source = state.Source
+	if state.Container != "" && browser.options.Engine.Containers.Enabled {
+		browser.pending = &state
+		if browser.window != nil {
+			browser.OpenContainer(imagefs.Container{Name: state.Container})
+		}
+		return
+	}
 	if state.Source == "" {
 		// None open, as the user left it.
 		browser.pending = nil
@@ -76,5 +92,7 @@ func (browser *Browser) HelpKeys() []help.Key {
 		{Key: "enter on a file", Does: "its contents: text by lines, or hex"},
 		{Key: "h, ctrl+s, ctrl+c", Does: "in a file: hex or text, save as, copy its path"},
 		{Key: "esc", Does: "close the file, or stop an image opening"},
+		{Key: "enter on a mount, on the left", Does: "in a container: go to its folder"},
+		{Key: "f5", Does: "in a container: read its open folders again"},
 	}
 }

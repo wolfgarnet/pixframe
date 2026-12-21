@@ -68,8 +68,10 @@ textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the
                files as trees and fs.FS; the local engine through its
-               commands; imagetest/ writes images; browser/ shows them:
-               layers, files marked by change, contents, the engine's
+               commands, running containers read live; imagetest/
+               writes images and stands for docker; browser/ shows
+               them: layers, files marked by change, contents, the
+               engine's images and running containers
 recipe/        apps made from parts by a JSON recipe: the format, kinds,
                the shell, layouts, menus, keys, state and schema;
                builtin/ lists pixframe's own kinds

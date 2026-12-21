@@ -110,3 +110,31 @@ func (opened *liveFile) Stat() (fs.FileInfo, error) { return opened.info, nil }
 func (opened *liveFile) Read(buffer []byte) (int, error) { return opened.reader.Read(buffer) }
 
 func (opened *liveFile) Close() error { return opened.reader.Close() }
+
+// LiveRoot is the root folder of a tree of a container's files, holding
+// nothing until its folders are listed and put in it by SetChildren.
+func LiveRoot() *Node { return newNode(rootEntry(), nil) }
+
+// SetChildren puts what a folder lists as what it holds, as a
+// container's folders are read when they open: a child that was a
+// folder and still is keeps what it holds, so the folders read under it
+// stay. Sizes are the entries' own; a folder's isn't summed, as what it
+// holds isn't all read.
+func (node *Node) SetChildren(entries []*Entry) {
+	children := make(map[string]*Node, len(entries))
+	for _, entry := range entries {
+		name := path.Base(entry.Path)
+		child := node.children[name]
+		if child != nil && child.Entry.Kind == Folder && entry.Kind == Folder {
+			child.Entry = entry
+		} else {
+			child = newNode(entry, node)
+		}
+		child.size, child.files = 0, 0
+		if entry.Kind != Folder {
+			child.size, child.files = entry.Size, 1
+		}
+		children[name] = child
+	}
+	node.children, node.sorted = children, nil
+}
