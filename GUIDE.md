@@ -1225,7 +1225,9 @@ line up, and the control beside it; `kit.PropertyValue(text)` is a
 value that only says. `kit.Column()` stacks widgets with the pane's
 gap, and `kit.Scroll(column)` scrolls one anywhere: by the wheel, or by
 the bar at its right, shown only when the column is longer than its
-room. A scroll asks for little height, so put it where a grid or a
+room. Ctrl+wheel (or Cmd) doesn't scroll it: that is left to what is
+under the mouse, so a map or image in the column can zoom by it while
+the wheel alone scrolls. A scroll asks for little height, so put it where a grid or a
 pane stretches it.
 
 **Scrollbars drawn by hand** (`widgets.Bar`): for a widget that draws

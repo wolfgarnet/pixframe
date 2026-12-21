@@ -22,7 +22,8 @@ const (
 
 // Scroll shows a column in the room it is given and scrolls it when it is
 // longer: by the wheel over it, or by dragging the bar at its right,
-// which shows only then. It asks for little height of its own, so a grid
+// which shows only then. Ctrl+wheel doesn't scroll: it is left to what
+// is under the mouse, to zoom. It asks for little height of its own, so a grid
 // that stretches it gives it what is left rather than what the column
 // would like.
 type Scroll struct {
@@ -115,7 +116,10 @@ func (scroll *Scroll) thumb() (stdimage.Rectangle, stdimage.Rectangle) {
 func (scroll *Scroll) Update(update *widget.UpdateObject) {
 	point := stdimage.Pt(ebiten.CursorPosition())
 	thumb, track := scroll.thumb()
-	if point.In(scroll.GetWidget().Rect) {
+	// Ctrl+wheel is a zoom, left to what is under the mouse, as a map
+	// in a page zooms while the page scrolls by the wheel alone.
+	zooming := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
+	if point.In(scroll.GetWidget().Rect) && !zooming {
 		if _, wheel := ebiten.Wheel(); wheel != 0 {
 			scroll.ScrollBy(-int(wheel * scrollNotch * scroll.kit.Factor()))
 		}
