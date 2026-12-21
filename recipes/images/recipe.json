@@ -11,7 +11,7 @@
       "id": "images",
       "kind": "github.com/wolfgarnet/pixframe/imagefs/browser",
       "name": "Image",
-      "options": { "engine": { "enabled": true } }
+      "options": { "engine": { "enabled": true }, "keepSaved": "~/.cache/pixframe/images" }
     }
   ],
   "layout": { "part": "images" },

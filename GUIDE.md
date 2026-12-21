@@ -1447,8 +1447,9 @@ for an app made of it or one that has it as a page.
   for what changed dim. `UpToLayer` shows the image up to the layer,
   what it changed marked; with `OnlyChanged`, only that. Folders are
   made as they open, and what is open stays as another layer is
-  picked. The line at the foot is the file under the cursor: its path,
-  size, mode, owner and layer.
+  picked. An empty folder, with nothing to open, is dim and reads
+  "empty" for its size. The line at the foot is the file under the
+  cursor: its path, size, mode, owner and layer.
 - **Opening:** `Open(path)` reads off the window's goroutine behind a
   block with progress; Escape cancels, and a failure is a notice, the
   image shown staying. `Loading()`, `Image()`, `Source()`, `Close()`.
@@ -1463,7 +1464,8 @@ for an app made of it or one that has it as a page.
   stops either. It goes to a temporary file in `TempDir`, removed once
   the image is closed, or with `KeepSaved` to that folder, named by
   `SavedName` (its reference and ID), where opening it again finds it
-  without the engine. `ListLocal(listed)` lists for an app that asks
+  without the engine; a new build of a tag takes the place of the one
+  kept before. In a recipe, a leading `~` is the home folder. `ListLocal(listed)` lists for an app that asks
   its own way. A failure is a notice with what the engine said.
 - **A file's contents:** Enter or a double click on a file, or `View`,
   reads its first `MaxPreview` bytes off the window's goroutine and

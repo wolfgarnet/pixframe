@@ -70,8 +70,10 @@ type Options struct {
 	// default, and Docker's commands when on.
 	Engine Engine `json:"engine,omitzero"`
 	// KeepSaved is a folder the images opened from the engine are kept
-	// in, so opening one again is quick; by default they are written to
-	// a temporary file, removed once the image is closed.
+	// in, so opening one again is quick; a new build of a tag takes the
+	// place of the one kept before. By default they are written to a
+	// temporary file, removed once the image is closed. In a recipe, a
+	// leading ~ is the home folder.
 	KeepSaved string `json:"keepSaved,omitempty"`
 }
 
@@ -370,6 +372,8 @@ func (browser *Browser) footText() string {
 	entry := node.Entry
 	parts := []string{"/" + entry.Path}
 	switch {
+	case entry.Kind == imagefs.Folder && len(node.Children()) == 0:
+		parts = append(parts, "empty folder")
 	case entry.Kind == imagefs.Folder:
 		parts = append(parts, fmt.Sprintf("folder of %d files, %s", node.Files(), files.Size(node.Size())))
 	case entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink:

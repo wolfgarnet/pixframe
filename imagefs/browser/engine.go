@@ -158,7 +158,11 @@ func saveLocal(ctx context.Context, engine imagefs.Engine, local imagefs.Local, 
 		if err := atomicfile.WriteFrom(kept, counted, 0o644); err != nil {
 			return kept, cmp.Or(stream.Close(), err)
 		}
-		return kept, stream.Close()
+		if err := stream.Close(); err != nil {
+			return kept, err
+		}
+		forgetOlder(kept, local)
+		return kept, nil
 	}
 	file, err := os.CreateTemp(tempDir, "image-*.tar")
 	if err != nil {
@@ -176,19 +180,43 @@ func saveLocal(ctx context.Context, engine imagefs.Engine, local imagefs.Local, 
 	return file.Name(), stream.Close()
 }
 
+// forgetOlder removes the builds of an image's reference kept before
+// this one, so a tag rebuilt often doesn't fill the disk. A failure
+// leaves them: they take room, but harm nothing.
+func forgetOlder(kept string, local imagefs.Local) {
+	folder, name := filepath.Split(kept)
+	prefix := safeName(local.Reference()) + "-"
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		other := entry.Name()
+		id, ok := strings.CutSuffix(strings.TrimPrefix(other, prefix), ".tar")
+		if other == name || !strings.HasPrefix(other, prefix) || !ok || !shortID(id) {
+			continue
+		}
+		os.Remove(filepath.Join(folder, other))
+	}
+}
+
+// shortID says whether text is an image ID as SavedName shortens it.
+func shortID(text string) bool {
+	if len(text) != 12 {
+		return false
+	}
+	for _, character := range text {
+		if !strings.ContainsRune("0123456789abcdef", character) {
+			return false
+		}
+	}
+	return true
+}
+
 // SavedName is the name an image is kept by in KeepSaved: its reference
 // and its ID, so a tag moved to a new image isn't taken for the old.
 func SavedName(local imagefs.Local) string {
-	safe := func(name string) string {
-		return strings.Map(func(character rune) rune {
-			switch {
-			case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z',
-				character >= '0' && character <= '9', character == '.', character == '-':
-				return character
-			}
-			return '_'
-		}, name)
-	}
+	safe := safeName
 	name := safe(local.Reference())
 	id := strings.TrimPrefix(local.ID, "sha256:")
 	if len(id) > 12 {
@@ -198,6 +226,18 @@ func SavedName(local imagefs.Local) string {
 		name += "-" + safe(id)
 	}
 	return name + ".tar"
+}
+
+// safeName is a name with what a file's name can't hold as _.
+func safeName(name string) string {
+	return strings.Map(func(character rune) rune {
+		switch {
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z',
+			character >= '0' && character <= '9', character == '.', character == '-':
+			return character
+		}
+		return '_'
+	}, name)
 }
 
 // forgetTemporary removes the file an image from the engine was written

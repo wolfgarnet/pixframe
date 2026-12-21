@@ -21,6 +21,7 @@ func Recipe() recipe.Kind {
 	return recipe.KindOf(Kind,
 		func() Options { return Options{} },
 		func(app *recipe.App, options Options) (recipe.Part, error) {
+			options.KeepSaved, options.TempDir = expandPath(options.KeepSaved), expandPath(options.TempDir)
 			browser := New(app.Kit, options)
 			browser.Files = app.Files
 			browser.Commands = app.Commands
@@ -56,4 +57,12 @@ func Of(made recipe.Part) (*Browser, bool) {
 		return nil, false
 	}
 	return shown.Browser, true
+}
+
+// expandPath makes a recipe's path the system's; "" stays "".
+func expandPath(written string) string {
+	if written == "" {
+		return ""
+	}
+	return recipe.Path(written)
 }

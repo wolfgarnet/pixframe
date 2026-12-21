@@ -145,10 +145,18 @@ func (browser *Browser) fileRow(node *imagefs.Node) *tree.Row {
 	if entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink {
 		values[ColumnTarget] = table.TextCell(entry.Target)
 	}
+	empty := entry.Kind == imagefs.Folder && len(node.Children()) == 0
 	if entry.Kind == imagefs.Folder {
 		values[ColumnName] = table.Cell{Text: node.Name() + "/", Out: node.Name()}
 	}
+	if empty {
+		// Nothing to open: said, so a missing arrow isn't taken for a fault.
+		values[ColumnSize] = table.Cell{Text: "empty", Out: "0"}
+	}
 	row := &tree.Row{Key: node.Name(), Value: node, Lazy: len(node.Children()) > 0, Folder: entry.Kind == imagefs.Folder}
+	if empty {
+		row.Colour = browser.kit.Theme.Dim
+	}
 	for _, name := range browser.options.columns() {
 		row.Cells = append(row.Cells, values[name])
 	}
