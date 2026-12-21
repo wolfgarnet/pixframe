@@ -27,6 +27,7 @@ const (
 	DefaultExec       = "docker exec {container}"
 	DefaultCopy       = "docker cp -L {container}:{path} -"
 	DefaultInspect    = "docker inspect {container}"
+	DefaultPut        = "docker cp -a - {container}:{folder}"
 )
 
 // ContainerCommands reach the engine's running containers. {container}
@@ -45,6 +46,10 @@ type ContainerCommands struct {
 	// Inspect prints a container's settings as JSON, its mounts among
 	// them. DefaultInspect by default.
 	Inspect string `json:"inspect,omitempty"`
+	// Put unpacks a tar on its input into a folder of a container, the
+	// files given to the container's user; {folder} is the folder.
+	// DefaultPut by default.
+	Put string `json:"put,omitempty"`
 }
 
 // Container is a running container, as the engine lists it.
@@ -552,6 +557,74 @@ func (live *Live) Read(ctx context.Context, name string) (*Entry, io.ReadCloser,
 	}
 	reading.reader = archive
 	return entry, reading, nil
+}
+
+// Put writes a file into a folder of the container, through the
+// engine's put, which needs nothing in the container: a tar of the one
+// file, by name, mode 0644, of size bytes read from content, made here.
+// A file by the name is replaced; the engine refuses a folder by it.
+// Content shorter or longer than size fails, the engine stopped.
+func (live *Live) Put(ctx context.Context, folder string, name string, content io.Reader, size int64, modified time.Time) error {
+	folder = cleanName(folder)
+	target := "/" + path.Join(strings.TrimPrefix(folder, "."), name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		return fmt.Errorf("putting %q: %w", name, fs.ErrInvalid)
+	}
+	words, err := commandWords(orDefault(live.commands.Put, DefaultPut),
+		map[string]string{"{container}": live.container, "{folder}": "/" + strings.TrimPrefix(folder, ".")}, nil)
+	if err != nil {
+		return fmt.Errorf("putting %s: %w", target, err)
+	}
+	putting, cancel := context.WithCancel(ctx)
+	defer cancel()
+	reader, writer := io.Pipe()
+	written := make(chan error, 1)
+	go func() {
+		err := writeOne(writer, name, content, size, modified)
+		if err != nil {
+			// The engine is stopped before the tar ends, so it isn't
+			// taken whole.
+			cancel()
+		}
+		writer.CloseWithError(err)
+		written <- err
+	}()
+	command := exec.CommandContext(putting, words[0], words[1:]...)
+	command.WaitDelay = time.Second
+	command.Stdin = reader
+	var problems bytes.Buffer
+	command.Stderr = &problems
+	err = command.Run()
+	reader.Close()
+	// The engine that stopped reading says why better than the closed
+	// pipe the tar was written to.
+	if writeErr := <-written; writeErr != nil && (err == nil || !errors.Is(writeErr, io.ErrClosedPipe)) {
+		return fmt.Errorf("putting %s: %w", target, writeErr)
+	}
+	if err != nil {
+		return fmt.Errorf("putting %s%s: %w", target, said(problems.String()), err)
+	}
+	return nil
+}
+
+// writeOne writes a tar of one file: its name, mode 0644, size bytes of
+// content, made then; content shorter or longer than size fails.
+func writeOne(writer io.Writer, name string, content io.Reader, size int64, modified time.Time) error {
+	archive := tar.NewWriter(writer)
+	header := &tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o644, Size: size, ModTime: modified, Format: tar.FormatPAX}
+	if err := archive.WriteHeader(header); err != nil {
+		return fmt.Errorf("writing %s's tar: %w", name, err)
+	}
+	if _, err := io.CopyN(archive, content, size); err != nil {
+		return fmt.Errorf("reading %s: %w", name, err)
+	}
+	if extra, _ := io.CopyN(io.Discard, content, 1); extra > 0 {
+		return fmt.Errorf("reading %s: it grew while it was read: %w", name, fs.ErrInvalid)
+	}
+	if err := archive.Close(); err != nil {
+		return fmt.Errorf("writing %s's tar: %w", name, err)
+	}
+	return nil
 }
 
 // copied is a file as the engine's copy writes it.

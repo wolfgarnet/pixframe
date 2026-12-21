@@ -1531,7 +1531,8 @@ for an app made of it or one that has it as a page.
 - **Actions:** `Actions()` for the app's menus and command line: Open
   image…, Open image folder… (a layout's folder), Image details (the
   config as a detail modal: what it runs, environment, labels,
-  history), Open from Docker… when enabled, View the file, Save the file as…, Copy the file's path,
+  history), Open from Docker… when enabled, View the file, Save the file as…,
+  Put a file here… with `PutInto`, Copy the file's path,
   the two views, and Close. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
 - **Running containers:** with `Engine.Containers.Enabled`, Open
@@ -1549,6 +1550,32 @@ for an app made of it or one that has it as a page.
   `ReadAgain`) reads what was read again, what is open and the cursor
   kept. `ShownContainer()`, `Listing()`; `Summary()` and Image details
   say what the container is. Containers have no layers.
+- **One container:** `Engine.Containers.Open` names a container to
+  open at the start (`"godev"`), so an app made for one needn't ask. A
+  kept state of another container is ignored. When it isn't running, a
+  notice says so, and Read the folders again (F5) tries again. Open
+  running container… still picks another.
+- **Containers only:** `ContainersOnly` hides what is for images: Open
+  image…, Open image folder…, Open from Docker…, the layers' two views
+  and the layer column; Image details is Container details, and the
+  side has a container's columns from the start.
+- **Putting a file in:** with `PutInto` listing folders of a running
+  container, Put a file here… (`AskToPut`) asks with `Files` for one
+  file of the machine, and puts it in the folder the cursor is in, or
+  on; `Put(folder, path)` does it without asking for the file. Only in
+  a folder of `PutInto`, or under one, where its links lead: a link in
+  the work folder to `/etc` is refused, saying where it leads. The
+  folder is read again first: a file by the name asks "Replace
+  /work/notes.md in the container?" with the window's question; a
+  folder by it is refused. A container that runs as root (no user, or
+  root or 0) asks before putting: "It will belong to root: the
+  container sets no user." The file goes in as a tar made in Go (its
+  base name, mode 0644, its time) on the input of the container
+  command `put`, `DefaultPut` = `docker cp -a - {container}:{folder}`:
+  `-a` gives it the container's user. Docker replaces a link in the
+  way; it isn't written through. Then the folder is read again and the
+  cursor put on the file. `imagefs.Live.Put` is the engine's part: a
+  file that changes size while it is put fails, the engine stopped.
 - **State:** `State()` is how the user left it: `Source` (none for an
   image from the engine not kept), `UpToLayer`, `OnlyChanged`, `Layer`
   and the files' `tree.State`, or with a container open its name
@@ -1561,9 +1588,10 @@ for an app made of it or one that has it as a page.
   `{"source": "…", "image": "…", "platform": "linux/arm64",
   "upToLayer": true, "onlyChanged": true, "columns": ["name", "size"],
   "tempDir": "…", "maxPreview": 1048576, "start": "home", "root": "/home/dev", "engine": {"enabled": true,
-  "list": "…", "save": "…", "containers": {"enabled": true, "list":
-  "…", "exec": "…", "copy": "…", "inspect": "…"}}, "keepSaved":
-  "…"}`. It takes the app's
+  "list": "…", "save": "…", "containers": {"enabled": true, "open":
+  "godev", "list": "…", "exec": "…", "copy": "…", "inspect": "…",
+  "put": "…"}}, "keepSaved": "…", "putInto": ["/home/dev/work"],
+  "containersOnly": true}`. It takes the app's
   files dialog and command line, gives its `Summary` to the status bar,
   its help keys, and keeps its `State`. `browser.Of(part)` is the
   `*Browser` of a part. `recipes/images` is an app made of it alone.

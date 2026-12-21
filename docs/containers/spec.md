@@ -1,6 +1,6 @@
 # Running containers: their files, browsed live
 
-Status: **done**: all three phases. Phases wait for confirmation.
+Status: **phases 1–4 done**. Phases wait for confirmation.
 
 ## Goal
 The image browser also opens a running container and shows its files
@@ -23,8 +23,9 @@ Podman works as Docker does.
 - Layers in a container. A running container has one merged view;
   `docker container diff` could mark what the container changed over
   its image. See Later.
-- Changing a container: writing files into it, removing them, running
-  a shell in it. Looking only. See Later for putting a file in.
+- Changing a container beyond putting a file in a folder the recipe
+  allows (phase 4): no removing, renaming or making folders, no shell
+  in it.
 - Stopped containers. `exec` needs a running one. See Open questions.
 - Watching folders for changes as they happen. A folder is read again
   when asked (F5), not polled.
@@ -104,6 +105,82 @@ fake engine of the tests (scripts standing for `docker`) answers
 `ps`, `exec`, `cp` and `inspect` from a folder on disk, so the whole
 path is tested without Docker.
 
+### Phase 4: putting files in, one container, containers only
+A dev container where an assistant works is browsed to see what it is
+doing and to take its documents out; a file is also put in, for it to
+work with. The app is made for one container, and has no use for
+images. (Asked for 2026-12-21, for a compose app's dev service.)
+
+**Putting a file in.**
+- **Put a file here…**: the files dialog picks a file on the machine,
+  and it is put in the folder the cursor is in (or on).
+- **Only where the options allow:** `putInto` lists the folders a
+  file may go in, with what is under them; none by default, and then
+  the action isn't offered. A recipe that lets a container's work
+  folder take files, and nothing else, says
+  `"putInto": ["/home/dev/work"]`. (Not a `put` beside the command of
+  that name in `containers`, which says how, not where.)
+- **Links count where they lead:** a folder is allowed by where it is
+  once links on its way are followed, as phase 3 follows them, so a
+  link in the work folder to somewhere else is not a way out of it. A
+  folder that can't be resolved is refused, saying why.
+- **Asked before replacing:** the folder is listed again first; a name
+  already there asks "Replace work/notes.md in the container?" with the
+  window's question. A folder by the name is refused.
+- **Written as the container's user:** the file goes in as a tar of the
+  one file on the command's input, by `docker cp -a - {container}:{folder}`.
+  `-a` gives it the container's configured user; without it the
+  archive's owner is kept, the machine's user ID, which the container's
+  user may not be, and then couldn't change the file. The tar is made
+  in Go, the name its base name, its mode 0644, so nothing in the
+  container is asked to unpack it.
+- **A container with no user** (its image sets no `USER`) runs as
+  root, and `-a` makes the file root's. The question before putting
+  says so: "Put notes.md in /home/dev/work? It will belong to root:
+  the container sets no user." With a user, no question is asked
+  unless a file is replaced. The user is read from `inspect`
+  (`Config.User`), with the mounts.
+- **One file at a time:** the files dialog picks one.
+- **A replaced link isn't written through:** Docker's unpacking is
+  expected to remove a file in the way, a link among them, before it
+  writes; to be confirmed by the test against a real engine, as the
+  fake engine can't show it. If it writes through, putting refuses a
+  name that is a link.
+- **Then** the folder is read again and the cursor put on the file;
+  a failure (a read-only mount, no room) says Docker's words.
+- `put` is a command option like the others: `DefaultPut` is Docker's,
+  `{container}` and `{folder}` replaced; Podman's `podman cp` takes the
+  same form.
+
+**One container.**
+- `containers.open` names a container to open at the start, by name,
+  as compose names it (`godev`), so the app needn't ask. A state of the
+  last run still puts back the folders open; a state naming another
+  container is ignored for this one.
+- Not running: a notice says so ("godev isn't running"), and Read the
+  folders again (F5) tries again. Open running container… is still
+  offered, to pick another.
+
+**Containers only.**
+- `containersOnly: true` hides what is for images: Open image…, Open
+  image folder…, Open from Docker…, the layers' views and their
+  columns. Off by default, so recipes that say nothing don't change.
+
+**Options, together:**
+```json
+{"start": "/home/dev/work", "containersOnly": true,
+ "engine": {"containers": {"enabled": true, "open": "godev",
+   "put": "docker cp -a - {container}:{folder}"}},
+ "putInto": ["/home/dev/work"]}
+```
+
+**Tests:** the fake engine takes `cp -a -` and writes the tar's file
+into its folder, so putting is tested from the action to the listing
+read again: allowed and refused folders, a link out of the allowed
+folder, the question before replacing, a folder in the way. One test
+runs against the real engine when it can be reached, and is skipped
+otherwise: the owner the file gets, and a link in the way replaced.
+
 ## Phases
 - [x] **Phase 1 — The engine.** Listing containers, a folder (GNU find
   and busybox's ls, told apart on the first listing), reading a file,
@@ -111,6 +188,11 @@ path is tested without Docker.
 - [x] **Phase 2 — The browser.** Open running container…, folders
   read as they open, mounts shown and marked, F5, viewing and saving,
   state; the recipe's options; `recipes/images` turns it on; GUIDE.
+- [x] **Phase 4 — Putting files in, one container, containers only.**
+  Put a file here…, limited to `putInto`, links followed, asked
+  before replacing, written as the container's user; `containers.open`;
+  `containersOnly`. Tested with the fake engine, and against a real
+  one where it can be reached; GUIDE.
 - [x] **Phase 3 — Links to folders.** A link to a folder, in an image
   or a container, opens where it points: Enter or a double click moves
   the cursor to the target, opened, and back (Alt+←) returns. The
@@ -180,7 +262,46 @@ path is tested without Docker.
 - Checked on a real container: `bin`, `lib` and `sbin` jump to `/usr/…`
   in 50 to 110 milliseconds, opened, and back.
 
+### Phase 4, as done
+- Putting, as planned. Checked against Docker on this machine: a file
+  put in a container run as 1234:1234 is 1234's, mode 644; a link by
+  the name is replaced and what it pointed to is left as it was; a
+  folder by the name is refused by Docker too ("cannot overwrite
+  directory"). So putting needn't refuse a name that is a link.
+- A container with no user: `-a` keeps the archive's owner then, not
+  root by choice; the tar's owner is 0, so the file is root's, as the
+  question says.
+- Who the container runs as is read with its mounts. When `inspect`
+  fails, the question says the file may be root's, as who it runs as
+  wasn't read. `root` and `0`, with a group or not, count as root.
+- The cursor on a folder puts in that folder; on a file or a link, in
+  the folder it is in. The folder is checked as allowed before the
+  files dialog opens, and again once a file is picked.
+- A file that changes size between being picked and being put, or
+  while it is put, fails, the engine stopped before the tar ends.
+  When the engine stops reading (no such container), its words are
+  said, not the closed pipe.
+- A path is resolved without moving the cursor: going to a path takes
+  `found` in place of going to its row.
+- Containers only renames Image details to Container details, starts
+  the side with a container's columns, ignores `source`, and leaves
+  the layer key out of help.
+- `containers.open`: a container named only is looked for among those
+  running first, so one not running says "godev isn't running: start
+  it, then Read the folders again (F5)" in place of Docker's words.
+- Tests: the fake engine's put unpacks the tar into its folder; the
+  browser is tested from `Put` to the folder read again and the cursor
+  on the file, with allowed, refused and linked folders, both
+  questions, a folder in the way. `TestAFilePutByDocker` runs against
+  Docker where it can be reached (`PIXFRAME_TEST_IMAGE`, ubuntu:24.04
+  by default), skipped otherwise; run under the docker group here.
+
 ## Decisions
+- Putting files in, limited to folders the recipe names; one container
+  opened at the start; images hidden (asked for 2026-12-21, for a dev
+  container's documents).
+- One file at a time, for a start; a container with no user is said so
+  before putting (decided 2026-12-21).
 - A second way in, not instead of `docker save`: listing by `exec`
   can't tell layers apart, which an image's view is for (asked for
   2026-12-21).
@@ -198,10 +319,9 @@ path is tested without Docker.
   container. Wanted?
 
 ## Later
+- Putting several files, or a folder, at once.
 - Marking what the container changed over its image
   (`docker container diff`), signed as a layer's changes are.
-- Putting a file into a container (`docker cp file {container}:{path}`),
-  behind a question.
 - Opening a container's image from the container, to compare.
 
 ## Revision history
@@ -209,3 +329,8 @@ path is tested without Docker.
 - v2 (2026-12-21): phase 1 done.
 - v3 (2026-12-21): phase 2 done.
 - v4 (2026-12-21): phase 3 done.
+- v5 (2026-12-21): phase 4 planned: putting files in, one container,
+  containers only.
+- v6 (2026-12-21): one file at a time; a container with no user said
+  so before putting.
+- v7 (2026-12-21): phase 4 done.

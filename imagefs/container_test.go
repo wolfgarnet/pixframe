@@ -26,7 +26,8 @@ func fakeContainers(t *testing.T, kind string) (Engine, string) {
 	require.NoError(t, imagetest.WriteContainerFiles(root))
 	scripts, err := imagetest.FakeContainers(t.TempDir(), root, kind)
 	require.NoError(t, err)
-	return Engine{ContainerCommands: ContainerCommands{List: scripts.List, Exec: scripts.Exec, Copy: scripts.Copy, Inspect: scripts.Inspect}}, root
+	return Engine{ContainerCommands: ContainerCommands{List: scripts.List, Exec: scripts.Exec, Copy: scripts.Copy, Inspect: scripts.Inspect,
+		Put: scripts.Put}}, root
 }
 
 func TestContainersListed(t *testing.T) {

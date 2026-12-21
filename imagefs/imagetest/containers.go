@@ -10,13 +10,14 @@ import (
 )
 
 // ContainerScripts are commands that stand for an engine's container
-// commands, as imagefs.ContainerCommands takes them: List, Exec, Copy
-// and Inspect.
+// commands, as imagefs.ContainerCommands takes them: List, Exec, Copy,
+// Inspect and Put.
 type ContainerScripts struct {
 	List    string
 	Exec    string
 	Copy    string
 	Inspect string
+	Put     string
 }
 
 // ContainerKinds are the containers the scripts can stand for: "gnu"
@@ -73,8 +74,8 @@ func WriteContainerFiles(root string) error {
 // the files under root, as the container shop-web-1 (compose app shop,
 // service web) of a kind (see ContainerKinds), run as the user shop in
 // /work, with a bind mount at /work and a read-only volume at
-// /root/.cache. A second container,
-// lonely, is listed too.
+// /root/.cache. A second container, lonely, is listed too. Put unpacks
+// a tar into a folder under root, as cp -a - does.
 func FakeContainers(folder string, root string, kind string) (ContainerScripts, error) {
 	execs := map[string]string{
 		"gnu": `container=$1; shift
@@ -134,6 +135,13 @@ END`)
 full="`+root+`$source"
 [ -e "$full" ] || { echo "Error response from daemon: Could not find the file $source in container ${2%%:*}" >&2; exit 1; }
 cd "$(dirname "$full")" && exec tar -chf - "$(basename "$full")"`) + " -L {container}:{path} -"
+	scripts.Put = write("put", `[ "$1" = -a ] && [ "$2" = - ] || { echo "put: as cp -a - container:folder" >&2; exit 2; }
+container=${3%%:*}
+[ "$container" = shop-web-1 ] || { echo "Error response from daemon: No such container: $container" >&2; exit 1; }
+folder=${3#*:}
+full="`+root+`$folder"
+[ -d "$full" ] || { echo "Error response from daemon: Could not find the file $folder in container $container" >&2; exit 1; }
+exec tar -xf - -C "$full"`) + " -a - {container}:{folder}"
 	scripts.Inspect = write("inspect", `cat <<'END'
 [{"Name":"/shop-web-1","Config":{"User":"shop","WorkingDir":"/work"},"Mounts":[
  {"Type":"bind","Source":"/home/me/shop","Destination":"/work","RW":true},

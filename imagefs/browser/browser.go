@@ -86,19 +86,31 @@ type Options struct {
 	// can be gone to. An image or container without it isn't opened. The
 	// whole of it by default.
 	Root string `json:"root,omitempty"`
+	// PutInto are the folders of a running container a file may be put
+	// in, with what is under them, as "/home/dev/work"; a folder counts
+	// where the links on its way lead. None by default, and then Put a
+	// file here… isn't offered.
+	PutInto []string `json:"putInto,omitempty"`
+	// ContainersOnly hides what is for images: opening one, the layers'
+	// views and the layer column. Off by default.
+	ContainersOnly bool `json:"containersOnly,omitempty"`
 }
 
 // columns are the options' columns, the name first, unknown names left
-// out.
+// out; with ContainersOnly, the layer's too.
 func (options Options) columns() []string {
-	if len(options.Columns) == 0 {
-		return AllColumns
+	asked := options.Columns
+	if len(asked) == 0 {
+		asked = AllColumns
 	}
 	shown := []string{ColumnName}
-	for _, name := range options.Columns {
+	for _, name := range asked {
 		if name != ColumnName && slices.Contains(AllColumns, name) && !slices.Contains(shown, name) {
 			shown = append(shown, name)
 		}
+	}
+	if options.ContainersOnly {
+		shown = slices.DeleteFunc(shown, func(name string) bool { return name == ColumnLayer })
 	}
 	return shown
 }
@@ -149,6 +161,11 @@ type Browser struct {
 	// top is the path of the folder shown, Root with the links on the
 	// way followed: "" for the whole.
 	top string
+	// ask asks a question, and runs yes on yes: the window's, once
+	// registered.
+	ask func(question widgets.Question, yes func())
+	// putFrom is the folder the last file put in was picked from.
+	putFrom string
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -156,6 +173,9 @@ type Browser struct {
 func New(kit widgets.Kit, options Options) *Browser {
 	browser := &Browser{options: options, kit: kit, layer: -1}
 	browser.layers = tree.New(kit, layerColumns)
+	if options.ContainersOnly {
+		browser.layers.SetColumns(containerColumns)
+	}
 	browser.layers.OnCursor = browser.pickLayer
 	browser.layers.OnActivate = browser.activateSide
 	browser.files = tree.New(kit, fileColumns(options.columns()))
@@ -199,10 +219,23 @@ func (browser *Browser) Register(window *pixframe.Window) {
 	browser.details.Register(window)
 	browser.viewer.register(window)
 	window.AddPoll(browser.poll)
+	if browser.ask == nil {
+		browser.ask = window.Ask
+	}
+	open := browser.options.Engine.Containers.Open
+	if !browser.options.Engine.Containers.Enabled {
+		open = ""
+	}
 	switch {
+	case open != "":
+		// The one container: a state of another is for that one.
+		if browser.pending != nil && browser.pending.Container != open {
+			browser.pending = nil
+		}
+		browser.OpenContainer(imagefs.Container{Name: open})
 	case browser.pending != nil && browser.pending.Container != "":
 		browser.OpenContainer(imagefs.Container{Name: browser.pending.Container})
-	case browser.options.Source != "":
+	case browser.options.Source != "" && !browser.options.ContainersOnly:
 		browser.Open(browser.options.Source)
 	}
 }
@@ -229,28 +262,42 @@ func (browser *Browser) FilesTree() *tree.Tree { return browser.files }
 // Actions are what the browser does, for the app's menus and command
 // line. Opening asks with Files: set it before they run.
 func (browser *Browser) Actions() []pixframe.Action {
-	actions := []pixframe.Action{
-		{Name: "Open image…", Run: browser.AskForFile},
-		{Name: "Open image folder…", Run: browser.AskForFolder},
+	images := !browser.options.ContainersOnly
+	var actions []pixframe.Action
+	if images {
+		actions = append(actions,
+			pixframe.Action{Name: "Open image…", Run: browser.AskForFile},
+			pixframe.Action{Name: "Open image folder…", Run: browser.AskForFolder})
 	}
-	if browser.options.Engine.Enabled {
+	if images && browser.options.Engine.Enabled {
 		actions = append(actions, pixframe.Action{Name: "Open from Docker…", Run: browser.AskForLocal})
 	}
-	if browser.options.Engine.Containers.Enabled {
+	containers := browser.options.Engine.Containers.Enabled
+	if containers {
 		actions = append(actions,
 			pixframe.Action{Name: "Open running container…", Run: browser.AskForContainer},
 			pixframe.Action{Name: "Read the folders again", Key: "f5", Run: browser.ReadAgain})
 	}
-	return append(actions, []pixframe.Action{
-		{Name: "Image details", Run: browser.ShowDetails},
-		{Name: "View the file", Run: browser.ViewFile},
-		{Name: "Save the file as…", Run: browser.SaveFile},
-		{Name: "Copy the file's path", Run: browser.CopyPath},
-		{Name: "Back", Key: "alt+left", Run: browser.Back},
-		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
-		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
-		{Name: "Close", Run: browser.Close},
-	}...)
+	details := "Image details"
+	if !images {
+		details = "Container details"
+	}
+	actions = append(actions,
+		pixframe.Action{Name: details, Run: browser.ShowDetails},
+		pixframe.Action{Name: "View the file", Run: browser.ViewFile},
+		pixframe.Action{Name: "Save the file as…", Run: browser.SaveFile})
+	if containers && len(browser.options.PutInto) > 0 {
+		actions = append(actions, pixframe.Action{Name: "Put a file here…", Run: browser.AskToPut})
+	}
+	actions = append(actions,
+		pixframe.Action{Name: "Copy the file's path", Run: browser.CopyPath},
+		pixframe.Action{Name: "Back", Key: "alt+left", Run: browser.Back})
+	if images {
+		actions = append(actions,
+			pixframe.Action{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
+			pixframe.Action{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }})
+	}
+	return append(actions, pixframe.Action{Name: "Close", Run: browser.Close})
 }
 
 // AskForFile asks for an image archive with the files dialog, and opens

@@ -21,6 +21,9 @@ type going struct {
 	// missing is told why the path can't be gone to: it isn't there, or
 	// is outside the folder shown.
 	missing func(why string)
+	// found, when set, is told the node come to, nil when the path isn't
+	// there, in place of going to its row: a path only resolved.
+	found func(node *imagefs.Node)
 }
 
 // splitPath is a path's names, none for the root.

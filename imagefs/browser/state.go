@@ -46,11 +46,19 @@ func (browser *Browser) State() State {
 // SetState puts the browser as a State has it. Its image is opened, now
 // if the browser is registered, else when it is, and the layer and the
 // files are put as they were once it is read; with none, the image shown
-// is closed.
+// is closed. With a container the options open, a state of another is
+// ignored.
 func (browser *Browser) SetState(state State) {
 	browser.options.UpToLayer = state.UpToLayer
 	browser.options.OnlyChanged = state.OnlyChanged
 	browser.options.Source = state.Source
+	if open := browser.options.Engine.Containers.Open; open != "" && browser.options.Engine.Containers.Enabled {
+		// The one container: a state of another, or of an image, is
+		// ignored.
+		if state.Container != open {
+			return
+		}
+	}
 	if state.Container != "" && browser.options.Engine.Containers.Enabled {
 		browser.pending = &state
 		if browser.window != nil {
@@ -84,10 +92,14 @@ func (browser *Browser) applyPending(path string) bool {
 	return true
 }
 
-// HelpKeys are the browser's keys, for the app's help page.
+// HelpKeys are the browser's keys, for the app's help page; with
+// ContainersOnly, not the layers'.
 func (browser *Browser) HelpKeys() []help.Key {
-	return []help.Key{
-		{Key: "a layer, on the left", Does: "its own files, marked + ~ −; All layers: the image"},
+	var keys []help.Key
+	if !browser.options.ContainersOnly {
+		keys = append(keys, help.Key{Key: "a layer, on the left", Does: "its own files, marked + ~ −; All layers: the image"})
+	}
+	return append(keys, []help.Key{
 		{Key: "→ ← * and a letter", Does: "in the files: open, fold, open all, jump by name"},
 		{Key: "/", Does: "filter the files by name"},
 		{Key: "enter on a file", Does: "its contents: text by lines, or hex"},
@@ -96,5 +108,5 @@ func (browser *Browser) HelpKeys() []help.Key {
 		{Key: "esc", Does: "close the file, or stop an image opening"},
 		{Key: "enter on a mount, on the left", Does: "in a container: go to its folder"},
 		{Key: "f5", Does: "in a container: read its open folders again"},
-	}
+	}...)
 }

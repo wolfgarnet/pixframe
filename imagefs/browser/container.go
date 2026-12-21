@@ -26,6 +26,10 @@ import (
 type Containers struct {
 	// Enabled offers "Open running container…"; off by default.
 	Enabled bool `json:"enabled,omitempty"`
+	// Open is a container to open at the start, by its name, as
+	// "godev": the app made for one needn't ask. Read the folders again
+	// tries again when it isn't running. None by default.
+	Open string `json:"open,omitempty"`
 	imagefs.ContainerCommands
 }
 
@@ -34,7 +38,11 @@ type live struct {
 	files     *imagefs.Live
 	container imagefs.Container
 	mounts    []imagefs.Mount
-	root      *imagefs.Node
+	// user is who the container runs as, "" for root; userRead says
+	// whether the engine said.
+	user     string
+	userRead bool
+	root     *imagefs.Node
 	// listed are the folders read; failed says why one couldn't be.
 	listed map[*imagefs.Node]bool
 	failed map[*imagefs.Node]string
@@ -156,12 +164,15 @@ func (browser *Browser) OpenContainer(container imagefs.Container) {
 	browser.start("Opening "+container.Label(), name, func(ctx context.Context, started *job) func() {
 		if container.Image == "" {
 			// Named only, as from a state kept: the rest as listed.
-			if running, err := engine.Containers(ctx); err == nil {
-				for _, listed := range running {
-					if listed.Name == name || listed.ID == name {
-						container = listed
-					}
+			running, err := engine.Containers(ctx)
+			found := false
+			for _, listed := range running {
+				if listed.Name == name || listed.ID == name {
+					container, found = listed, true
 				}
+			}
+			if err == nil && !found {
+				return func() { browser.notRunning(name) }
 			}
 		}
 		inspected, mountsErr := files.Inspect(ctx)
@@ -180,6 +191,7 @@ func (browser *Browser) OpenContainer(container imagefs.Container) {
 			}
 			browser.show(nil)
 			shown := &live{files: files, container: container, mounts: mounts, root: imagefs.LiveRoot(),
+				user: inspected.User, userRead: mountsErr == nil,
 				listed: map[*imagefs.Node]bool{}, failed: map[*imagefs.Node]string{}, results: make(chan listing, 1)}
 			shown.ctx, shown.cancel = context.WithCancel(context.Background())
 			if err != nil {
@@ -209,7 +221,19 @@ func (browser *Browser) closeContainer() {
 	}
 	browser.live.cancel()
 	browser.live = nil
-	browser.layers.SetColumns(layerColumns)
+	if !browser.options.ContainersOnly {
+		browser.layers.SetColumns(layerColumns)
+	}
+}
+
+// notRunning says a container named to open isn't running; for the one
+// the options open, how to try again.
+func (browser *Browser) notRunning(name string) {
+	if name == browser.options.Engine.Containers.Open {
+		browser.problem(name + " isn't running: start it, then Read the folders again (F5)")
+		return
+	}
+	browser.problem("Not opened: " + name + " isn't running")
 }
 
 // containerRows are the container, then its mounts.
@@ -295,6 +319,10 @@ func (browser *Browser) continueGoing() {
 		}
 	}
 	shown.going = nil
+	if going.found != nil {
+		going.found(arrived)
+		return
+	}
 	browser.arrive(going, arrived)
 }
 
@@ -362,6 +390,9 @@ func (browser *Browser) Listing() bool {
 func (browser *Browser) ReadAgain() {
 	shown := browser.live
 	if shown == nil {
+		if open := browser.options.Engine.Containers.Open; open != "" && browser.options.Engine.Containers.Enabled && !browser.Busy() {
+			browser.OpenContainer(imagefs.Container{Name: open})
+		}
 		return
 	}
 	state := browser.files.State()
