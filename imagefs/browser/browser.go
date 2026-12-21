@@ -75,6 +75,17 @@ type Options struct {
 	// temporary file, removed once the image is closed. In a recipe, a
 	// leading ~ is the home folder.
 	KeepSaved string `json:"keepSaved,omitempty"`
+	// Start is the folder the files start in, opened with the cursor on
+	// it, when an image or container opens with no state of the last run
+	// to put back: "home" (the default) is the home of the user it runs
+	// as, else of its only regular user, else root's; "workdir" is the
+	// folder it runs in; "/" is the root; any other path is that path.
+	Start string `json:"start,omitempty"`
+	// Root is the one folder of an image or container shown, as
+	// "/home/dev": the files are what is in it, and nothing above it
+	// can be gone to. An image or container without it isn't opened. The
+	// whole of it by default.
+	Root string `json:"root,omitempty"`
 }
 
 // columns are the options' columns, the name first, unknown names left
@@ -135,6 +146,9 @@ type Browser struct {
 	live *live
 	// back are the links followed, the last last, for Back.
 	back []string
+	// top is the path of the folder shown, Root with the links on the
+	// way followed: "" for the whole.
+	top string
 }
 
 // New makes a browser with options; with a Source, Register starts to

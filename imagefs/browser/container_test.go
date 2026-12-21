@@ -17,14 +17,14 @@ import (
 
 // containerBrowser is a browser whose engine is scripts standing for
 // docker over a folder, of a kind (see imagetest.ContainerKinds); and
-// that folder.
+// that folder. Its files start at the root.
 func containerBrowser(t *testing.T, kind string) (*Browser, string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "root")
 	require.NoError(t, imagetest.WriteContainerFiles(root))
 	scripts, err := imagetest.FakeContainers(t.TempDir(), root, kind)
 	require.NoError(t, err)
-	browser := localBrowser(t, Options{Engine: Engine{Containers: Containers{Enabled: true, ContainerCommands: imagefs.ContainerCommands{
+	browser := localBrowser(t, Options{Start: "/", Engine: Engine{Containers: Containers{Enabled: true, ContainerCommands: imagefs.ContainerCommands{
 		List: scripts.List, Exec: scripts.Exec, Copy: scripts.Copy, Inspect: scripts.Inspect}}}})
 	browser.files.SetLocation(stdimage.Rect(0, 0, 800, 600))
 	return browser, root
@@ -66,7 +66,7 @@ func TestAContainerOpened(t *testing.T) {
 	assert.Contains(t, actionNames(browser), "Open running container…")
 	openShop(t, browser)
 	assert.Equal(t, "shop/web · shop:1.0 · Up 2 hours · 2 mounts", browser.Summary())
-	assert.Equal(t, []string{" etc/", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()), "folders first; a mount signed")
+	assert.Equal(t, []string{" etc/", " home/", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()), "folders first; a mount signed")
 
 	side := browser.layers.Rows()
 	require.Len(t, side, 3)
@@ -79,7 +79,7 @@ func TestAContainerOpened(t *testing.T) {
 	browser.files.Open(etc, true)
 	assert.Equal(t, "Reading…", etc.Children[0].Cells[0].Text, "while it is read")
 	settle(t, browser)
-	assert.Equal(t, []string{" etc/", "   hosts", "   motd", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()))
+	assert.Equal(t, []string{" etc/", "   hosts", "   motd", "   passwd", " home/", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()))
 	browser.files.SetCursor(rowAt(t, browser, "etc", "hosts"))
 	assert.Equal(t, "/etc/hosts  ·  9 B  ·  -rw-r--r--  ·  "+owner(rowAt(t, browser, "etc", "hosts").Value.(*imagefs.Node).Entry), browser.footText())
 
@@ -119,7 +119,7 @@ func TestAMountGoneTo(t *testing.T) {
 	assert.Equal(t, "work/", cursor.Cells[0].Text)
 	assert.True(t, browser.files.Opened(cursor))
 	assert.Contains(t, browser.footText(), "mounted: bind from /home/me/shop")
-	assert.Equal(t, "   notes with spaces.txt", shown(browser.files.Shown())[4])
+	assert.Equal(t, "   notes with spaces.txt", shown(browser.files.Shown())[5])
 }
 
 func TestReadAgain(t *testing.T) {
@@ -133,7 +133,7 @@ func TestReadAgain(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(root, "etc/hosts")))
 	browser.ReadAgain()
 	settle(t, browser)
-	assert.Equal(t, []string{" etc/", "   issue", "   motd", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()))
+	assert.Equal(t, []string{" etc/", "   issue", "   motd", "   passwd", " home/", " srv/", " usr/", "↔work/", " bin"}, shown(browser.files.Shown()))
 	assert.Equal(t, "motd", browser.files.Cursor().Cells[0].Text, "the cursor kept")
 }
 

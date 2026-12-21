@@ -1441,7 +1441,8 @@ engine, for an app that shows or checks what is inside one. No window:
   platforms go under one index. `Script(folder, name, body)` writes a
   shell script and gives the command that runs it: an engine in tests.
   `WriteContainerFiles(root)` and `FakeContainers(folder, root, kind)`
-  stand for docker over a folder, a container's files: its commands as
+  stand for docker over a folder, a container's files, run as the user
+  shop in /work: its commands as
   `ContainerScripts`, as GNU, busybox, an older busybox or a distroless
   container would answer them (`ContainerKinds`).
 
@@ -1490,6 +1491,23 @@ for an app made of it or one that has it as a page.
   without the engine; a new build of a tag takes the place of the one
   kept before. In a recipe, a leading `~` is the home folder. `ListLocal(listed)` lists for an app that asks
   its own way. A failure is a notice with what the engine said.
+- **One folder shown:** `Options.Root` (`"/home/dev"`) shows only
+  that folder of an image or container: its files are the tree's top,
+  the links on the way to it followed. Paths stay whole, in the foot,
+  when copied and saved. Nothing above it is gone to: a link, a mount
+  or a reveal outside says so. The side lists only the mounts in it. An
+  image or container without it isn't opened; a layer's own files
+  without it show nothing.
+- **Where it starts:** `Options.Start` is the folder the files start
+  in, opened with the cursor on it, when an image or container opens
+  with no state of the last run to put back: `"home"` (the default),
+  the home of the user it runs as (its config's `User`, by its
+  `/etc/passwd`), else, for root or none, its only regular user's (IDs
+  1000 up), else root's; `"workdir"`, the folder it runs in; `"/"`, the
+  root; any other path, that path. One that isn't there leaves the
+  root, as does one outside `Root`. `imagefs.HomeFolder(passwd, user)`
+  is the lookup; `Live.Inspect` gives a container's user, folder and
+  mounts.
 - **Links:** Enter or a double click on a link to a folder goes where
   it points, as the container resolves it (a relative target from the
   link's folder, the links on the way followed, as many as Linux
@@ -1542,7 +1560,7 @@ for an app made of it or one that has it as a page.
   (`browser.Recipe()`, `browser.Kind`), its options `Options` as JSON:
   `{"source": "…", "image": "…", "platform": "linux/arm64",
   "upToLayer": true, "onlyChanged": true, "columns": ["name", "size"],
-  "tempDir": "…", "maxPreview": 1048576, "engine": {"enabled": true,
+  "tempDir": "…", "maxPreview": 1048576, "start": "home", "root": "/home/dev", "engine": {"enabled": true,
   "list": "…", "save": "…", "containers": {"enabled": true, "list":
   "…", "exec": "…", "copy": "…", "inspect": "…"}}, "keepSaved":
   "…"}`. It takes the app's

@@ -55,7 +55,7 @@ func TestAFolderListedByFind(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Path)
 	}
-	assert.Equal(t, []string{"bin", "etc", "srv", "usr", "work"}, names)
+	assert.Equal(t, []string{"bin", "etc", "home", "srv", "usr", "work"}, names)
 	assert.Equal(t, Symlink, entries[0].Kind)
 	assert.Equal(t, "usr/bin", entries[0].Target)
 	assert.Equal(t, Folder, entries[1].Kind)
@@ -147,6 +147,15 @@ func TestAFileRead(t *testing.T) {
 	assert.ErrorContains(t, err, "Could not find the file /etc/nothing")
 	_, _, err = live.Read(context.Background(), "etc")
 	assert.ErrorContains(t, err, "it is a folder")
+}
+
+func TestInspected(t *testing.T) {
+	engine, _ := fakeContainers(t, "gnu")
+	inspected, err := engine.Live("shop-web-1").Inspect(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "shop", inspected.User)
+	assert.Equal(t, "/work", inspected.WorkingDir)
+	assert.Len(t, inspected.Mounts, 2)
 }
 
 func TestMounts(t *testing.T) {

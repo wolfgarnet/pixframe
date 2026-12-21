@@ -84,13 +84,34 @@ func (browser *Browser) view() *imagefs.Node {
 	return image.Layers[browser.layer].Files()
 }
 
-// fileRows are the rows at the root of the view.
+// fileRows are the rows at the root of the view: of the folder shown.
 func (browser *Browser) fileRows() []*tree.Row {
-	root := browser.view()
-	if root == nil {
+	top := browser.shownRoot()
+	if top == nil {
 		return nil
 	}
-	return browser.childRows(&tree.Row{Value: root})
+	return browser.childRows(&tree.Row{Value: top})
+}
+
+// shownRoot is the folder the files show, in the view: nil when the
+// layer picked hasn't it.
+func (browser *Browser) shownRoot() *imagefs.Node {
+	root := browser.view()
+	if root == nil || browser.top == "" {
+		return root
+	}
+	return root.Lookup(browser.top)
+}
+
+// inside is a path's names from the folder shown, none for the folder
+// itself, and whether it is in it at all.
+func (browser *Browser) inside(name string) ([]string, bool) {
+	names := splitPath(name)
+	top := splitPath(browser.top)
+	if len(names) < len(top) || !slices.Equal(names[:len(top)], top) {
+		return nil, false
+	}
+	return names[len(top):], true
 }
 
 // childRows are a folder's children as rows, each folder's made when it

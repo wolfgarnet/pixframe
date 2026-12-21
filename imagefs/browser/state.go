@@ -72,15 +72,16 @@ func (browser *Browser) SetState(state State) {
 
 // applyPending puts the state given for an image, once it is open. An
 // image other than the one it was for drops it.
-func (browser *Browser) applyPending(path string) {
+func (browser *Browser) applyPending(path string) bool {
 	pending := browser.pending
 	browser.pending = nil
 	if pending == nil || pending.Source != path {
-		return
+		return false
 	}
 	browser.PickLayer(pending.Layer)
 	browser.files.SetState(pending.Files)
 	browser.foot.Label = browser.footText()
+	return true
 }
 
 // HelpKeys are the browser's keys, for the app's help page.

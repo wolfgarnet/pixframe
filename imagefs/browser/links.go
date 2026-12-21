@@ -18,8 +18,9 @@ type going struct {
 	path   string
 	follow bool
 	there  func(node *imagefs.Node, row *tree.Row)
-	// missing is told when the path isn't there.
-	missing func()
+	// missing is told why the path can't be gone to: it isn't there, or
+	// is outside the folder shown.
+	missing func(why string)
 }
 
 // splitPath is a path's names, none for the root.
@@ -45,10 +46,10 @@ func linkTarget(entry *imagefs.Entry) string {
 // last too with follow), and does there what there says with its node
 // and row. In a container the folders on the way are read first.
 func (browser *Browser) goTo(name string, follow bool, there func(node *imagefs.Node, row *tree.Row)) {
-	browser.goToOr(name, follow, there, func() { browser.problem("/" + strings.Join(splitPath(name), "/") + " isn't there") })
+	browser.goToOr(name, follow, there, func(why string) { browser.problem("/" + strings.Join(splitPath(name), "/") + " " + why) })
 }
 
-func (browser *Browser) goToOr(name string, follow bool, there func(node *imagefs.Node, row *tree.Row), missing func()) {
+func (browser *Browser) goToOr(name string, follow bool, there func(node *imagefs.Node, row *tree.Row), missing func(why string)) {
 	going := &going{path: name, follow: follow, there: there, missing: missing}
 	if browser.live != nil {
 		browser.live.going = going
@@ -93,12 +94,25 @@ func resolvedParent(image *imagefs.Image, root *imagefs.Node, name string) strin
 // in the files, opening the folders on the way.
 func (browser *Browser) arrive(going *going, node *imagefs.Node) {
 	if node == nil {
-		going.missing()
+		going.missing("isn't there")
 		return
 	}
-	row := browser.files.Find(splitPath(node.Path()))
+	names, inside := browser.inside(node.Path())
+	if !inside {
+		going.missing("is outside /" + browser.top + ", the folder shown")
+		return
+	}
+	if len(names) == 0 {
+		// The folder shown: its first file, as there is no row for it.
+		if rows := browser.files.Rows(); len(rows) > 0 {
+			browser.files.SetCursor(rows[0])
+		}
+		browser.foot.Label = browser.footText()
+		return
+	}
+	row := browser.files.Find(names)
 	if row == nil {
-		going.missing()
+		going.missing("isn't there")
 		return
 	}
 	going.there(node, row)
@@ -117,13 +131,12 @@ func (browser *Browser) followLink(link *imagefs.Node) {
 		browser.back = append(browser.back, from)
 		browser.files.SetCursor(row)
 		browser.files.Open(row, true)
-	}, func() {
-		where := "isn't there"
-		if browser.image != nil && browser.layer >= 0 && !browser.options.UpToLayer {
+	}, func(why string) {
+		if why == "isn't there" && browser.image != nil && browser.layer >= 0 && !browser.options.UpToLayer {
 			// A layer's own files hold only what it changed.
-			where = "isn't in this layer: All layers, or the image up to the layer, has what is below"
+			why = "isn't in this layer: All layers, or the image up to the layer, has what is below"
 		}
-		browser.problem("/" + from + " is a link to " + link.Entry.Target + ", which " + where)
+		browser.problem("/" + from + " is a link to " + link.Entry.Target + ", which " + why)
 	})
 }
 

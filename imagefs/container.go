@@ -597,9 +597,24 @@ func (file *copied) Close() error {
 	return nil
 }
 
-// inspected is what the engine's inspect says of a container that is
-// read here.
+// Inspected is what the engine says of a container that is read here:
+// who it runs as, where, and what is mounted into it.
+type Inspected struct {
+	// User is who the container runs as, and so who exec runs as: a
+	// name or a number, maybe with ":group"; "" for root.
+	User string
+	// WorkingDir is the folder exec starts in, "" for the root.
+	WorkingDir string
+	// Mounts are by where they are in the container.
+	Mounts []Mount
+}
+
+// inspected is inspect's JSON, what is read of it.
 type inspected struct {
+	Config struct {
+		User       string
+		WorkingDir string
+	}
 	Mounts []struct {
 		Type        string
 		Source      string
@@ -608,25 +623,32 @@ type inspected struct {
 	}
 }
 
-// Mounts are the folders mounted into the container, by where they are
-// in it.
-func (live *Live) Mounts(ctx context.Context) ([]Mount, error) {
+// Inspect says who the container runs as, where, and its mounts.
+func (live *Live) Inspect(ctx context.Context) (Inspected, error) {
 	output, problems, err := run(ctx, orDefault(live.commands.Inspect, DefaultInspect),
 		map[string]string{"{container}": live.container}, nil)
 	if err != nil {
-		return nil, fmt.Errorf("inspecting %s%s: %w", live.container, said(problems), err)
+		return Inspected{}, fmt.Errorf("inspecting %s%s: %w", live.container, said(problems), err)
 	}
 	var all []inspected
 	if err := json.Unmarshal(output, &all); err != nil {
-		return nil, fmt.Errorf("inspecting %s: %w", live.container, err)
+		return Inspected{}, fmt.Errorf("inspecting %s: %w", live.container, err)
 	}
-	var mounts []Mount
+	var result Inspected
 	for _, one := range all {
+		result.User, result.WorkingDir = one.Config.User, one.Config.WorkingDir
 		for _, mount := range one.Mounts {
-			mounts = append(mounts, Mount{Destination: cleanName(mount.Destination), Source: mount.Source,
+			result.Mounts = append(result.Mounts, Mount{Destination: cleanName(mount.Destination), Source: mount.Source,
 				Kind: mount.Type, ReadOnly: !mount.RW})
 		}
 	}
-	slices.SortFunc(mounts, func(left Mount, right Mount) int { return strings.Compare(left.Destination, right.Destination) })
-	return mounts, nil
+	slices.SortFunc(result.Mounts, func(left Mount, right Mount) int { return strings.Compare(left.Destination, right.Destination) })
+	return result, nil
+}
+
+// Mounts are the folders mounted into the container, by where they are
+// in it.
+func (live *Live) Mounts(ctx context.Context) ([]Mount, error) {
+	result, err := live.Inspect(ctx)
+	return result.Mounts, err
 }

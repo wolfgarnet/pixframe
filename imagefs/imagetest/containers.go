@@ -25,13 +25,17 @@ type ContainerScripts struct {
 // "distroless" (neither find nor ls).
 var ContainerKinds = []string{"gnu", "busybox", "old busybox", "distroless"}
 
-// WriteContainerFiles writes a container's files under root: etc/hosts
-// and etc/motd, work/notes with spaces.txt, usr/bin/tool, an empty srv
-// and bin, a link to usr/bin; each made 2026-12-14 16:56:12 UTC.
+// WriteContainerFiles writes a container's files under root: etc/hosts,
+// etc/motd and etc/passwd (root, and shop at /home/shop), the user's
+// home/shop/.profile, work/notes with spaces.txt, usr/bin/tool, an
+// empty srv and bin, a link to usr/bin; each made 2026-12-14 16:56:12
+// UTC.
 func WriteContainerFiles(root string) error {
 	for name, content := range map[string]string{
 		"etc/hosts":                  "localhost",
 		"etc/motd":                   "welcome",
+		"etc/passwd":                 "root:x:0:0:root:/root:/bin/sh\nshop:x:1000:1000::/home/shop:/bin/sh\n",
+		"home/shop/.profile":         "export PATH",
 		"work/notes with spaces.txt": "notes",
 		"usr/bin/tool":               "#!/bin/sh",
 	} {
@@ -67,8 +71,9 @@ func WriteContainerFiles(root string) error {
 
 // FakeContainers writes scripts into folder that stand for docker over
 // the files under root, as the container shop-web-1 (compose app shop,
-// service web) of a kind (see ContainerKinds), with a bind mount at
-// /work and a read-only volume at /root/.cache. A second container,
+// service web) of a kind (see ContainerKinds), run as the user shop in
+// /work, with a bind mount at /work and a read-only volume at
+// /root/.cache. A second container,
 // lonely, is listed too.
 func FakeContainers(folder string, root string, kind string) (ContainerScripts, error) {
 	execs := map[string]string{
@@ -130,7 +135,7 @@ full="`+root+`$source"
 [ -e "$full" ] || { echo "Error response from daemon: Could not find the file $source in container ${2%%:*}" >&2; exit 1; }
 cd "$(dirname "$full")" && exec tar -chf - "$(basename "$full")"`) + " -L {container}:{path} -"
 	scripts.Inspect = write("inspect", `cat <<'END'
-[{"Name":"/shop-web-1","Mounts":[
+[{"Name":"/shop-web-1","Config":{"User":"shop","WorkingDir":"/work"},"Mounts":[
  {"Type":"bind","Source":"/home/me/shop","Destination":"/work","RW":true},
  {"Type":"volume","Source":"/var/lib/docker/volumes/cache/_data","Destination":"/root/.cache/","RW":false}]}]
 END`)

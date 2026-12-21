@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"io/fs"
 	"path/filepath"
 	"sync/atomic"
 
@@ -111,9 +112,21 @@ func (browser *Browser) Open(path string) {
 				browser.problem("Not opened: " + err.Error())
 				return
 			}
+			top, rootErr := rootOf(image, browser.options.Root)
+			if rootErr != nil {
+				image.Close()
+				browser.problem("Not opened: " + rootErr.Error())
+				return
+			}
 			browser.source = path
+			browser.top = top
 			browser.show(image)
-			browser.applyPending(path)
+			if !browser.applyPending(path) {
+				browser.startIn(browser.startFolder(image.Config.User, image.Config.WorkingDir, func() []byte {
+					passwd, _ := fs.ReadFile(image.FS(), "etc/passwd")
+					return passwd
+				}))
+			}
 		}
 	})
 }

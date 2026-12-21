@@ -164,10 +164,14 @@ func (browser *Browser) OpenContainer(container imagefs.Container) {
 				}
 			}
 		}
-		mounts, mountsErr := files.Mounts(ctx)
-		entries, err := files.List(ctx, "/")
+		inspected, mountsErr := files.Inspect(ctx)
+		mounts := inspected.Mounts
+		start := browser.startFolder(inspected.User, inspected.WorkingDir, func() []byte {
+			return readSmall(ctx, files, "etc/passwd")
+		})
+		top, listings, err := listedTo(ctx, files, browser.options.Root)
 		return func() {
-			if err != nil && !errors.Is(err, imagefs.ErrNoLister) {
+			if err != nil && (!errors.Is(err, imagefs.ErrNoLister) || browser.options.Root != "") {
 				browser.problem("Not opened: " + err.Error())
 				return
 			}
@@ -180,15 +184,20 @@ func (browser *Browser) OpenContainer(container imagefs.Container) {
 			shown.ctx, shown.cancel = context.WithCancel(context.Background())
 			if err != nil {
 				shown.failed[shown.root] = err.Error()
-			} else {
-				shown.root.SetChildren(entries)
-				shown.listed[shown.root] = true
+			}
+			for _, listed := range listings {
+				node := shown.root.Lookup(listed.folder)
+				node.SetChildren(listed.entries)
+				shown.listed[node] = true
 			}
 			browser.live = shown
+			browser.top = top
 			browser.layers.SetColumns(containerColumns)
-			browser.layers.SetRows(containerRows(container, mounts))
+			browser.layers.SetRows(containerRows(container, mountsIn(mounts, top)))
 			browser.showFiles()
-			browser.applyPendingContainer(name)
+			if !browser.applyPendingContainer(name) {
+				browser.startIn(start)
+			}
 		}
 	})
 }
@@ -516,14 +525,15 @@ func (browser *Browser) liveFootText() string {
 
 // applyPendingContainer puts the state given for a container once it is
 // open; the folders it has open are read, and put back as they come.
-func (browser *Browser) applyPendingContainer(name string) {
+func (browser *Browser) applyPendingContainer(name string) bool {
 	pending := browser.pending
 	browser.pending = nil
 	if pending == nil || pending.Container != name || browser.live == nil {
-		return
+		return false
 	}
 	state := pending.Files
 	browser.live.restoring = &state
 	browser.files.SetState(state)
 	browser.foot.Label = browser.footText()
+	return true
 }
