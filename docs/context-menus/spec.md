@@ -1,6 +1,6 @@
 # Context menus: actions on what was right-clicked
 
-Status: **phase 1 done; phase 2 planned**. Phases wait for confirmation.
+Status: **phases 1–2 done**. Phases wait for confirmation.
 
 ## Goal
 A right click on a row opens a small menu beside the mouse, with what
@@ -115,7 +115,7 @@ container's browser.)
 - [x] **Phase 1 — The pop-up and right clicks.** `menu.Popup`, the
   bar's lists shared; `OnContext` on `tree` and `table`, the Menu key
   and Shift+F10. Tested; GUIDE.
-- [ ] **Phase 2 — In recipes.** `Action.Applies`; `context` in the
+- [x] **Phase 2 — In recipes.** `Action.Applies`; `context` in the
   recipe, items that don't apply left out; `recipe.Contextual`; the
   image browser's files, its actions saying where they apply, and the
   sourced table; check, schema, describe; the example. Tested; GUIDE.
@@ -139,6 +139,26 @@ container's browser.)
 - The example's context menu waits for phase 2, where a recipe fills
   it.
 
+### Phase 2, as done
+- `Action.Applies`, and `Applicable()` that reads nil as yes.
+- The recipe's `context` is checked with the recipe (a part not there
+  or given two, no actions, another part's action) and when the app is
+  built (an action the part hasn't, a part that isn't `Contextual`).
+  The items are worked out each time the menu opens, from the actions
+  the part offers then.
+- The menu opens with nothing picked, by the mouse or the keys alike;
+  ↓ picks the first.
+- The browser: a row that only says something ("Reading…", "Not read:
+  …") opens none. A container's link whose target's folder isn't read
+  yet counts as leading to a file, and a folder on the way to where a
+  file would be put as allowed: the action, run, reads and says.
+  Reading folders to decide what a menu offers would make it wait.
+- The sourced table got a Copy action (the cell picked, or the row), as
+  a context menu is little use on a table with only Export….
+- `recipes/images` has a context menu (View, Save, Copy the path,
+  Back); its test right-clicks a folder and a file. The example's
+  sales table has one of its own, made in Go.
+
 ## Decisions
 - The framework's action names, not names of the recipe's
   (2026-12-21).
@@ -161,3 +181,4 @@ container's browser.)
 - v2 (2026-12-21): the framework's names; a folder's menu its own, by
   `Action.Applies`.
 - v3 (2026-12-21): phase 1 done.
+- v4 (2026-12-21): phase 2 done.

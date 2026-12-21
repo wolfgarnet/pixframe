@@ -1,6 +1,7 @@
 package main
 
 import (
+	stdimage "image"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,6 +13,15 @@ import (
 	"github.com/wolfgarnet/pixframe/imagefs/imagetest"
 	"github.com/wolfgarnet/pixframe/recipe"
 )
+
+// itemNames are the names of what the app's context menu shows.
+func itemNames(app *recipe.App) []string {
+	var names []string
+	for _, item := range app.Popup.Items() {
+		names = append(names, item.Name)
+	}
+	return names
+}
 
 // The app is made from its recipe alone, and opens an image.
 func TestTheAppIsMadeFromItsRecipe(t *testing.T) {
@@ -40,5 +50,20 @@ func TestTheAppIsMadeFromItsRecipe(t *testing.T) {
 	}
 	require.NoError(t, app.Window.Update())
 	assert.Contains(t, app.Status.Left, "small:1")
+
+	// A right click on a folder offers a folder's actions; on a file, a
+	// file's.
+	files := images.FilesTree()
+	etc := files.Find([]string{"etc"})
+	require.NotNil(t, etc)
+	files.SetCursor(etc)
+	files.OnContext(etc, stdimage.Pt(40, 40))
+	assert.Equal(t, []string{"Copy the file's path"}, itemNames(app))
+	files.Open(etc, true)
+	hosts := files.Find([]string{"etc", "hosts"})
+	require.NotNil(t, hosts)
+	files.SetCursor(hosts)
+	files.OnContext(hosts, stdimage.Pt(40, 60))
+	assert.Equal(t, []string{"View the file", "Save the file as…", "", "Copy the file's path"}, itemNames(app))
 	require.NoError(t, app.Close())
 }

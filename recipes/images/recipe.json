@@ -29,5 +29,11 @@
       "actions": ["images:View the file", "images:Save the file as…", "images:Copy the file's path", "-", "images:Back"]
     }
   ],
+  "context": [
+    {
+      "part": "images",
+      "actions": ["images:View the file", "images:Save the file as…", "-", "images:Copy the file's path", "images:Back"]
+    }
+  ],
   "status": { "left": "images" }
 }

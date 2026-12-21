@@ -7,6 +7,7 @@ package sourced
 import (
 	"encoding/json"
 	"fmt"
+	stdimage "image"
 	"os"
 	"slices"
 	"strings"
@@ -163,9 +164,19 @@ func (shown *Sourced) Register(window *pixframe.Window) {
 	shown.modal.Register(window)
 }
 
-// Actions export the rows.
+// Actions export the rows, and copy the cell picked, or the row, as
+// Ctrl+C does: in a context menu, the cell right-clicked.
 func (shown *Sourced) Actions() []pixframe.Action {
-	return []pixframe.Action{{Name: "Export…", Key: "ctrl+e", Run: shown.exporter.Open}}
+	return []pixframe.Action{
+		{Name: "Export…", Key: "ctrl+e", Run: shown.exporter.Open},
+		{Name: "Copy", Run: shown.Table.Copy, Applies: func() bool { return shown.Table.Cursor() >= 0 }},
+	}
+}
+
+// OnContext has open called on a right click on a row, or the Menu key
+// on one, with where: to open a context menu there.
+func (shown *Sourced) OnContext(open func(point stdimage.Point)) {
+	shown.Table.OnContext = func(_ int, point stdimage.Point) { open(point) }
 }
 
 // Summary says how many rows show, of how many, and when they were read.

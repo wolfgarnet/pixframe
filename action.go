@@ -8,4 +8,14 @@ type Action struct {
 	Name string
 	Key  string
 	Run  func()
+	// Applies says whether the action has something to do now, on what
+	// the cursor is on: a context menu leaves out one that doesn't. Nil
+	// is always.
+	Applies func() bool
+}
+
+// Applicable says whether the action applies now: its Applies, or with
+// none, yes.
+func (action Action) Applicable() bool {
+	return action.Applies == nil || action.Applies()
 }

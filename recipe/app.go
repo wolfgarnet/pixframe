@@ -51,7 +51,9 @@ type App struct {
 	Window *pixframe.Window
 	// The shell: the menu bar and the status bar, the command line, the
 	// files dialog, the help page and the detail modals (About).
-	Menus    *menu.Bar
+	Menus *menu.Bar
+	// Popup is the context menus', one open at a time.
+	Popup    *menu.Popup
 	Status   *status.Bar
 	Commands *command.Line
 	Files    *files.Dialog
@@ -148,6 +150,9 @@ func Build(recipe Recipe, options Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := app.contexts(); err != nil {
+		return nil, err
+	}
 	if err := app.bindKeys(); err != nil {
 		return nil, err
 	}
@@ -227,6 +232,7 @@ func (app *App) makeShell(options Options) error {
 	app.Window.SetTitle(title)
 
 	app.Menus = menu.New(app.Kit, nil)
+	app.Popup = menu.NewPopup(app.Kit)
 	app.Status = status.New(app.Kit)
 	app.Status.Notices = &app.Window.Notices
 	app.Files = files.New(app.Kit)
@@ -269,6 +275,7 @@ func (app *App) register() {
 	for _, part := range app.parts {
 		part.part.Register(app.Window)
 	}
+	app.Popup.Register(app.Window)
 	app.Files.Register(app.Window)
 	app.Help.Register(app.Window)
 	app.Details.Register(app.Window)
@@ -368,6 +375,64 @@ func (app *App) menus() ([]menu.Menu, error) {
 		menus = append(menus, menu.Menu{Name: wanted.Name, Items: items})
 	}
 	return menus, errors.Join(problems...)
+}
+
+// contexts gives each part the recipe has a context menu for what opens
+// it. A part that can't show one, or an action it hasn't, is an error,
+// as in a menu.
+func (app *App) contexts() error {
+	var problems []error
+	for index, context := range app.Recipe.Context {
+		part := app.byID[context.Part]
+		contextual, ok := part.(Contextual)
+		if !ok {
+			problems = append(problems, fmt.Errorf("context[%d].part: %s has no rows to open a context menu on", index, context.Part))
+			continue
+		}
+		var names []string
+		for at, name := range context.Actions {
+			if name == "-" {
+				names = append(names, "")
+				continue
+			}
+			_, actionName, _ := strings.Cut(name, ":")
+			found := false
+			for _, action := range part.Actions() {
+				if actionName == "*" || action.Name == actionName {
+					names = append(names, action.Name)
+					found = true
+				}
+			}
+			if !found && actionName != "*" {
+				problems = append(problems, fmt.Errorf("context[%d].actions[%d]: %s has no action %q", index, at, context.Part, actionName))
+			}
+		}
+		contextual.OnContext(func(point stdimage.Point) {
+			app.Popup.Open(app.contextItems(part, names), point, app.Window.Bounds(), false)
+		})
+	}
+	return errors.Join(problems...)
+}
+
+// contextItems are a context menu's items as it opens: the part's
+// actions by name, "" a separator, as the part offers them now, those
+// that don't apply left out.
+func (app *App) contextItems(part Part, names []string) []menu.Item {
+	offered := part.Actions()
+	var items []menu.Item
+	for _, name := range names {
+		if name == "" {
+			items = append(items, menu.Separator)
+			continue
+		}
+		for _, action := range offered {
+			if action.Name == name && action.Applicable() {
+				items = append(items, app.item(part, action))
+				break
+			}
+		}
+	}
+	return items
 }
 
 // item is a part's action in a menu. It runs the action as the part

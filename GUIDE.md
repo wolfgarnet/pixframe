@@ -330,6 +330,16 @@ file, names the app and lists its parts (`recipe`).
   theme, Quit), each `{"name", "actions"}`: `"images:*"` all a part's
   actions, `"images:Open image…"` one, `"-"` a line. Left out, a menu
   for each part with actions. The command line has every action.
+- **Context menus:** `"context": [{"part": "files", "actions":
+  ["files:View the file", "files:Save the file as…", "-",
+  "files:Copy the file's path"]}]` opens a menu on a right click on
+  one of the part's rows, or the Menu key or Shift+F10, with its
+  actions by their own names (`"files:*"` all). As it opens, an action
+  that doesn't apply to the row (`Action.Applies`) is left out, with a
+  separator left with nothing on a side: one list makes a file's menu
+  and a folder's. A part has one only when the recipe gives it, and
+  only its own actions; a part with no rows (not `Contextual`) is an
+  error, as an action it hasn't is. `App.Popup` is the menu.
 - **Status:** `left` and `right` name parts whose `Summary` shows there.
 - **Making it:** `recipe.Read(path)` (or `Parse(data, folder)`) reads
   and checks it, each problem with where it is
@@ -394,7 +404,9 @@ part is a `recipe.Part`: `Widget()` (nil for one that lies over the
 window), `Register(window)` and `Actions()`. An action's `Key` is
 run by the app, so the part doesn't read that key itself. It may also
 be a `Summarizer` (the status bar), `Stateful` (`State()` and
-`SetState(json)`), `Helper` (keys of its own for the help) and a
+`SetState(json)`), `Helper` (keys of its own for the help),
+`Contextual` (`OnContext(open)`: it calls `open(point)` on a right
+click on a row, the cursor on it, for the recipe's context menu) and a
 `Closer`. It takes what it needs of the shell from the `App`, as the
 files dialog, rather than being given it by a recipe. A package the
 runtime itself uses (the editor, `markdown`, `help`) can't import
@@ -478,7 +490,10 @@ a line; with no `Submit`, Enter adds a line too. Left to itself it is as
 narrow as it can be: stretch it in its layout.
 
 **Actions and menus** (`pixframe.Action`, `menu`): an action is a name,
-a key to show and a func. Menus hold actions, submenus and separators;
+a key to show and a func, and `Applies`, whether it has something to
+do now on what the cursor is on (nil: always; `Applicable()` asks). A
+context menu leaves out an action that doesn't apply; the bar and the
+command line show them all. Menus hold actions, submenus and separators;
 `&` in a name marks its Alt letter. Showing a key in a menu doesn't bind
 it: bind it with an opener, or in the part that owns it. The bar is in the
 theme's panel colours; set `Bar.Background` and `Bar.Text` for a bar in
@@ -973,8 +988,10 @@ it offers `export`): in a recipe, the kind
 "decimal", "sum": true}], "sort": "-CPU %", "group": "User"}`: every
 field when `columns` is left out; `sort` (a leading `-` from the
 largest) and `group` until the user sorts or groups. Export… (Ctrl+E)
-asks in a form of its own. Its state is the table's but its marks;
-`sourced.Of(part)`.
+asks in a form of its own; Copy copies the cell picked, or the row,
+as Ctrl+C does: from a context menu, the cell right-clicked. It is
+`Contextual`, for a recipe's `context`. Its state is the table's but
+its marks; `sourced.Of(part)`.
 
 **Trees** (`tree`): rows that hold rows, as files in folders or menus in
 a menu bar. The columns and cells are the table's (`table.Column`,
@@ -1560,6 +1577,15 @@ for an app made of it or one that has it as a page.
   Put a file here… with `PutInto`, Copy the file's path,
   the two views, and Close. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
+- **Context menus:** the browser is `Contextual`: a right click on a
+  file's row, or the Menu key, opens the recipe's `context`. Its
+  actions say where they apply: View the file and Save the file as… on
+  a file or a link that leads to one; Put a file here… on a folder
+  `PutInto` allows, or a file or link in one; Copy the file's path on
+  any row; Back once a link was followed; the views with an image
+  shown; details and Close with anything shown. A container's link
+  into a folder not read yet counts as leading to a file, and a folder
+  on the way not read as allowed: running the action says.
 - **Running containers:** with `Engine.Containers.Enabled`, Open
   running container… (`AskForContainer`) lists them behind the block
   and asks in `Commands`, a compose service as "project/service".

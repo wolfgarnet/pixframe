@@ -98,6 +98,20 @@ func TestSalesLinkToTheirFruit(t *testing.T) {
 	assert.Equal(t, "Fruit: apple", example.details.Title())
 }
 
+func TestASalesContextMenu(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	fruit := example.sales.Rows()[3].Cells[1].Text
+	example.sales.OnContext(3, stdimage.Pt(200, 150))
+	require.True(t, example.context.IsOpen())
+	assert.NotNil(t, example.window.TopOverlay(), "an overlay while open")
+	items := example.context.Items()
+	require.Len(t, items, 3)
+	assert.Equal(t, "Show "+fruit, items[0].Name)
+	items[0].Run()
+	assert.Equal(t, "Fruit: "+fruit, example.details.Title())
+}
+
 func TestAboutIsAnOverlay(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)

@@ -48,8 +48,11 @@ type Recipe struct {
 	Layout *Layout `json:"layout,omitempty"`
 	// Menus are the menus after the app's own; with none, each part with
 	// actions has a menu of them, by its name.
-	Menus  []Menu `json:"menus,omitempty"`
-	Status Status `json:"status,omitzero"`
+	Menus []Menu `json:"menus,omitempty"`
+	// Context are the context menus: what a right click on a part's row
+	// offers, of its actions. A part with none has none.
+	Context []ContextMenu `json:"context,omitempty"`
+	Status  Status        `json:"status,omitzero"`
 
 	// Folder is where the recipe's own files, as the icon, are read.
 	Folder fs.FS `json:"-"`
@@ -117,6 +120,15 @@ type Layout struct {
 // "images:Open image…" one, and "-" a line between.
 type Menu struct {
 	Name    string   `json:"name"`
+	Actions []string `json:"actions"`
+}
+
+// ContextMenu is a part's context menu: its actions by name, as a menu
+// names them, "files:View the file", "files:*" for all, or "-" for a line
+// between. As it opens, an action that doesn't apply to the row is left
+// out, so one list serves every kind of row.
+type ContextMenu struct {
+	Part    string   `json:"part"`
 	Actions []string `json:"actions"`
 }
 
@@ -241,6 +253,32 @@ func (recipe Recipe) Check() error {
 				problem("%s.actions[%d]: %q is not part:action, part:* or -", where, at, action)
 			case !ids[id]:
 				problem("%s.actions[%d]: no part %q", where, at, id)
+			}
+		}
+	}
+	withMenu := map[string]bool{}
+	for index, context := range recipe.Context {
+		where := fmt.Sprintf("context[%d]", index)
+		switch {
+		case !ids[context.Part]:
+			problem("%s.part: no part %q", where, context.Part)
+		case withMenu[context.Part]:
+			problem("%s.part: %q has a context menu already", where, context.Part)
+		}
+		withMenu[context.Part] = true
+		if len(context.Actions) == 0 {
+			problem("%s.actions: none", where)
+		}
+		for at, action := range context.Actions {
+			if action == "-" {
+				continue
+			}
+			id, _, found := strings.Cut(action, ":")
+			switch {
+			case !found:
+				problem("%s.actions[%d]: %q is not part:action, part:* or -", where, at, action)
+			case id != context.Part:
+				problem("%s.actions[%d]: %q is another part's: a context menu holds its own part's actions", where, at, action)
 			}
 		}
 	}

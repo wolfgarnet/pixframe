@@ -173,8 +173,10 @@ type example struct {
 	aboutOpen bool
 	// view switches the table and the chart; fruit picks a fruit, as the
 	// list does; colour picks a colour in a modal, open while colourOpen.
-	view       *widgets.Segmented
-	popup      *dropdown.Popup
+	view  *widgets.Segmented
+	popup *dropdown.Popup
+	// context is the sales' context menu, a right click on a sale's row.
+	context    *menu.Popup
 	fruit      *dropdown.Dropdown
 	colour     *widgets.ColourPicker
 	colourUI   *ebitenui.UI
@@ -313,6 +315,15 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
 	result.sales.OnLink = func(link detail.Link) { result.openLink(link) }
+	result.context = menu.NewPopup(kit)
+	result.sales.OnContext = func(row int, point stdimage.Point) {
+		fruit := result.sales.Rows()[row].Cells[1].Text
+		result.context.Open([]menu.Item{
+			{Name: "Show " + fruit, Run: func() { result.openLink(detail.Link{Kind: "fruit", ID: fruit}) }},
+			menu.Separator,
+			{Name: "Copy", Key: "ctrl+c", Run: result.sales.Copy},
+		}, point, result.window.Bounds(), false)
+	}
 	result.sold = chart.New(kit)
 	result.sold.Zoom = true
 	result.sold.OnLink = func(link detail.Link) { result.openLink(link) }
@@ -473,6 +484,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 		Draw:   func(screen *ebiten.Image) { result.colourUI.Draw(screen) },
 	})
 	result.popup.Register(result.window)
+	result.context.Register(result.window)
 	result.details = detail.New(kit)
 	result.details.OnLink = result.openLink
 	result.details.Register(result.window)

@@ -260,9 +260,13 @@ func (browser *Browser) Layers() *tree.Tree    { return browser.layers }
 func (browser *Browser) FilesTree() *tree.Tree { return browser.files }
 
 // Actions are what the browser does, for the app's menus and command
-// line. Opening asks with Files: set it before they run.
+// line. Opening asks with Files: set it before they run. Each says where
+// it applies, so a context menu offers a file's on a file and a
+// folder's on a folder.
 func (browser *Browser) Actions() []pixframe.Action {
 	images := !browser.options.ContainersOnly
+	shownImage := func() bool { return browser.image != nil }
+	onRow := func() bool { return browser.cursorNode() != nil }
 	var actions []pixframe.Action
 	if images {
 		actions = append(actions,
@@ -276,28 +280,29 @@ func (browser *Browser) Actions() []pixframe.Action {
 	if containers {
 		actions = append(actions,
 			pixframe.Action{Name: "Open running container…", Run: browser.AskForContainer},
-			pixframe.Action{Name: "Read the folders again", Key: "f5", Run: browser.ReadAgain})
+			pixframe.Action{Name: "Read the folders again", Key: "f5", Run: browser.ReadAgain,
+				Applies: func() bool { return browser.live != nil || browser.options.Engine.Containers.Open != "" }})
 	}
 	details := "Image details"
 	if !images {
 		details = "Container details"
 	}
 	actions = append(actions,
-		pixframe.Action{Name: details, Run: browser.ShowDetails},
-		pixframe.Action{Name: "View the file", Run: browser.ViewFile},
-		pixframe.Action{Name: "Save the file as…", Run: browser.SaveFile})
+		pixframe.Action{Name: details, Run: browser.ShowDetails, Applies: browser.shownAny},
+		pixframe.Action{Name: "View the file", Run: browser.ViewFile, Applies: browser.onFile},
+		pixframe.Action{Name: "Save the file as…", Run: browser.SaveFile, Applies: browser.onFile})
 	if containers && len(browser.options.PutInto) > 0 {
-		actions = append(actions, pixframe.Action{Name: "Put a file here…", Run: browser.AskToPut})
+		actions = append(actions, pixframe.Action{Name: "Put a file here…", Run: browser.AskToPut, Applies: browser.mayPutHere})
 	}
 	actions = append(actions,
-		pixframe.Action{Name: "Copy the file's path", Run: browser.CopyPath},
-		pixframe.Action{Name: "Back", Key: "alt+left", Run: browser.Back})
+		pixframe.Action{Name: "Copy the file's path", Run: browser.CopyPath, Applies: onRow},
+		pixframe.Action{Name: "Back", Key: "alt+left", Run: browser.Back, Applies: func() bool { return len(browser.back) > 0 }})
 	if images {
 		actions = append(actions,
-			pixframe.Action{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
-			pixframe.Action{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }})
+			pixframe.Action{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }, Applies: shownImage},
+			pixframe.Action{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }, Applies: shownImage})
 	}
-	return append(actions, pixframe.Action{Name: "Close", Run: browser.Close})
+	return append(actions, pixframe.Action{Name: "Close", Run: browser.Close, Applies: browser.shownAny})
 }
 
 // AskForFile asks for an image archive with the files dialog, and opens

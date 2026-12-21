@@ -3,6 +3,7 @@ package recipe
 import (
 	"encoding/json"
 	"fmt"
+	stdimage "image"
 
 	"github.com/ebitenui/ebitenui/widget"
 
@@ -55,6 +56,13 @@ type Part interface {
 	// Actions are what the part does, as it can now. An action's Key is
 	// run by the app; the part doesn't read that key itself.
 	Actions() []pixframe.Action
+}
+
+// Contextual is a part with rows a right click opens a context menu on:
+// it calls open with where, once the cursor is on the row, so its
+// actions act on it. The recipe's context says what the menu holds.
+type Contextual interface {
+	OnContext(open func(point stdimage.Point))
 }
 
 // Summarizer is a part with a line for the status bar.
