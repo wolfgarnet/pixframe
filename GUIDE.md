@@ -485,6 +485,19 @@ theme's panel colours; set `Bar.Background` and `Bar.Text` for a bar in
 a colour of the app's own. `menu.Actions(menus)` gives the menus' actions
 for a command line: a submenu's by its name and theirs ("Theme: Dark").
 
+**Context menus** (`menu.Popup`): a menu opened at a point, as a right
+click opens one. `menu.NewPopup(kit)`, registered on the window; then
+`Open(items, point, window.Bounds(), byKeyboard)` shows the items below
+and right of the point, or above or left where the window has no room.
+It is the bar's list, drawn and picked alike: hover, a click runs an
+item, ↑ ↓ → ←, Enter, Escape, an item's letter; byKeyboard picks the
+first item. A click anywhere else, or a right or middle click, closes
+it and does nothing more. Separators at its ends or two together are
+left out, and with no item left it doesn't open. `Items()`,
+`Selected()` and `Box()` say what it shows. Open one from a tree's or a
+table's `OnContext`, which a right press on a row and the Menu key or
+Shift+F10 call; plain F10 stays the bar's.
+
 **Command line** (`command`): a box over the window, the query on top
 and what matches it under it, in sections; Enter runs the entry
 selected. `command.New(kit, window, Options{Actions, Placeholder,
@@ -597,6 +610,13 @@ Marks are kept by a row's place in the rows given, and `SetRows` drops
 them, with open rows and "only marked". An app that runs a query again
 and wants the marks kept reads `Marked()` first, finds the same rows in
 the new result by their IDs, and marks them again with `Mark`.
+
+A right press on a row, or a field of one shown open, calls
+`OnContext(row, point)` with the row's place in the rows given and
+where the mouse is, the cursor moved there first; the Menu key or
+Shift+F10 call it for the cursor's row, the point just below it. Not
+on the names, a group's header or below the rows; unset, a right press
+does nothing. `ContextPress(point)` is the right press, for a test.
 
 **Forms** (`form`): fields of a kind (text, date, ID, integer, decimal,
 choice) with a label, hint, default, whether needed, and the app's own
@@ -981,6 +1001,11 @@ depth after an arrow.
   under), `OnCursor(row)` when it moves, `OnActivate(row)` on Enter or a
   double click; unset, they open and fold. `Path(row)` is its keys from
   the root (`Row.Key`, else its first cell), `Find(path)` the row at one.
+- **Context:** `OnContext(row, point)` is called on a right press on a
+  row, the cursor moved there first, with where the mouse is; and by
+  the Menu key or Shift+F10, for the cursor's row, the point just below
+  it. Not on the column names or below the rows; unset, a right press
+  does nothing. `ContextPress(point)` is the right press, for a test.
 - **Keys:** ↑ ↓, Page Up and Down, Home, End; → opens or goes to the
   first child, ← folds or goes to the parent; `*` opens all under the
   row, `-` folds every row; a letter jumps to the next name starting

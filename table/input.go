@@ -244,7 +244,7 @@ func (table *Table) watchKeys() {
 	}
 	// Enter opens and closes, so a held Enter must not do it over and
 	// over.
-	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
+	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyContextMenu, ebiten.KeyF10} {
 		if inpututil.IsKeyJustPressed(key) {
 			table.Key(key, modifiers)
 		}
@@ -267,7 +267,8 @@ func repeated(key ebiten.Key) bool {
 // and Enter opens what the cursor is on: the picked cell's link, else the
 // row, or a group. With Shift, moving up or down marks on the way; Ctrl+C
 // copies and Ctrl+A marks every row shown. A key with Alt is the app's,
-// as Alt+← for back, so the table does nothing with it.
+// as Alt+← for back, so the table does nothing with it. The Menu key and
+// Shift+F10 tell OnContext.
 func (table *Table) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if len(table.lines) == 0 || modifiers.Alt {
 		return
@@ -279,6 +280,10 @@ func (table *Table) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 		case ebiten.KeyA:
 			table.MarkShown()
 		}
+		return
+	}
+	if key == ebiten.KeyContextMenu || key == ebiten.KeyF10 && modifiers.Shift {
+		table.context()
 		return
 	}
 	if modifiers.Shift {
@@ -588,6 +593,41 @@ func (table *Table) watchMouse() {
 		table.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*table.kit.Factor())
 	}
 	table.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), released, pixframe.HeldModifiers())
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		table.ContextPress(point)
+	}
+}
+
+// ContextPress acts on a right press: on a row, or a field of one shown
+// open, it puts the cursor there and tells OnContext. Not on the names,
+// a group's header, or below the rows.
+func (table *Table) ContextPress(point stdimage.Point) {
+	if table.OnContext == nil || !point.In(table.widget.Rect) || table.inHeader(point) {
+		return
+	}
+	at := table.lineAt(point.Y)
+	if at < 0 || table.lines[at].kind == groupLine {
+		return
+	}
+	table.cursor = table.fieldStart(at)
+	if column := table.columnAt(point); column >= 0 {
+		table.cell = column
+	}
+	table.OnContext(table.lines[at].row, point)
+}
+
+// context tells OnContext of the cursor's row, as the Menu key does: the
+// point is below the start of its line.
+func (table *Table) context() {
+	row := table.Cursor()
+	if table.OnContext == nil || row < 0 {
+		return
+	}
+	table.keepCursorShown()
+	line := table.cursor - table.top
+	x := float64(table.widget.Rect.Min.X) + table.gutter() + 2*table.character()
+	y := float64(table.widget.Rect.Min.Y) + float64(line+2)*table.slotHeight()
+	table.OnContext(row, stdimage.Pt(int(x), int(y)))
 }
 
 // scroll moves the lines on show by rows, and the columns by pixels.

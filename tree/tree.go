@@ -83,6 +83,11 @@ type Tree struct {
 	// OnCursor is told when the cursor moves to another row, nil when
 	// there is none.
 	OnCursor func(row *Row)
+	// OnContext is told of a right press on a row, once the cursor is on
+	// it, with where the mouse is: to open a context menu there. The Menu
+	// key and Shift+F10 tell it of the cursor's row, the point below its
+	// start. Unset, a right press does nothing.
+	OnContext func(row *Row, point stdimage.Point)
 	// FoldersFirst puts rows that open before those that don't, among
 	// their siblings, however they are sorted.
 	FoldersFirst bool

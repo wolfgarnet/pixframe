@@ -123,6 +123,12 @@ type Table struct {
 	OnLink func(link detail.Link)
 	// OnFilterForm opens a form of filters by column, when set, as f does.
 	OnFilterForm func()
+	// OnContext is told of a right press on a row, its place in Rows,
+	// once the cursor is on it, with where the mouse is: to open a
+	// context menu there. The Menu key and Shift+F10 tell it of the
+	// cursor's row, the point below its start. A group's header has
+	// none. Unset, a right press does nothing.
+	OnContext func(row int, point stdimage.Point)
 	// OnColumns, when set, puts an icon at the right end of the names,
 	// and a click on it calls this: to pick the columns shown, as the
 	// columns package does. The table's own columns are the app's.

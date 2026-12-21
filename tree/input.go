@@ -175,7 +175,7 @@ func (tree *Tree) watchKeys() {
 			tree.Key(key, modifiers)
 		}
 	}
-	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter} {
+	for _, key := range []ebiten.Key{ebiten.KeyEnter, ebiten.KeyNumpadEnter, ebiten.KeyContextMenu, ebiten.KeyF10} {
 		if inpututil.IsKeyJustPressed(key) {
 			tree.Key(key, modifiers)
 		}
@@ -196,7 +196,8 @@ func repeated(key ebiten.Key) bool {
 // Key acts on a key: ↑ and ↓ move the cursor, Page Up and Down, Home and
 // End by more; → opens the row, or on an open one goes to its first
 // child; ← folds it, or on a folded one goes to its parent; Enter
-// activates it. Ctrl+C copies it. A key with Alt is the app's.
+// activates it. Ctrl+C copies it. The Menu key and Shift+F10 tell
+// OnContext. A key with Alt is the app's.
 func (tree *Tree) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 	if len(tree.lines) == 0 || modifiers.Alt {
 		return
@@ -237,6 +238,12 @@ func (tree *Tree) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 		}
 	case ebiten.KeyEnter, ebiten.KeyNumpadEnter:
 		tree.activate(row)
+	case ebiten.KeyContextMenu:
+		tree.context()
+	case ebiten.KeyF10:
+		if modifiers.Shift {
+			tree.context()
+		}
 	}
 }
 
@@ -384,6 +391,39 @@ func (tree *Tree) watchMouse() {
 		tree.scroll(-int(math.Copysign(math.Ceil(math.Abs(vertical)), vertical)), -horizontal*40*tree.kit.Factor())
 	}
 	tree.Pointer(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		tree.ContextPress(point)
+	}
+}
+
+// ContextPress acts on a right press: on a row, it puts the cursor there
+// and tells OnContext. Not on the names, or below the rows.
+func (tree *Tree) ContextPress(point stdimage.Point) {
+	if tree.OnContext == nil || !point.In(tree.widget.Rect) || tree.inHeader(point) {
+		return
+	}
+	at := tree.lineAt(point.Y)
+	if at < 0 {
+		return
+	}
+	tree.cursor = at
+	tree.tellCursor()
+	tree.OnContext(tree.lines[at], point)
+}
+
+// context tells OnContext of the cursor's row, as the Menu key does: the
+// point is below the start of its text.
+func (tree *Tree) context() {
+	row := tree.Cursor()
+	if tree.OnContext == nil || row == nil {
+		return
+	}
+	tree.keepCursorShown()
+	tree.tellCursor()
+	line := tree.cursor - tree.top
+	x := float64(tree.widget.Rect.Min.X) + tree.gutter() + 2*tree.character()
+	y := float64(tree.widget.Rect.Min.Y) + float64(line+2)*tree.lineHeight()
+	tree.OnContext(row, stdimage.Pt(int(x), int(y)))
 }
 
 // scroll moves the lines on show by rows, and the columns by pixels.
