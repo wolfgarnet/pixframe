@@ -1023,6 +1023,10 @@ depth after an arrow.
   the Menu key or Shift+F10, for the cursor's row, the point just below
   it. Not on the column names or below the rows; unset, a right press
   does nothing. `ContextPress(point)` is the right press, for a test.
+- **Two trees on show:** each reads the keys by itself, so where two
+  show at once, as a side and its main view, give them `Keys`, which
+  says whether a tree takes them now, and `OnPress`, told of a press in
+  a tree, to give it the keys.
 - **Keys:** ↑ ↓, Page Up and Down, Home, End; → opens or goes to the
   first child, ← folds or goes to the parent; `*` opens all under the
   row, `-` folds every row; a letter jumps to the next name starting
@@ -1577,6 +1581,9 @@ for an app made of it or one that has it as a page.
   Put a file here… with `PutInto`, Copy the file's path,
   the two views, and Close. `PickLayer(n)`, `-1` for
   all; `Layers()` and `FilesTree()` are the two trees.
+- **Keys:** the side and the files take the keys one at a time: the
+  files at first, the one pressed in last after, and the files again
+  once Enter on a mount goes to its folder.
 - **Context menus:** the browser is `Contextual`: a right click on a
   file's row, or the Menu key, opens the recipe's `context`. Its
   actions say where they apply: View the file and Save the file as… on

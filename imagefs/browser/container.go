@@ -259,6 +259,8 @@ func containerRows(container imagefs.Container, mounts []imagefs.Mount) []*tree.
 // activateSide goes to a mount's folder in the files.
 func (browser *Browser) activateSide(row *tree.Row) {
 	if mount, ok := row.Value.(imagefs.Mount); ok && browser.live != nil {
+		// The keys go with the cursor, to the files.
+		browser.sideKeys = false
 		browser.Reveal(mount.Destination)
 	}
 }

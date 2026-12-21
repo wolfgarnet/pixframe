@@ -166,6 +166,8 @@ type Browser struct {
 	ask func(question widgets.Question, yes func())
 	// putFrom is the folder the last file put in was picked from.
 	putFrom string
+	// sideKeys says the side's tree takes the keys, not the files'.
+	sideKeys bool
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -178,11 +180,17 @@ func New(kit widgets.Kit, options Options) *Browser {
 	}
 	browser.layers.OnCursor = browser.pickLayer
 	browser.layers.OnActivate = browser.activateSide
+	// One tree takes the keys: the one pressed in last, the files at
+	// first.
+	browser.layers.Keys = func() bool { return browser.sideKeys }
+	browser.layers.OnPress = func() { browser.sideKeys = true }
 	browser.files = tree.New(kit, fileColumns(options.columns()))
 	browser.files.FoldersFirst = true
 	browser.files.Children = browser.childRows
 	browser.files.OnCursor = func(*tree.Row) { browser.foot.Label = browser.footText() }
 	browser.files.OnActivate = browser.activate
+	browser.files.Keys = func() bool { return !browser.sideKeys }
+	browser.files.OnPress = func() { browser.sideKeys = false }
 	browser.details = detail.New(kit)
 	browser.viewer = &viewer{browser: browser}
 

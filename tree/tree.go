@@ -83,6 +83,13 @@ type Tree struct {
 	// OnCursor is told when the cursor moves to another row, nil when
 	// there is none.
 	OnCursor func(row *Row)
+	// Keys says whether the tree takes the keys now, for an owner with
+	// more than one tree on show, where only one should. Nil, the
+	// default, is always.
+	Keys func() bool
+	// OnPress is told of a press of a mouse button in the tree, so an
+	// owner can give it the keys.
+	OnPress func()
 	// OnContext is told of a right press on a row, once the cursor is on
 	// it, with where the mouse is: to open a context menu there. The Menu
 	// key and Shift+F10 tell it of the cursor's row, the point below its

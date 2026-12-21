@@ -190,3 +190,21 @@ func actionNames(browser *Browser) []string {
 	}
 	return names
 }
+
+// One tree takes the keys: the files at first, the side once pressed
+// in, and the files again once a mount there is gone to.
+func TestOneTreeTakesTheKeys(t *testing.T) {
+	browser, _ := containerBrowser(t, "gnu")
+	openShop(t, browser)
+	assert.True(t, browser.files.Keys())
+	assert.False(t, browser.layers.Keys())
+	browser.layers.OnPress()
+	assert.True(t, browser.layers.Keys(), "pressed in, the side has them")
+	assert.False(t, browser.files.Keys())
+	browser.activateSide(browser.layers.Rows()[1])
+	settle(t, browser)
+	assert.True(t, browser.files.Keys(), "a mount gone to: the files have them")
+	browser.layers.OnPress()
+	browser.files.OnPress()
+	assert.True(t, browser.files.Keys())
+}

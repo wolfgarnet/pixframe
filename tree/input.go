@@ -119,7 +119,9 @@ func (tree *Tree) Update(updateObject *widget.UpdateObject) {
 	if tree.window != nil && tree.window.TakesKeys() && !tree.filtering {
 		return
 	}
-	tree.watchKeys()
+	if tree.Keys == nil || tree.Keys() {
+		tree.watchKeys()
+	}
 	tree.watchMouse()
 	tree.tellCursor()
 }
@@ -383,6 +385,10 @@ func (tree *Tree) watchMouse() {
 	if outside && tree.pointer.resizing < 0 && !tree.downBar.Dragging() && !tree.acrossBar.Dragging() {
 		tree.pointer.point = point
 		return
+	}
+	if !outside && tree.OnPress != nil && (inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) ||
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)) {
+		tree.OnPress()
 	}
 	if horizontal, vertical := ebiten.Wheel(); horizontal != 0 || vertical != 0 {
 		if ebiten.IsKeyPressed(ebiten.KeyShift) {
