@@ -1415,6 +1415,25 @@ engine, for an app that shows or checks what is inside one. No window:
   end of the read, with the last line it wrote to its error output, so
   what was read isn't taken for the image. `Close` it: one closed
   before the end is stopped.
+- **Running containers:** `Engine.ContainerCommands{List, Exec, Copy,
+  Inspect}` (JSON `"containers"`), Docker's by default (`docker ps`,
+  `docker exec {container}`, `docker cp -L {container}:{path} -`,
+  `docker inspect {container}`); `{container}` is added at the end
+  when left out. `engine.Containers(ctx)` lists them (`ID`, `Name`,
+  `Image`, `Status`, and a compose app's `Project` and `Service` from
+  its labels; `Label()` reads "project/service"), Docker's JSON a line
+  or Podman's array. `engine.Live(container)` opens one by name or ID,
+  running nothing yet; safe from any goroutine. `List(ctx, folder)`
+  lists one folder, by one `exec`: GNU `find` with `-printf`, else
+  `ls -lnA --full-time` (GNU, and busybox since 1.3x), else an older
+  busybox's `ls -lnAe`, the first listing telling which, a link to a
+  folder listing where it points. With none, `ErrNoLister`.
+  `Read(ctx, path)` copies one file through `Copy`, which needs nothing
+  in the container, links followed: its `*Entry` and a reader, `Close`
+  it to stop. `Mounts(ctx)` are its mounts (`Destination`, `Source`,
+  `Kind`, `ReadOnly`), from `Inspect`. `FS(ctx)` is the container as
+  an `fs.FS`, `fs.ReadDirFS` and `fs.StatFS`: folders listed and files
+  copied as they are asked for. Its entries have no layers.
 - **Images for tests:** `imagefs/imagetest` writes images from a
   description (`Image`, `Layer`, `File`: content, folders, links,
   whiteouts, opaque folders, compression) as `WriteDocker`,

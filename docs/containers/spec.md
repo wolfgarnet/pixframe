@@ -1,6 +1,6 @@
 # Running containers: their files, browsed live
 
-Status: **planned**. Phases wait for confirmation.
+Status: **phase 1 done**. Phases wait for confirmation.
 
 ## Goal
 The image browser also opens a running container and shows its files
@@ -48,6 +48,8 @@ Podman works as Docker does.
   listing tells which the container has; without it, `ls -lan
   --full-time` (busybox: `ls -lane`) is read, as columns, the name
   last. Names with a newline in them are rare; they read wrong there.
+  (As done: `--full-time` for GNU and busybox since 1.3x, `-e` for an
+  older busybox; see Phase 1, as done.)
 - **Without either** (distroless, scratch): see Open questions.
 - **Reading a file:** `docker cp {container}:{path} -`, a tar of the
   one file, read as any. It needs nothing in the container, and
@@ -103,7 +105,7 @@ fake engine of the tests (scripts standing for `docker`) answers
 path is tested without Docker.
 
 ## Phases
-- [ ] **Phase 1 — The engine.** Listing containers, a folder (GNU find
+- [x] **Phase 1 — The engine.** Listing containers, a folder (GNU find
   and busybox's ls, told apart on the first listing), reading a file,
   the mounts; a container as an `fs.FS`. Tested with a fake engine.
 - [ ] **Phase 2 — The browser.** Open running container…, folders
@@ -113,6 +115,27 @@ path is tested without Docker.
   or a container, opens where it points: Enter or a double click moves
   the cursor to the target, opened, and back (Alt+←) returns. The
   Target column ends a folder's target with `/`.
+
+### Phase 1, as done
+- `Engine.ContainerCommands` (JSON `"containers"`) holds the commands:
+  `Containers` is the method that lists them, and a field can't share
+  its name.
+- Busybox since 1.3x has no `ls -e`, but `--full-time`, which writes
+  as GNU does without the fraction. The ways are tried in order: GNU
+  `find`, `ls -lnA --full-time` (GNU and busybox), then `ls -lnAe` for
+  an older busybox. A listing that fails as the way is missing or
+  can't take its options tries the next; one that fails for the folder
+  says so. Checked on this machine against real output: `/usr/bin`'s
+  1728 entries read alike by `find`, GNU `ls` and busybox `ls`.
+- `find` writes owners by name too (`%u`, `%g`), from the container's
+  own users.
+- The copy follows links (`docker cp -L`), so a link to a file reads
+  as the file.
+- `Live.FS` is an `fs.ReadDirFS` and `fs.StatFS`, checked by
+  `fstest.TestFS` over the fake engine; it caches nothing, as the
+  browser will keep what it read.
+- Not run against a real Docker: its socket refuses this machine's
+  user. The fake engine's scripts answer as Docker's commands do.
 
 ## Decisions
 - A second way in, not instead of `docker save`: listing by `exec`
@@ -143,3 +166,4 @@ path is tested without Docker.
 
 ## Revision history
 - v1 (2026-12-21): planned.
+- v2 (2026-12-21): phase 1 done.

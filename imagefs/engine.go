@@ -34,6 +34,8 @@ type Engine struct {
 	// by the image's reference, or the reference added at the end when
 	// the command has no {image}. DefaultSave by default.
 	Save string `json:"save,omitempty"`
+	// ContainerCommands reach its running containers.
+	ContainerCommands ContainerCommands `json:"containers,omitzero"`
 }
 
 // Local is an image the engine has.
