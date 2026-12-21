@@ -148,7 +148,7 @@ func (browser *Browser) fileRow(node *imagefs.Node) *tree.Row {
 		values[ColumnModified] = table.Cell{Text: entry.Modified.UTC().Format(time.DateTime), Time: entry.Modified}
 	}
 	if entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink {
-		values[ColumnTarget] = table.TextCell(entry.Target)
+		values[ColumnTarget] = table.TextCell(browser.targetText(node))
 	}
 	if browser.live != nil {
 		return browser.liveRow(node)

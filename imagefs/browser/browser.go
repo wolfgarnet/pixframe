@@ -133,6 +133,8 @@ type Browser struct {
 	pending *State
 	// live is the running container shown, nil for none.
 	live *live
+	// back are the links followed, the last last, for Back.
+	back []string
 }
 
 // New makes a browser with options; with a Source, Register starts to
@@ -230,6 +232,7 @@ func (browser *Browser) Actions() []pixframe.Action {
 		{Name: "View the file", Run: browser.ViewFile},
 		{Name: "Save the file as…", Run: browser.SaveFile},
 		{Name: "Copy the file's path", Run: browser.CopyPath},
+		{Name: "Back", Key: "alt+left", Run: browser.Back},
 		{Name: "Show the image up to the layer", Run: func() { browser.SetUpToLayer(!browser.options.UpToLayer) }},
 		{Name: "Show only what the layer changed", Run: func() { browser.SetOnlyChanged(!browser.options.OnlyChanged) }},
 		{Name: "Close", Run: browser.Close},
@@ -319,6 +322,7 @@ func (browser *Browser) show(image *imagefs.Image) {
 		browser.forgetTemporary()
 	}
 	browser.closeContainer()
+	browser.back = nil
 	browser.image = image
 	if image == nil {
 		browser.source = ""
@@ -339,6 +343,10 @@ func (browser *Browser) activate(row *tree.Row) {
 	}
 	if node.IsFolder() {
 		browser.files.Open(row, !browser.files.Opened(row))
+		return
+	}
+	if node.Entry.Kind == imagefs.Symlink {
+		browser.followLink(node)
 		return
 	}
 	browser.View(node)

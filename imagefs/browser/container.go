@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -46,9 +45,9 @@ type live struct {
 	results chan listing
 	ctx     context.Context
 	cancel  context.CancelFunc
-	// revealing is a path to go to once the folders on the way are
-	// read; restoring the files' state to put back as they are.
-	revealing string
+	// going is where to go once the folders on the way are read;
+	// restoring the files' state to put back as they are.
+	going     *going
 	restoring *tree.State
 }
 
@@ -234,44 +233,60 @@ func (browser *Browser) activateSide(row *tree.Row) {
 // Reveal moves the files' cursor to a path of the container, opened,
 // reading the folders on the way first.
 func (browser *Browser) Reveal(name string) {
-	if browser.live == nil {
-		return
-	}
-	browser.live.revealing = strings.Trim(path.Clean("/"+name), "/")
-	browser.continueReveal()
-}
-
-// continueReveal goes on to the path being revealed, as far as the
-// folders read allow, and queues the next to read.
-func (browser *Browser) continueReveal() {
-	shown := browser.live
-	if shown == nil || shown.revealing == "" {
-		return
-	}
-	parts := strings.Split(shown.revealing, "/")
-	node := shown.root
-	for _, part := range parts {
-		if !shown.listed[node] {
-			if _, failed := shown.failed[node]; failed {
-				shown.revealing = ""
-				return
-			}
-			browser.queueListing(node)
-			return
-		}
-		if node = node.Child(part); node == nil {
-			shown.revealing = ""
-			return
-		}
-	}
-	shown.revealing = ""
-	if row := browser.files.Find(parts); row != nil {
+	browser.goTo(name, false, func(node *imagefs.Node, row *tree.Row) {
 		browser.files.SetCursor(row)
 		if node.IsFolder() {
 			browser.files.Open(row, true)
 		}
+	})
+}
+
+// walk follows a path through the container's folders read, the links
+// on the way followed, and the last one too with follow: the node it
+// comes to, or else the folder to read first; neither when the path
+// isn't there.
+func (shown *live) walk(name string, follow bool) (*imagefs.Node, *imagefs.Node) {
+	parts := splitPath(name)
+	node := shown.root
+	for hops := 0; len(parts) > 0; {
+		if !shown.listed[node] {
+			return nil, node
+		}
+		child := node.Child(parts[0])
+		if child == nil {
+			return nil, nil
+		}
+		parts = parts[1:]
+		if child.Entry.Kind == imagefs.Symlink && (len(parts) > 0 || follow) {
+			if hops++; hops > maxHops {
+				return nil, nil
+			}
+			parts = append(splitPath(linkTarget(child.Entry)), parts...)
+			node = shown.root
+			continue
+		}
+		node = child
 	}
-	browser.foot.Label = browser.footText()
+	return node, nil
+}
+
+// continueGoing goes on to where the browser is going, once the folders
+// on the way are read, reading the next.
+func (browser *Browser) continueGoing() {
+	shown := browser.live
+	if shown == nil || shown.going == nil {
+		return
+	}
+	going := shown.going
+	arrived, unread := shown.walk(going.path, going.follow)
+	if unread != nil {
+		if _, failed := shown.failed[unread]; !failed {
+			browser.queueListing(unread)
+			return
+		}
+	}
+	shown.going = nil
+	browser.arrive(going, arrived)
 }
 
 // queueListing reads a folder of the container, after those queued.
@@ -322,7 +337,7 @@ func (browser *Browser) pollListing() {
 	}
 	browser.nextListing()
 	browser.showFiles()
-	browser.continueReveal()
+	browser.continueGoing()
 	if shown.restoring != nil && shown.reading == nil && len(shown.queue) == 0 {
 		shown.restoring = nil
 	}
@@ -446,7 +461,7 @@ func (browser *Browser) liveRow(node *imagefs.Node) *tree.Row {
 		values[ColumnModified] = table.Cell{Text: entry.Modified.UTC().Format(time.DateTime), Time: entry.Modified}
 	}
 	if entry.Kind == imagefs.Symlink || entry.Kind == imagefs.HardLink {
-		values[ColumnTarget] = table.TextCell(entry.Target)
+		values[ColumnTarget] = table.TextCell(browser.targetText(node))
 	}
 	empty := folder && shown.listed[node] && len(node.Children()) == 0
 	if folder {

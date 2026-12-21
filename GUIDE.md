@@ -1490,6 +1490,15 @@ for an app made of it or one that has it as a page.
   without the engine; a new build of a tag takes the place of the one
   kept before. In a recipe, a leading `~` is the home folder. `ListLocal(listed)` lists for an app that asks
   its own way. A failure is a notice with what the engine said.
+- **Links:** Enter or a double click on a link to a folder goes where
+  it points, as the container resolves it (a relative target from the
+  link's folder, the links on the way followed, as many as Linux
+  follows), and opens it there; Back (Alt+←, `Back()`) returns to the
+  link. A link to a file shows the file. The Target column ends a
+  folder's target with `/`, in a container once the folder is read. A
+  link that goes nowhere, or in a layer's own files to what a lower
+  layer has, says so. In a container the folders on the way are read
+  first.
 - **A file's contents:** Enter or a double click on a file, or `View`,
   reads its first `MaxPreview` bytes off the window's goroutine and
   shows them over the window: text by numbered lines, tabs as spaces;

@@ -1,6 +1,6 @@
 # Running containers: their files, browsed live
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **done**: all three phases. Phases wait for confirmation.
 
 ## Goal
 The image browser also opens a running container and shows its files
@@ -111,7 +111,7 @@ path is tested without Docker.
 - [x] **Phase 2 — The browser.** Open running container…, folders
   read as they open, mounts shown and marked, F5, viewing and saving,
   state; the recipe's options; `recipes/images` turns it on; GUIDE.
-- [ ] **Phase 3 — Links to folders.** A link to a folder, in an image
+- [x] **Phase 3 — Links to folders.** A link to a folder, in an image
   or a container, opens where it points: Enter or a double click moves
   the cursor to the target, opened, and back (Alt+←) returns. The
   Target column ends a folder's target with `/`.
@@ -164,6 +164,22 @@ path is tested without Docker.
   mounts) through `sg docker`, read only: `home/dev` revealed in 0.15
   seconds, its volumes and binds signed.
 
+### Phase 3, as done
+- Jumping, as planned; the open question went unanswered, and the plan
+  was followed.
+- One way to go to a path serves Reveal, links and Back: in an image
+  the view's fs finds it; in a container a walk through the folders
+  read, which says the next to read when one on the way isn't, so a
+  jump reads `/usr`, then `/usr/bin`, then lands.
+- Links on the way are followed as a container resolves them: a
+  relative target from the link's folder, an absolute one from the
+  root, 40 at most; a loop or a dangling link says where it pointed.
+- In a layer's own files a link may point to what a lower layer has:
+  it says the layer doesn't hold it, and the image up to the layer
+  does.
+- Checked on a real container: `bin`, `lib` and `sbin` jump to `/usr/…`
+  in 50 to 110 milliseconds, opened, and back.
+
 ## Decisions
 - A second way in, not instead of `docker save`: listing by `exec`
   can't tell layers apart, which an image's view is for (asked for
@@ -180,9 +196,6 @@ path is tested without Docker.
 - **Stopped containers.** `docker cp` works on them and `exec` doesn't;
   with the question above settled, the same way could list a stopped
   container. Wanted?
-- **Links, phase 3.** Jump to the target (the plan), or open it in
-  place, showing the target's files under the link (the same files
-  twice, and loops to guard)?
 
 ## Later
 - Marking what the container changed over its image
@@ -195,3 +208,4 @@ path is tested without Docker.
 - v1 (2026-12-21): planned.
 - v2 (2026-12-21): phase 1 done.
 - v3 (2026-12-21): phase 2 done.
+- v4 (2026-12-21): phase 3 done.

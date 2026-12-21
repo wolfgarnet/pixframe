@@ -90,6 +90,7 @@ func (browser *Browser) HelpKeys() []help.Key {
 		{Key: "→ ← * and a letter", Does: "in the files: open, fold, open all, jump by name"},
 		{Key: "/", Does: "filter the files by name"},
 		{Key: "enter on a file", Does: "its contents: text by lines, or hex"},
+		{Key: "enter on a link to a folder", Does: "go where it points; alt+← back"},
 		{Key: "h, ctrl+s, ctrl+c", Does: "in a file: hex or text, save as, copy its path"},
 		{Key: "esc", Does: "close the file, or stop an image opening"},
 		{Key: "enter on a mount, on the left", Does: "in a container: go to its folder"},
