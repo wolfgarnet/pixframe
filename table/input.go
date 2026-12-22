@@ -112,7 +112,8 @@ func (table *Table) Filtering() bool { return table.filtering }
 func (table *Table) StartFilter() { table.filtering = true }
 
 // Escape stops typing the filter and clears it; with no filter, it clears
-// the column filters, then the marks, showing every row again. It says
+// the column filters and the app's row filter, then the marks, showing
+// every row again. It says
 // whether it did any. A
 // table with no place on screen, swapped out of the layout, takes no
 // Escape.
@@ -125,7 +126,8 @@ func (table *Table) Escape() bool {
 		table.SetFilter("")
 		return true
 	}
-	if len(table.columnFilters) > 0 {
+	if len(table.columnFilters) > 0 || table.rowFilter.Keep != nil {
+		table.rowFilter = RowFilter{}
 		table.ClearColumnFilters()
 		return true
 	}
@@ -324,6 +326,7 @@ func (table *Table) Key(key ebiten.Key, modifiers pixframe.Modifiers) {
 // one, s sorts by the picked column (up, down, then not), S adds it to
 // the sort as the next column (up, down, then out),
 // g groups by it, or ungroups, and + and - open and close every group.
+// Any other goes to OnTyped.
 func (table *Table) Typed(character rune) {
 	if character == 'S' {
 		table.cycleSort(table.cell, true)
@@ -371,6 +374,10 @@ func (table *Table) Typed(character rune) {
 			}
 		}
 		table.rebuild()
+	default:
+		if table.OnTyped != nil {
+			table.OnTyped(character)
+		}
 	}
 }
 

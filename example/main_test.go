@@ -112,6 +112,27 @@ func TestASalesContextMenu(t *testing.T) {
 	assert.Equal(t, "Fruit: "+fruit, example.details.Title())
 }
 
+// w, a key of the app's own on the sales, opens their filters; the seller, in no column, filters by the
+// app's own row filter, and Escape clears it.
+func TestFilterSalesBySeller(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.sales.Typed('w')
+	require.True(t, example.finder.IsOpen())
+	for range len(salesColumns) {
+		example.finder.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	}
+	for _, character := range "bo lund" {
+		example.finder.Typed(character)
+	}
+	require.True(t, example.finder.Submit())
+	assert.Len(t, example.sales.Shown(), 667)
+	assert.Equal(t, "Sold by bo lund", example.sales.RowFilter().Name)
+	example.sales.SetLocation(stdimage.Rect(0, 0, 800, 400)) // on screen, it takes Escape
+	assert.True(t, example.sales.Escape())
+	assert.Len(t, example.sales.Shown(), 2000)
+}
+
 func TestAboutIsAnOverlay(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)

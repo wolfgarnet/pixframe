@@ -328,6 +328,18 @@ func TestTypedKeys(t *testing.T) {
 	assert.True(t, table.Filtering())
 }
 
+// A character the table has no use for goes to the app's OnTyped.
+func TestOnTyped(t *testing.T) {
+	table, _, _ := testTable(t)
+	table.Typed('p')
+	var typed []rune
+	table.OnTyped = func(character rune) { typed = append(typed, character) }
+	for _, character := range "pS fP" {
+		table.Typed(character)
+	}
+	assert.Equal(t, []rune{'p', 'P'}, typed, "S sorts, space marks, f has no form: only p and P are the app's")
+}
+
 func TestCursorStaysOnItsRow(t *testing.T) {
 	table, _, _ := testTable(t)
 	table.Key(ebiten.KeyArrowDown, pixframe.Modifiers{}) // Ada

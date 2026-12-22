@@ -34,9 +34,22 @@ const rangeSeparator = ".."
 type Dialog struct {
 	// Title names the form; "Filter rows" when empty.
 	Title string
+	// Extras are fields of the app's own, after the columns': for what
+	// the app filters by that no column holds, as a table.RowFilter.
+	Extras []Extra
 
 	modal  *form.Modal
 	source *table.Table
+}
+
+// Extra is a field of the app's own in the form.
+type Extra struct {
+	// Field is the field, made as the form opens, from the filter as it
+	// is. Its Name is the dialog's.
+	Field func() form.Field
+	// Apply is given what was typed in it, when the form is submitted,
+	// after the columns' filters are set.
+	Apply func(value string)
 }
 
 // NewDialog makes a filter dialog for a table, shown in a form modal.
@@ -55,6 +68,11 @@ func (dialog *Dialog) Open() {
 	for index := range dialog.source.Columns() {
 		fields = append(fields, dialog.field(index))
 	}
+	for index, extra := range dialog.Extras {
+		field := extra.Field()
+		field.Name = extraName(index)
+		fields = append(fields, field)
+	}
 	dialog.modal.Open(form.Form{
 		Title:  title,
 		Text:   "A row shows when it passes every field. An empty field, or every value picked, keeps every row.",
@@ -65,6 +83,9 @@ func (dialog *Dialog) Open() {
 
 // fieldName keys a column's field.
 func fieldName(column int) string { return "column" + strconv.Itoa(column) }
+
+// extraName keys an extra field.
+func extraName(index int) string { return "extra" + strconv.Itoa(index) }
 
 // choices are a column's values when it is a text column with at least two
 // and at most MostChoices, sorted, an empty cell as emptyChoice; else nil.
@@ -163,6 +184,9 @@ func (dialog *Dialog) apply(values form.Values) {
 			next.Contains = value
 		}
 		dialog.source.SetColumnFilter(column, next)
+	}
+	for index, extra := range dialog.Extras {
+		extra.Apply(values[extraName(index)])
 	}
 }
 

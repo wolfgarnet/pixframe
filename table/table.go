@@ -123,6 +123,9 @@ type Table struct {
 	OnLink func(link detail.Link)
 	// OnFilterForm opens a form of filters by column, when set, as f does.
 	OnFilterForm func()
+	// OnTyped is given each character typed that the table has no use
+	// for, so a key of the app's own works while the table has the keys.
+	OnTyped func(character rune)
 	// OnContext is told of a right press on a row, its place in Rows,
 	// once the cursor is on it, with where the mouse is: to open a
 	// context menu there. The Menu key and Shift+F10 tell it of the
@@ -164,8 +167,10 @@ type Table struct {
 	// typed.
 	filter    string
 	filtering bool
-	// columnFilters filter by one column each, by its place in columns.
+	// columnFilters filter by one column each, by its place in columns;
+	// rowFilter is the app's own.
 	columnFilters map[int]ColumnFilter
+	rowFilter     RowFilter
 	// groupColumn is the column grouped by, -1 for none; folded are the
 	// groups closed, by their text.
 	groupColumn int
@@ -530,7 +535,8 @@ func (table *Table) rebuild() {
 	column, filter := table.filterParts()
 	table.shown = table.shown[:0]
 	for index, row := range table.rows {
-		if table.passes(row, column, filter) && table.passesColumns(index) && (!table.onlyMarked || table.marked[index]) {
+		if table.passes(row, column, filter) && table.passesColumns(index) && (!table.onlyMarked || table.marked[index]) &&
+			(table.rowFilter.Keep == nil || table.rowFilter.Keep(index)) {
 			table.shown = append(table.shown, index)
 		}
 	}

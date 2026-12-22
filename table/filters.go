@@ -78,6 +78,31 @@ func (table *Table) ClearColumnFilters() {
 	table.rebuild()
 }
 
+// RowFilter keeps the rows Keep says, beside the other filters: one the
+// app works out from what isn't in a cell, as where a row's thing is.
+// Name says in the footer what it keeps. Its Keep is asked of each row,
+// by its place in Rows, whenever the rows shown are worked out.
+type RowFilter struct {
+	Name string
+	Keep func(row int) bool
+}
+
+// SetRowFilter filters by the app's own test, as well as by the other
+// filters; a RowFilter with no Keep stops it. Set it again when what Keep
+// says has changed, so the rows shown are worked out anew.
+func (table *Table) SetRowFilter(filter RowFilter) {
+	if filter.Keep == nil {
+		filter = RowFilter{}
+	}
+	table.rowFilter = filter
+	table.rebuild()
+}
+
+// RowFilter is the app's own filter, the zero RowFilter when there is none.
+// It is not in the State: a func can't be kept, so the app keeps what it
+// is made of.
+func (table *Table) RowFilter() RowFilter { return table.rowFilter }
+
 // filteredColumns are the names of the columns filtered by, in order.
 func (table *Table) filteredColumns() []string {
 	var names []string

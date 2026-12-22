@@ -40,6 +40,7 @@ import (
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
 	"github.com/wolfgarnet/pixframe/files"
+	"github.com/wolfgarnet/pixframe/filter"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/imagefs"
@@ -100,6 +101,8 @@ type example struct {
 	baskets map[string]string
 	details *detail.Stack
 	sales   *table.Table
+	// seller is the seller the sales are filtered by, "" for none.
+	seller string
 	// sold charts the sales shown, and events graphs events as they
 	// come, each in place of the table; showing says which is shown,
 	// and beside holds it.
@@ -408,6 +411,28 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.events.Register(result.window)
 	result.finder = form.New(kit)
 	result.finder.Register(result.window)
+	// f filters the sales by their columns, and by their seller, who is in
+	// no column: the app's own field and row filter. w is a key of the
+	// app's own on the table, opening the same.
+	filters := filter.NewDialog(result.finder, result.sales)
+	filters.Extras = []filter.Extra{{
+		Field: func() form.Field {
+			// Escape may have cleared the filter since.
+			seller := ""
+			if result.sales.RowFilter().Keep != nil {
+				seller = result.seller
+			}
+			return form.Field{Label: "Seller", Kind: form.Text, Value: seller,
+				Description: "Whose sales to keep; empty keeps everyone's."}
+		},
+		Apply: result.filterBySeller,
+	}}
+	result.sales.OnFilterForm = filters.Open
+	result.sales.OnTyped = func(character rune) {
+		if character == 'w' {
+			filters.Open()
+		}
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "."
@@ -521,11 +546,27 @@ var salesColumns = []table.Column{
 	{Name: "Sale", Kind: table.ID, Copy: true},
 }
 
+// sellers sell the sales in turn.
+var sellers = []string{"Ada Holm", "Bo Lund", "Cai Dahl"}
+
+// filterBySeller keeps the sales of a seller, or every sale for "", by a
+// row filter: the seller is in no column.
+func (example *example) filterBySeller(seller string) {
+	example.seller = strings.TrimSpace(seller)
+	if example.seller == "" {
+		example.sales.SetRowFilter(table.RowFilter{})
+		return
+	}
+	example.sales.SetRowFilter(table.RowFilter{
+		Name: "Sold by " + example.seller,
+		Keep: func(row int) bool { return strings.EqualFold(sellers[row%len(sellers)], example.seller) },
+	})
+}
+
 // salesRows makes count rows of sales, the same every time.
 func salesRows(count int) []table.Row {
 	fruit := []string{"apple", "banana", "cherry", "damson"}
 	markets := []string{"North", "Harbour", "Old Town"}
-	sellers := []string{"Ada Holm", "Bo Lund", "Cai Dahl"}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	rows := make([]table.Row, 0, count)
 	for index := range count {
@@ -726,6 +767,7 @@ var keySections = []help.Section{
 		{Key: "g", Does: "group by the column picked, or ungroup"},
 		{Key: "+ -", Does: "open and close every group"},
 		{Key: "/", Does: "filter: rows containing the text, * for any text, or name:text for one column"},
+		{Key: "f, w", Does: "filter by columns, and by seller"},
 		{Key: "space", Does: "mark the row and move on; on a group's header, mark the group"},
 		{Key: "click ●, drag", Does: "mark the row, and those dragged over"},
 		{Key: "shift+click, shift+↑ ↓", Does: "mark from the last row clicked or marked"},
@@ -733,7 +775,7 @@ var keySections = []help.Section{
 		{Key: "=", Does: "mark every row with the picked cell's value"},
 		{Key: "ctrl+a, i, m", Does: "mark all shown, invert the marks, show only marked"},
 		{Key: "ctrl+c", Does: "copy the cell picked, or the row"},
-		{Key: "esc", Does: "clear the filter"},
+		{Key: "esc", Does: "clear the filter, then the filters by columns and seller"},
 	}},
 	{Name: "Chart", Keys: []help.Key{
 		{Key: "Chart menu", Does: "chart the sales shown, by market and month, in place of the table"},

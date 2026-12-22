@@ -926,6 +926,21 @@ give a time cell's `Time` in the zone it is shown in. A value left out stays lef
 rows and comes back. Set `Table.OnFilterForm` to the dialog's `Open` and
 f opens it.
 
+**A filter of the app's own** (`table.RowFilter`): for what the rows
+are filtered by that no column holds, as where a row's thing is.
+`SetRowFilter(RowFilter{Name, Keep})` keeps the rows `Keep(row)` says,
+by their place in `Rows`, with the other filters; the footer shows
+`Name`, and Escape clears it with the column filters. `Keep` is asked
+whenever the rows shown are worked out: when what it says changes (an
+answer worked out in the background), set the filter again. It is not
+in the `State`, so the app keeps what makes it, and reads
+`RowFilter().Keep` to see whether Escape cleared it. The dialog asks
+for it with an `Extra` in `Dialog.Extras`: `Field` makes its field as
+the form opens, from the filter as it is, and `Apply` is given what was
+typed when the form is submitted, after the columns' filters are set.
+A key of the app's own that opens it while the table has the keys goes
+in `Table.OnTyped`, given each character the table has no use for.
+
 **Picking columns** (`columns`, `Table.OnColumns`): set `OnColumns`
 and the table draws a small list icon at the right end of its names; a
 click on it calls the func. `columns.New(kit)` is a dialog for it: `Open`

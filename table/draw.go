@@ -525,6 +525,9 @@ func (table *Table) footer() string {
 	if names := table.filteredColumns(); len(names) > 0 {
 		parts = append(parts, "Filtered by "+strings.Join(names, ", ")+" (f changes, Escape clears)")
 	}
+	if table.rowFilter.Keep != nil {
+		parts = append(parts, table.rowFilter.Name+" (Escape clears)")
+	}
 	if sums := table.sumsText(); sums != "" {
 		parts = append(parts, sums)
 	}

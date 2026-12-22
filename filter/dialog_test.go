@@ -99,6 +99,30 @@ func TestDialog(t *testing.T) {
 	assert.Equal(t, "E", modal.Text(4))
 }
 
+// An extra field of the app's own comes after the columns', from the filter as it is, and is given what
+// was typed when the form is submitted.
+func TestDialogExtras(t *testing.T) {
+	dialog, modal, source := testDialog(t)
+	near := "the office"
+	var applied []string
+	dialog.Extras = []Extra{{
+		Field: func() form.Field { return form.Field{Name: "ignored", Label: "Near", Kind: form.Text, Value: near} },
+		Apply: func(value string) {
+			applied = append(applied, value)
+			source.SetRowFilter(table.RowFilter{Name: "Near " + value, Keep: func(row int) bool { return row != 0 }})
+		},
+	}}
+	dialog.Open()
+	assert.Equal(t, "the office", modal.Text(5))
+	for range 5 {
+		modal.Key(ebiten.KeyTab, pixframe.Modifiers{})
+	}
+	typeIn(modal, " too")
+	require.True(t, modal.Submit())
+	assert.Equal(t, []string{"the office too"}, applied)
+	assert.Equal(t, []string{"Ada", "bea", "Dan"}, shownNames(source))
+}
+
 // A range that can't be read is a problem on its field, and nothing is filtered.
 func TestDialogChecksRanges(t *testing.T) {
 	tests := []struct {

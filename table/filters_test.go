@@ -1,9 +1,12 @@
 package table
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/wolfgarnet/pixframe"
 )
 
 // shownNames are the names of the rows shown, in order.
@@ -104,4 +107,51 @@ func TestFOpensTheFilterForm(t *testing.T) {
 	table.OnFilterForm = func() { opened++ }
 	table.Typed('f')
 	assert.Equal(t, 1, opened)
+}
+
+// The app's row filter keeps the rows its Keep says, with the other filters; it is worked out anew when set
+// again, shows in the footer, and Escape clears it with the column filters. It is not in the State.
+func TestRowFilter(t *testing.T) {
+	table, _, _ := testTable(t)
+	var window pixframe.Window
+	table.Register(&window)
+	kept := map[int]bool{0: true, 1: true}
+	keep := func(row int) bool { return kept[row] }
+	table.SetRowFilter(RowFilter{Name: "Near the office", Keep: keep})
+	assert.Equal(t, []string{"carl", "Ada"}, shownNames(table))
+	assert.Equal(t, "Near the office", table.RowFilter().Name)
+	assert.Equal(t, "2 of 4 rows  ·  Near the office (Escape clears)  ·  Sum: Hours 17.50", table.footer())
+
+	kept[3] = true
+	assert.Len(t, shownNames(table), 2, "Keep is asked when the rows shown are worked out")
+	table.SetRowFilter(RowFilter{Name: "Near the office", Keep: keep})
+	assert.Equal(t, []string{"carl", "Ada", "Dan"}, shownNames(table))
+
+	table.SetColumnFilter(1, ColumnFilter{Exclude: []string{"Blue"}})
+	assert.Equal(t, []string{"Ada", "Dan"}, shownNames(table), "with the column filters")
+	table.SetFilter("ada")
+	assert.Equal(t, []string{"Ada"}, shownNames(table), "and the text filter")
+	assert.NotContains(t, fmt.Sprint(table.State()), "office")
+
+	assert.True(t, window.Escape())
+	assert.NotNil(t, table.RowFilter().Keep, "the text filter goes first")
+	assert.True(t, window.Escape())
+	assert.Nil(t, table.RowFilter().Keep)
+	assert.Empty(t, table.RowFilter().Name)
+	assert.Len(t, shownNames(table), 4)
+
+	table.SetRowFilter(RowFilter{Name: "None", Keep: keep})
+	table.SetRowFilter(RowFilter{Name: "Nothing to keep by"})
+	assert.Len(t, shownNames(table), 4, "no Keep stops it")
+	assert.Equal(t, RowFilter{}, table.RowFilter())
+
+	t.Run("alone, Escape clears it", func(t *testing.T) {
+		table, _, _ := testTable(t)
+		var window pixframe.Window
+		table.Register(&window)
+		table.SetRowFilter(RowFilter{Name: "None", Keep: func(int) bool { return false }})
+		assert.Empty(t, shownNames(table))
+		assert.True(t, window.Escape())
+		assert.Len(t, shownNames(table), 4)
+	})
 }
