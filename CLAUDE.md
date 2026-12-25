@@ -31,6 +31,8 @@ command/       the command line: a box that finds an action and runs it
 markdown/      Markdown as coloured text (BBCode); page/ shows it, scrolled
 look/          window colours: theme, names, expressions, picker, effects
 notice/        the window's notice and problem, and how long a notice shows
+history/       undo and redo of steps the app gives, for a menu and keys, and
+               whether it is as saved
 help/          a page of an app's keys, in sections, with a filter
 menu/          the menu bar: menus of actions, submenus, mouse and keys
 status/        the status bar: the app's state, or a notice or problem

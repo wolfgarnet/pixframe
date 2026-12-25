@@ -280,3 +280,38 @@ func TestActions(t *testing.T) {
 	actions[1].Run()
 	assert.Equal(t, "notes", ran)
 }
+
+// An item that is off shows, and nothing picks it: not the keys, its
+// letter or the mouse, on the bar or in a pop-up.
+func TestAnItemThatIsOff(t *testing.T) {
+	bar, _ := testBar(t)
+	var ran []string
+	items := []Item{
+		{Name: "Undo", Off: true, Run: func() { ran = append(ran, "undo") }},
+		{Name: "Copy", Run: func() { ran = append(ran, "copy") }},
+	}
+	bar.SetMenus([]Menu{{Name: "Edit", Items: items}})
+	bar.OpenMenu(0, true)
+	assert.Equal(t, "Copy", bar.Selected(), "the keys pass it")
+	bar.Typed('u')
+	assert.True(t, bar.IsOpen())
+	bar.place()
+	point := bar.levels[0].box.Min.Add(stdimage.Pt(4, 4))
+	bar.Pointer(point, true, false, pixframe.Modifiers{})
+	bar.Pointer(point, false, true, pixframe.Modifiers{})
+	assert.True(t, bar.IsOpen(), "a click on it does nothing")
+	assert.Empty(t, bar.Selected())
+	assert.Equal(t, pixframe.CursorDefault, bar.CursorAt(point))
+	bar.draw(ebiten.NewImage(800, 600))
+
+	popup := NewPopup(bar.kit)
+	popup.Open(items, stdimage.Pt(10, 10), window, true)
+	assert.Equal(t, "Copy", popup.Selected())
+	point = popup.Box().Min.Add(stdimage.Pt(4, 4))
+	popup.Pointer(point, true, false, pixframe.Modifiers{})
+	popup.Pointer(point, false, true, pixframe.Modifiers{})
+	assert.True(t, popup.IsOpen())
+	assert.Equal(t, pixframe.CursorDefault, popup.CursorAt(point))
+	assert.Empty(t, ran)
+	assert.Len(t, Actions([]Menu{{Name: "Edit", Items: items}}), 1)
+}

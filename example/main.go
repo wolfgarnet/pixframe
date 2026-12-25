@@ -43,6 +43,7 @@ import (
 	"github.com/wolfgarnet/pixframe/filter"
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/history"
 	"github.com/wolfgarnet/pixframe/imagefs"
 	"github.com/wolfgarnet/pixframe/imagefs/browser"
 	"github.com/wolfgarnet/pixframe/keys"
@@ -157,6 +158,10 @@ type example struct {
 	// made from shopSettings and writing to them.
 	shop         *sheet.Sheet
 	shopSettings shopSettings
+	// shopHistory undoes and redoes changes to the shop's settings, and
+	// shopKept is the settings as they were after the last.
+	shopHistory history.History
+	shopKept    shopSettings
 	// side is the side pane: the fruit and the garden in tabs.
 	side *widgets.SidePane
 	// notes are written in the Notes tab and kept in notesPath; notesSaved
@@ -313,7 +318,11 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.shop.Inherit("VAT", &sheet.Inherited{From: "Country", Value: countryVAT})
 	result.shop.OnChange = func(path string, value string) {
 		result.status.Left = "Shop: " + path + " is " + value
+		result.shopChanged(path)
 	}
+	result.shopKept = result.shopSettings.clone()
+	// A sheet has the keys on a marked row too: only its fields type.
+	result.shopHistory.Typing = result.typing
 	result.sales = table.New(kit, salesColumns)
 	result.allSales = salesRows(2000)
 	result.sales.SetRows(result.allSales)
@@ -407,6 +416,8 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
+	result.shopHistory.OnChange = func() { result.menus.SetMenus(result.menuList()) }
+	result.shopHistory.Register(result.window)
 	result.sold.Register(result.window)
 	result.events.Register(result.window)
 	result.finder = form.New(kit)
@@ -754,6 +765,7 @@ var keySections = []help.Section{
 		{Key: "← → on a slider", Does: "move it a step; with shift, ten"},
 		{Key: "delete", Does: "remove the market marked; reset a setting to what it inherits, or unset it"},
 		{Key: "ctrl+f", Does: "find a setting by name"},
+		{Key: "ctrl+z; ctrl+y, ctrl+shift+z", Does: "undo a change to the settings; redo it"},
 		{Key: "esc", Does: "put back what was there; clear the find; again, leave the sheet"},
 	}},
 	{Name: "Sales", Keys: []help.Key{
@@ -868,6 +880,7 @@ func (example *example) menuList() []menu.Menu {
 			menu.Separator,
 			menu.Action(pixframe.Action{Name: "Quit", Key: "ctrl+q", Run: example.window.Quit}),
 		}},
+		{Name: "&Edit", Items: example.shopHistory.Items()},
 		{Name: "&View", Items: []menu.Item{
 			menu.Action(pixframe.Action{Name: "About the fruit picked", Run: example.openAbout}),
 			menu.Action(pixframe.Action{Name: "Details of the fruit picked", Run: func() {

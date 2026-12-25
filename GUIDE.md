@@ -500,6 +500,29 @@ theme's panel colours; set `Bar.Background` and `Bar.Text` for a bar in
 a colour of the app's own. `menu.Actions(menus)` gives the menus' actions
 for a command line: a submenu's by its name and theirs ("Theme: Dark").
 
+An item with `Off` set is dim and can't be picked, and is no action for a
+command line: for one always looked for in its place, as Undo.
+
+**Undo and redo** (`history`): the steps a user takes on a document, for
+an app whose changes are more than typing; a field's and the text
+editor's undo while typing are their own. A `history.History` is ready as
+it is. After a change the app calls `Add(history.Step{Name, Join, Undo,
+Redo})`: the name as the menu says it ("Undo: Delete card"), and two
+funcs that put back what was before and what was after. Keeping the whole
+document before and after is the simplest, and small documents can.
+Steps with the same `Join` less than a second apart become one, as a
+number stepped many times; `Break()` starts a new one. `Limit` is how
+many are kept, 200 unless set. A change added while a step runs is
+ignored, so a widget's `OnChange` may fire then.
+`Items()` are Undo and Redo for a menu, off when there is nothing to do;
+set the menus again in `OnChange`. `Register(window)` binds Ctrl+Z, and
+Ctrl+Y or Ctrl+Shift+Z, except while a text field has the keys. A focused
+sheet has them on a marked row too, so an app with one sets `Typing`,
+from the sheet's `Typing()`, for undo to work there.
+`MarkSaved()` when saved, and `Unsaved()` for the window's: undone back
+to what was saved, nothing is unsaved. `Clear()` when another document
+is opened. It is no part of a recipe: the changes are the app's.
+
 **Context menus** (`menu.Popup`): a menu opened at a point, as a right
 click opens one. `menu.NewPopup(kit)`, registered on the window; then
 `Open(items, point, window.Bounds(), byKeyboard)` shows the items below

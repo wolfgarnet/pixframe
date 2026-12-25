@@ -2,7 +2,10 @@ package main
 
 import (
 	"image/color"
+	"slices"
 	"time"
+
+	"github.com/wolfgarnet/pixframe/history"
 )
 
 // shopSettings are the shop's settings, shown in a sheet made from them:
@@ -53,5 +56,48 @@ const countryVAT = "25"
 // its settings; the example only marks them saved.
 func (example *example) saveShop() {
 	example.shop.MarkSaved()
+	example.shopHistory.MarkSaved()
 	example.window.Notices.Notify("Saved the shop settings")
+}
+
+// clone is the settings with slices of their own, so a later change
+// doesn't reach into it.
+func (settings shopSettings) clone() shopSettings {
+	settings.Days = slices.Clone(settings.Days)
+	settings.Markets = slices.Clone(settings.Markets)
+	return settings
+}
+
+// shopChanged keeps a change to the shop's settings as a step to undo:
+// the settings whole, before and after.
+func (example *example) shopChanged(path string) {
+	before, after := example.shopKept, example.shopSettings.clone()
+	example.shopKept = after
+	example.shopHistory.Add(history.Step{
+		Name: "Change " + path,
+		Join: path,
+		Undo: func() { example.putShop(before, path) },
+		Redo: func() { example.putShop(after, path) },
+	})
+}
+
+// putShop puts the shop's settings as they were, and shows where they
+// changed.
+func (example *example) putShop(settings shopSettings, path string) {
+	example.shopSettings, example.shopKept = settings.clone(), settings
+	if err := example.shop.Reload(); err != nil {
+		example.window.Notices.Notify("Not shown: " + err.Error())
+		return
+	}
+	example.shop.Mark(path)
+	example.put("shop")
+}
+
+// typing says whether a text field has the keys: the window's answer,
+// but for the shop's sheet only while a field of it is open.
+func (example *example) typing() bool {
+	if example.shop.Focused() && example.window.TopOverlay() == nil {
+		return example.shop.Typing()
+	}
+	return example.window.TakesKeys()
 }

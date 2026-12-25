@@ -58,7 +58,7 @@ func (lists *lists) pickLetter(letter rune) bool {
 	innermost := lists.innermost()
 	var matching []int
 	for index, item := range innermost.items {
-		if item.Name != "" && Letter(item.Name) == letter {
+		if item.pickable() && Letter(item.Name) == letter {
 			matching = append(matching, index)
 		}
 	}
@@ -103,8 +103,11 @@ func (lists *lists) hover(point stdimage.Point) (place, Item) {
 	}
 	current := &lists.levels[at.level]
 	item := current.items[at.item]
-	if item.Name != "" {
+	switch {
+	case item.pickable():
 		current.selected = at.item
+	case item.Off:
+		current.selected = -1 // the mouse is on it, and nothing is picked
 	}
 	return at, item
 }
@@ -254,8 +257,12 @@ func (lists *lists) drawLists(screen *ebiten.Image) {
 				fill(screen, stdimage.Rect(box.Min.X, int(top), box.Max.X, int(top+lists.rowHeight())), theme.ListSelected)
 			}
 			textTop := top + (lists.rowHeight()-lists.lineHeight())/2
-			lists.drawText(screen, label(item.Name), float64(box.Min.X)+lists.padding(), textTop, theme.Text)
-			lists.underline(screen, item.Name, float64(box.Min.X)+lists.padding(), textTop, theme.Dim)
+			if item.Off {
+				lists.drawText(screen, label(item.Name), float64(box.Min.X)+lists.padding(), textTop, theme.Dim)
+			} else {
+				lists.drawText(screen, label(item.Name), float64(box.Min.X)+lists.padding(), textTop, theme.Text)
+				lists.underline(screen, item.Name, float64(box.Min.X)+lists.padding(), textTop, theme.Dim)
+			}
 			side := item.Key
 			if item.Items != nil {
 				side = "►"

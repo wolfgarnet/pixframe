@@ -231,8 +231,9 @@ func (popup *Popup) Pointer(point stdimage.Point, pressed bool, released bool, m
 		}
 		return
 	}
-	if item.Name == "" {
-		return // a separator
+	if !item.pickable() {
+		popup.pressed = none
+		return
 	}
 	if item.Items != nil && at.level == len(popup.levels)-1 {
 		popup.submenu(false)
@@ -249,12 +250,12 @@ func (popup *Popup) Pointer(point stdimage.Point, pressed bool, released bool, m
 	}
 }
 
-// CursorAt is the hand over an item, separators left out.
+// CursorAt is the hand over an item that can be picked.
 func (popup *Popup) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if !popup.open {
 		return pixframe.CursorDefault
 	}
-	if at := popup.itemAt(point); at != none && popup.levels[at.level].items[at.item].Name != "" {
+	if at := popup.itemAt(point); at != none && popup.levels[at.level].items[at.item].pickable() {
 		return pixframe.CursorPointer
 	}
 	return pixframe.CursorDefault

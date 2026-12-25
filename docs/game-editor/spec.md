@@ -386,7 +386,8 @@ swaps, worth it only where they take code out of it. What it needs:
 Proposed, not confirmed: phase 4 takes the editor's crash guard and scale
 into the framework; phase 5 (the command line) waits for an app to ask;
 phases 6 and 8 are done (`sheet/`, `panel/`), and phase 7's dialogs are
-(`files/`), leaving undo and redo as actions, which waits; new work is
+(`files/`), and undo and redo (`history/`, 2026-12-23), asked for by
+pixelmaster's board game editor; new work is
 the editor's previews undocked (4 above), then its dialogs on the window
 (2 and 3).
 

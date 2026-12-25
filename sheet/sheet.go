@@ -496,6 +496,11 @@ func (sheet *Sheet) Field() string {
 // Focused says whether the sheet has the keys.
 func (sheet *Sheet) Focused() bool { return sheet.focused }
 
+// Typing says whether a field of the sheet is open to type in: a value's,
+// or the find field. A sheet focused with none open has the keys too, but
+// an app's own as Ctrl+Z may work.
+func (sheet *Sheet) Typing() bool { return sheet.editing >= 0 || sheet.finding }
+
 // Focus gives the sheet the keys or takes them, committing what is open
 // when it loses them.
 func (sheet *Sheet) Focus(focused bool) {

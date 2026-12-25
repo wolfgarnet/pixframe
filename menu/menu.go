@@ -41,7 +41,14 @@ type Item struct {
 	Key   string
 	Run   func()
 	Items []Item
+	// Off shows the item dim, and it can't be picked: for one that is
+	// always looked for in its place, as Undo with nothing to undo.
+	Off bool
 }
+
+// pickable says whether the item can be picked: a separator can't, nor
+// one that is off.
+func (item Item) pickable() bool { return item.Name != "" && !item.Off }
 
 // Action is an item that runs an action, its key shown beside it.
 func Action(action pixframe.Action) Item {
@@ -108,13 +115,13 @@ func (bar *Bar) Register(window *pixframe.Window) {
 	window.AddCursor(bar.CursorAt)
 }
 
-// CursorAt is the hand over a menu's name and over an item, separators
-// left out.
+// CursorAt is the hand over a menu's name and over an item that can be
+// picked.
 func (bar *Bar) CursorAt(point stdimage.Point) pixframe.Cursor {
 	if bar.titleAt(point) >= 0 {
 		return pixframe.CursorPointer
 	}
-	if at := bar.itemAt(point); at != none && bar.levels[at.level].items[at.item].Name != "" {
+	if at := bar.itemAt(point); at != none && bar.levels[at.level].items[at.item].pickable() {
 		return pixframe.CursorPointer
 	}
 	return pixframe.CursorDefault
@@ -186,13 +193,15 @@ func (bar *Bar) Selected() string {
 }
 
 // Actions are the menus' items that run, for a command line: a
-// submenu's by its name and theirs, "Theme: Dark"; separators left out.
+// submenu's by its name and theirs, "Theme: Dark"; separators and items
+// that are off left out.
 func Actions(menus []Menu) []pixframe.Action {
 	var actions []pixframe.Action
 	var walk func(prefix string, items []Item)
 	walk = func(prefix string, items []Item) {
 		for _, item := range items {
 			switch {
+			case item.Off:
 			case item.Items != nil:
 				walk(prefix+label(item.Name)+": ", item.Items)
 			case item.Run != nil:
@@ -451,8 +460,9 @@ func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool, modif
 		}
 		return
 	}
-	if item.Name == "" {
-		return // a separator
+	if !item.pickable() {
+		bar.pressed = none
+		return
 	}
 	if item.Items != nil && at.level == len(bar.levels)-1 {
 		bar.openSubmenu(false)
@@ -469,7 +479,7 @@ func (bar *Bar) Pointer(point stdimage.Point, pressed bool, released bool, modif
 }
 
 // nextItem is the item after from in direction, wrapping round and
-// passing separators, or -1 when the list has none to pick.
+// passing separators and items that are off, or -1 when the list has none to pick.
 func nextItem(items []Item, from int, direction int) int {
 	count := len(items)
 	index := from
@@ -478,7 +488,7 @@ func nextItem(items []Item, from int, direction int) int {
 	}
 	for range count {
 		index = ((index+direction)%count + count) % count
-		if items[index].Name != "" {
+		if items[index].pickable() {
 			return index
 		}
 	}

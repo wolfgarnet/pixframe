@@ -22,6 +22,7 @@ import (
 	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/undock"
 	"github.com/wolfgarnet/pixframe/widgets"
@@ -46,7 +47,7 @@ func TestMenuAndStatusBar(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Picked: apple", example.status.Left)
 
-	example.menus.OpenMenu(1, true)
+	example.menus.OpenMenu(2, true)
 	example.menus.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	example.menus.Key(ebiten.KeyArrowDown, pixframe.Modifiers{})
 	example.menus.Key(ebiten.KeyArrowRight, pixframe.Modifiers{})
@@ -65,7 +66,7 @@ func TestMenuAndStatusBar(t *testing.T) {
 func TestHelpFromTheMenu(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
-	example.menus.OpenMenu(5, true)
+	example.menus.OpenMenu(6, true)
 	example.menus.Key(ebiten.KeyEnter, pixframe.Modifiers{})
 	assert.True(t, example.help.IsOpen())
 	assert.Contains(t, example.help.Shown(), "light the menu bar")
@@ -278,7 +279,7 @@ func TestAFailedExportPasses(t *testing.T) {
 func TestChartInPlaceOfTheTable(t *testing.T) {
 	example, err := newExample(look.Dark, 1, &recorder{})
 	require.NoError(t, err)
-	example.menus.OpenMenu(3, true)
+	example.menus.OpenMenu(4, true)
 	example.menus.Key(ebiten.KeyEnter, pixframe.Modifiers{}) // Chart, Bars
 	require.Equal(t, "chart", example.showing)
 	shown := example.sold.Chart()
@@ -605,6 +606,40 @@ func TestShopSheet(t *testing.T) {
 	assert.Empty(t, example.unsaved())
 	assert.Equal(t, "Saved the shop settings", example.window.Notices.Notice())
 	example.put("table")
+}
+
+// A change to the shop's settings is a step: undone, the settings and the
+// sheet are as before, and as saved.
+func TestShopUndo(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	example.shop.Mark("Open")
+	example.shop.Activate()
+	example.shop.Add("Markets")
+	require.Len(t, example.shopSettings.Markets, 3)
+	assert.Equal(t, "Change Markets", example.shopHistory.UndoName())
+
+	example.shopHistory.Undo()
+	assert.Len(t, example.shopSettings.Markets, 2)
+	assert.Equal(t, "Markets", example.shop.Marked(), "what was undone is marked")
+	assert.False(t, example.shopSettings.Open, "the step before stays")
+	example.shopHistory.Undo()
+	assert.True(t, example.shopSettings.Open)
+	value, _ := example.shop.Value("Open")
+	assert.Equal(t, sheet.Yes, value)
+	assert.Empty(t, example.unsaved())
+
+	example.shopHistory.Redo()
+	example.shopHistory.Redo()
+	assert.Len(t, example.shopSettings.Markets, 3)
+	assert.Equal(t, []string{"Shop settings"}, example.unsaved())
+
+	example.shop.Focus(true)
+	assert.True(t, example.window.TakesKeys())
+	assert.False(t, example.typing(), "a marked row types nothing")
+	example.shop.Mark("Name")
+	example.shop.Activate()
+	assert.True(t, example.typing(), "an open field does")
 }
 
 // The shop's markets are a list: one added is unsaved work.
@@ -1034,13 +1069,13 @@ func TestMenusAsATree(t *testing.T) {
 	assert.Equal(t, "menus", example.view.Value())
 	roots := example.menuTree.Rows()
 	require.Len(t, roots, len(example.menuList()))
-	assert.Equal(t, "View", roots[1].Cells[0].Text)
-	assert.True(t, roots[1].Lazy, "made when opened")
+	assert.Equal(t, "View", roots[2].Cells[0].Text)
+	assert.True(t, roots[2].Lazy, "made when opened")
 
 	alert := example.menuTree.Find([]string{"View", "Alert"})
 	require.NotNil(t, alert)
 	example.menuTree.SetCursor(alert)
-	assert.True(t, example.menuTree.Opened(roots[1]))
+	assert.True(t, example.menuTree.Opened(roots[2]))
 	assert.Equal(t, alert, example.menuTree.Cursor())
 	example.menuTree.OnActivate(alert)
 	assert.True(t, example.status.Alert, "the action ran")
