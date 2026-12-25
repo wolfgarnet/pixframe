@@ -61,8 +61,10 @@ func (sheet *Sheet) contentHeight() int {
 	return total
 }
 
-// helpHeight is the help line's room at the sheet's foot.
-func (sheet *Sheet) helpHeight() int { return int(sheet.lineHeight() + 2*sheet.scale()) }
+// helpHeight is the help's room at the sheet's foot.
+func (sheet *Sheet) helpHeight() int {
+	return int(float64(max(1, sheet.helpLines))*sheet.lineHeight() + 2*sheet.scale())
+}
 
 // findHeight is the find field's room at the sheet's head.
 func (sheet *Sheet) findHeight() int { return sheet.rowHeight() + int(2*sheet.scale()) }
@@ -233,6 +235,7 @@ func (sheet *Sheet) Scroll(pixels int) {
 }
 
 func (sheet *Sheet) clampOffset() {
+	sheet.measure()
 	sheet.offset = min(max(sheet.offset, 0), max(0, sheet.contentHeight()-sheet.area().Dy()))
 }
 
@@ -289,17 +292,25 @@ func structureHint(each *entry) string {
 	return ""
 }
 
-// Help is what the help line says: the row under the mouse's, or the
+// helped is the row the help is about: the one under the mouse, or the
+// marked one, or -1.
+func (sheet *Sheet) helped() int {
+	if sheet.hovered >= 0 {
+		return sheet.hovered
+	}
+	return sheet.marked
+}
+
+// Help is what the help at the foot says: the row under the mouse's, or the
 // marked row's, description and what its value is.
 func (sheet *Sheet) Help() string {
-	index := sheet.hovered
-	if index < 0 {
-		index = sheet.marked
+	if index := sheet.helped(); index >= 0 {
+		return helpOf(sheet.entries[index])
 	}
-	if index < 0 {
-		return ""
-	}
-	marked := sheet.entries[index]
+	return ""
+}
+
+func helpOf(marked *entry) string {
 	row := marked.Row
 	var parts []string
 	if row.Description != "" {
@@ -378,9 +389,7 @@ func (sheet *Sheet) Render(screen *ebiten.Image) {
 	}
 	sheet.drawFind(screen, border)
 	help := stdimage.Rect(rect.Min.X, area.Max.Y, rect.Max.X, rect.Max.Y)
-	fill(screen, stdimage.Rect(help.Min.X, help.Min.Y, help.Max.X, help.Min.Y+border), theme.Border)
-	helpText := screen.SubImage(help).(*ebiten.Image)
-	sheet.drawText(helpText, sheet.Help(), *sheet.face, float64(help.Min.X)+sheet.inset(), float64(help.Min.Y)+float64(border), theme.Dim)
+	sheet.drawHelp(screen, help, border)
 	if sheet.dropped >= 0 {
 		sheet.drawList(screen, border)
 	}

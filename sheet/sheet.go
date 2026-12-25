@@ -335,6 +335,10 @@ type Sheet struct {
 	// offset is how far down the rows are scrolled, in pixels.
 	offset  int
 	focused bool
+	// helpLines is how many lines the help at the foot has room for, and
+	// wrapped the texts in it broken into lines.
+	helpLines int
+	wrapped   wrapping
 	// quiet ignores characters for a tick after a key opens a field: a
 	// character arrives a tick after its key.
 	quiet int

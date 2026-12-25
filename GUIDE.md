@@ -721,8 +721,11 @@ differs; `Values()`, `Value(path)` and `Set(path, value)` read and
 change them from outside. A row whose value differs from what it was
 given or last saved at has a bar and a dot: `Modified()` lists them,
 for the window's `Unsaved`, and `MarkSaved()` is for once the app has
-saved. The help line at the foot says what the row under the mouse, or
-the marked one, is for and what its value is. Longer than its room, the
+saved. The help at the foot says what the row under the mouse, or the
+marked one, is for and what its value is; a value too long for its cell
+is shown there whole. It has room for the longest description in the
+sheet, up to five lines and a third of the height, so the rows stay
+where they are. Longer than its room, the
 sheet scrolls by the wheel or the bar at its right. A click in the sheet gives
 it the keys, counted as typing; a click outside or Escape lets them go.
 
