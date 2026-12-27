@@ -54,6 +54,8 @@ chart/         charts of typed data in the theme's colours; links
 graph/         directed graphs: laid out in layers, and the widget that
                shows them, pans, zooms and picks a node; mermaid/, its
                flowcharts read
+sequence/      sequence diagrams: participants, messages, notes and
+               blocks laid out; mermaid/, its sequence diagrams read
 live/          events counted as they happen, and graphed on a clock
 source/        data for the parts that show it: files and commands read
                as records, again as they change
