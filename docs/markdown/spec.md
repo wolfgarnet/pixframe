@@ -203,3 +203,6 @@ Differed from the plan:
   Mermaid flowchart parser.
 - v3 (2026-12-27): phase 2 built: blocks, links, the document, the page
   on it.
+- v4 (2026-12-27): after use by the first app: `Document.Style` for the
+  app's own colours; an unclosed Mermaid fence is code, so a diagram
+  still arriving doesn't flicker as a broken one.

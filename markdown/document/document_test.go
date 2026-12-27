@@ -13,6 +13,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -148,6 +149,13 @@ func TestTextArrivingKeepsTheScrollAndTheDiagram(t *testing.T) {
 	settle(ui)
 	assert.Zero(t, document.Offset(), "another text starts at the top")
 	assert.Empty(t, document.Diagrams())
+}
+
+func TestOwnStyle(t *testing.T) {
+	document := New(testKit(t))
+	document.Style = func() markdown.Style { return markdown.Style{Strong: "#123456"} }
+	document.SetText("Some **strong** words.")
+	assert.Contains(t, document.Shown(), "[color=#123456]strong[/color]")
 }
 
 func TestRestyle(t *testing.T) {

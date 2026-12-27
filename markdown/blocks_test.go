@@ -16,6 +16,8 @@ func TestCutIntoBlocks(t *testing.T) {
 		{Kind: CodeBlock, Source: "~~~\nopen to the end", Line: 15},
 	}, Blocks(source))
 	assert.Empty(t, Blocks("\n\n"))
+	assert.Equal(t, []Block{{Kind: CodeBlock, Source: "```mermaid\ngraph TD\n  A -->", Line: 1, Language: "mermaid"}},
+		Blocks("```mermaid\ngraph TD\n  A -->"), "a diagram still being written is code")
 	assert.Equal(t, []Block{{Kind: DiagramBlock, Source: "graph LR", Line: 1, Language: "mermaid"}}[0].Kind,
 		Blocks("``` Mermaid {.class}\ngraph LR\n```")[0].Kind, "the language read as written, cased any way")
 }

@@ -46,8 +46,11 @@ type Document struct {
 	// DiagramShare is the most of the document's height a diagram takes;
 	// a larger one fits inside, to pan and zoom.
 	DiagramShare float64
-	source       string
-	shown        []*shownBlock
+	// Style is the renderer's colours, asked each time the text is shown;
+	// the theme's when nil.
+	Style  func() markdown.Style
+	source string
+	shown  []*shownBlock
 	// width and height are the room the blocks were last sized for.
 	width  int
 	height int
@@ -175,6 +178,9 @@ func (document *Document) make(block markdown.Block) *shownBlock {
 func (document *Document) render(shown *shownBlock) (string, []string) {
 	var targets []string
 	style := styleOf(document.kit.Theme)
+	if document.Style != nil {
+		style = document.Style()
+	}
 	style.Targets = &targets
 	source := shown.block.Source
 	if shown.problem != "" {

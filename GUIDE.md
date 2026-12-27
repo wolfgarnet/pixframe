@@ -1799,7 +1799,10 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
   elsewhere.
 - **Text arriving:** `SetText` with text that starts as the last did
   keeps the scroll, and diagrams unchanged keep their views, as an
-  answer streaming in wants. `Restyle()` after a theme switch.
+  answer streaming in wants; a diagram whose fence isn't closed yet
+  shows as code. `Restyle()` after a theme switch.
+- **Colours:** `Style`, when set, gives the renderer's colours each time
+  the text is shown; the theme's otherwise.
 - **For tests:** `Shown()`, `Links()`, `Click(place)`, `Diagrams()`.
 
 **A page of Markdown** (`markdown/page`): `page.New(kit, text, path)`

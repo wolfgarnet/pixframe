@@ -29,7 +29,8 @@ type Block struct {
 
 // Blocks cuts Markdown into blocks: text, and the fenced blocks in it,
 // those in Mermaid diagrams. Blank lines between blocks are left out; an
-// unclosed fence runs to the end, as Render shows it.
+// unclosed fence runs to the end, as Render shows it, and is code even
+// in Mermaid.
 func Blocks(source string) []Block {
 	source = strings.ReplaceAll(source, "\r\n", "\n")
 	lines := strings.Split(source, "\n")
@@ -71,7 +72,9 @@ func Blocks(source string) []Block {
 			inner = append(inner, lines[index])
 		}
 		block := Block{Kind: CodeBlock, Line: start + 1, Language: language}
-		if language == "mermaid" {
+		// A diagram whose fence isn't closed is still being written, as an
+		// answer arrives: code until it is whole.
+		if language == "mermaid" && closed {
 			block.Kind, block.Source = DiagramBlock, strings.Join(inner, "\n")
 		} else {
 			end := index
