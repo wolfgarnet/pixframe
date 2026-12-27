@@ -1307,7 +1307,8 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 
 // tradeGraph is where the fruit goes: picked in the garden, sorted, then
 // sold at the markets or pressed into juice, and on to the buyers. Its
-// groups colour the garden, the selling and the buyers alike.
+// groups colour the garden, the selling and the buyers alike; boxes hold
+// the garden and the markets.
 func tradeGraph() graph.Graph {
 	node := func(id string, detail string, group int) graph.Node {
 		return graph.Node{ID: id, Label: id, Detail: detail, Group: group}
@@ -1329,6 +1330,10 @@ func tradeGraph() graph.Graph {
 			edge("Sorting", "Press", "bruised"), edge("Press", "Cafés", "juice"),
 			edge("North market", "Shops", ""), edge("South market", "Shops", ""),
 			{From: "North market", To: "Cafés", Dashed: true, Label: "now and then"},
+		},
+		Clusters: []graph.Cluster{
+			{ID: "garden", Label: "The garden", Nodes: []string{"Orchard", "Greenhouse"}},
+			{ID: "markets", Label: "Markets", Nodes: []string{"North market", "South market"}},
 		},
 	}
 }

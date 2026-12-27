@@ -50,7 +50,8 @@ files/         dialogs to open a file, save one, or pick a folder; the
                recent files
 chart/         charts of typed data in the theme's colours; links
 graph/         directed graphs: laid out in layers, and the widget that
-               shows them, pans, zooms and picks a node
+               shows them, pans, zooms and picks a node; mermaid/, its
+               flowcharts read
 live/          events counted as they happen, and graphed on a clock
 source/        data for the parts that show it: files and commands read
                as records, again as they change

@@ -1230,11 +1230,26 @@ again now and then. `live.SourcedOf(part)`.
 layers, as calls, imports and a flow's steps read best.
 - **The data:** a `Graph` of `Node`s (`ID`, `Label`, a dimmer `Detail`
   under it, a colour `Group`, and `Cut`, a count of nodes left out
-  shown as "+12") and `Edge`s (`From`, `To` by ID, a `Label`, `Dashed`
-  for another sort of edge), a `Direction` (`LeftToRight`, the
-  default, or `TopToBottom`), and a `Centre`, the node it is about,
+  shown as "+12", and a `Shape`: `Rounded`, the default, `Square`,
+  `Stadium`, `Circle`, `Diamond`; a label of several lines is split by
+  "\n") and `Edge`s (`From`, `To` by ID, a `Label`, `Dashed` for
+  another sort of edge, `Thick`, and `Bare` for one with no arrow), a
+  `Direction` (`LeftToRight`, the default, `TopToBottom`,
+  `RightToLeft`, `BottomToTop`), and a `Centre`, the node it is about,
   marked. An app with a large graph cuts it itself, and says so with
   `Cut`.
+- **Clusters:** `Graph.Clusters`, each an `ID`, a `Label`, its `Nodes`
+  and a `Parent` cluster, are boxes around nodes that belong together.
+  Their nodes are kept beside each other in each layer and the boxes
+  apart; a node in two belongs to the first.
+- **Mermaid** (`graph/mermaid`): `mermaid.Parse(source)` reads a
+  flowchart into a `Graph`: `graph` or `flowchart` with `TD`, `TB`,
+  `LR`, `RL` or `BT`; nodes with their shapes (`[box]`, `(rounded)`,
+  `([stadium])`, `((circle))`, `{decision}`, quoted text, `<br>`);
+  links (`-->`, `---`, `-.->`, `==>`, `-- text -->`, `-->|text|`),
+  chains and `&`; `subgraph` … `end` as clusters. Styling and clicks
+  are read and left out. Another kind of diagram is
+  `mermaid.ErrNotFlowchart`; a mistake names its line.
 - **The layout:** `graph.Lay(graph, measure, spacing)` is pure: layers
   by the edges (a cycle is laid out as if broken, and drawn the right
   way), few crossings, each node near its neighbours, long edges bent
@@ -1263,7 +1278,8 @@ layers, as calls, imports and a flow's steps read best.
 **A graph of a source:** in a recipe, the kind
 `github.com/wolfgarnet/pixframe/graph`, its options `{"source":
 "steps", "from": "from", "to": "to", "label": "why", "group": "team",
-"direction": "top-to-bottom", "centre": "build"}`: each record an
+"direction": "top-to-bottom", "centre": "build"}` (`direction` also
+`right-to-left` or `bottom-to-top`): each record an
 edge, its nodes the values of `from` and `to` ("from" and "to" when
 left out), in the order they first come; a record with one end only
 names a node alone. `group` colours the node a record leads to (or

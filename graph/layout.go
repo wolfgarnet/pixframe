@@ -30,6 +30,9 @@ type vertex struct {
 	deep   float64
 	// along is its centre along the layer.
 	along float64
+	// clusters are the clusters it is in, the outermost first: a node's,
+	// or for a dummy those both ends of its edge are in.
+	clusters []int
 }
 
 // Lay lays a graph out: layers by the edges, the order in each layer
@@ -42,6 +45,9 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 	}
 	if spacing.Node == 0 {
 		spacing.Node = DefaultSpacing.Node
+	}
+	if spacing.Cluster == 0 {
+		spacing.Cluster = DefaultSpacing.Cluster
 	}
 	index := map[string]int{}
 	for position, node := range graph.Nodes {
@@ -61,8 +67,12 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 		links[position] = link{from, to}
 	}
 	count := len(graph.Nodes)
+	paths, err := clusterPaths(graph, index)
+	if err != nil {
+		return Layout{}, err
+	}
 	if count == 0 {
-		return Layout{Edges: make([]Route, len(graph.Edges))}, nil
+		return Layout{Edges: make([]Route, len(graph.Edges)), Clusters: make([]PlacedCluster, len(graph.Clusters))}, nil
 	}
 
 	// Cycles: edges back to a node still being walked are reversed.
@@ -122,10 +132,10 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 	for node := range count {
 		size := measure(graph.Nodes[node])
 		across, deep := size.Height, size.Width
-		if graph.Direction == TopToBottom {
+		if graph.Direction.vertical() {
 			across, deep = size.Width, size.Height
 		}
-		vertices[node] = vertex{node: node, layer: layer[node], across: across, deep: deep}
+		vertices[node] = vertex{node: node, layer: layer[node], across: across, deep: deep, clusters: paths[node]}
 	}
 	chains := make([][]int, len(arcs))
 	for position, arc := range arcs {
@@ -133,8 +143,9 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 			continue
 		}
 		chain := []int{arc.tail}
+		shared := commonPrefix(paths[arc.tail], paths[arc.head])
 		for crossed := layer[arc.tail] + 1; crossed < layer[arc.head]; crossed++ {
-			vertices = append(vertices, vertex{node: -1, layer: crossed})
+			vertices = append(vertices, vertex{node: -1, layer: crossed, clusters: shared})
 			chain = append(chain, len(vertices)-1)
 		}
 		chain = append(chain, arc.head)
@@ -152,14 +163,37 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 	for vertexIndex, vertex := range vertices {
 		rows[vertex.layer] = append(rows[vertex.layer], vertexIndex)
 	}
-	for _, row := range rows {
-		slices.SortStableFunc(row, func(one int, other int) int {
-			return walkOrder(vertices, discovered, one) - walkOrder(vertices, discovered, other)
-		})
+	walked := make([]float64, len(vertices))
+	for vertexIndex := range vertices {
+		walked[vertexIndex] = float64(walkOrder(vertices, discovered, vertexIndex))
 	}
-	rows = order(vertices, rows)
+	// Clusters keep one order in every layer, as the walk first found
+	// their nodes, so their boxes don't cross.
+	rank := make([]float64, len(graph.Clusters))
+	for cluster := range rank {
+		rank[cluster] = math.Inf(1)
+	}
+	for node, path := range paths {
+		for _, cluster := range path {
+			rank[cluster] = min(rank[cluster], float64(discovered[node]))
+		}
+	}
+	for _, row := range rows {
+		slices.SortStableFunc(row, func(one int, other int) int { return compare(walked[one], walked[other]) })
+		group(vertices, row, walked, rank)
+	}
+	rows = order(vertices, rows, rank)
 
-	place(vertices, rows, spacing)
+	// Laid out left to right, a cluster's label takes room along the
+	// layer, above its first node.
+	labels := make([]float64, len(graph.Clusters))
+	if !graph.Direction.vertical() {
+		for position, cluster := range graph.Clusters {
+			labels[position] = labelRoom(cluster, measure)
+		}
+	}
+	place(vertices, rows, spacing, labels)
+	separate(graph.Clusters, vertices, rows, spacing, labels, rank)
 
 	// Across the layers: each layer as deep as its deepest node.
 	middles := make([]float64, len(rows))
@@ -173,7 +207,10 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 		start += deep + spacing.Layer
 	}
 	at := func(alongLayer float64, acrossLayers float64) Point {
-		if graph.Direction == TopToBottom {
+		if graph.Direction.mirrored() {
+			acrossLayers = -acrossLayers
+		}
+		if graph.Direction.vertical() {
 			return Point{X: alongLayer, Y: acrossLayers}
 		}
 		return Point{X: acrossLayers, Y: alongLayer}
@@ -186,11 +223,11 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 			if vertex.node < 0 {
 				continue
 			}
-			corner := at(vertex.along-vertex.across/2, middles[depth]-vertex.deep/2)
+			centre := at(vertex.along, middles[depth])
 			size := measure(graph.Nodes[vertex.node])
 			layout.Nodes[vertex.node] = Placed{
 				ID:    graph.Nodes[vertex.node].ID,
-				Box:   Box{X: corner.X, Y: corner.Y, Width: size.Width, Height: size.Height},
+				Box:   Box{X: centre.X - size.Width/2, Y: centre.Y - size.Height/2, Width: size.Width, Height: size.Height},
 				Layer: depth,
 				Order: position,
 			}
@@ -218,6 +255,7 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 		}
 		layout.Edges[position] = Route{Points: points, Reversed: reversed[position]}
 	}
+	layout.Clusters = clusterBoxes(graph, paths, layout.Nodes, spacing.Cluster, measure)
 	layout.fit()
 	return layout, nil
 }
@@ -275,7 +313,7 @@ func layers(count int, arcs func(yield func(tail int, head int))) []int {
 // order sweeps the layers down and up, sorting each by where its
 // neighbours are in the layer before, and keeps the order with the
 // fewest crossings.
-func order(vertices []vertex, rows [][]int) [][]int {
+func order(vertices []vertex, rows [][]int, rank []float64) [][]int {
 	position := make([]float64, len(vertices))
 	number := func(rows [][]int) {
 		for _, row := range rows {
@@ -312,6 +350,7 @@ func order(vertices []vertex, rows [][]int) [][]int {
 			slices.SortStableFunc(row, func(one int, other int) int {
 				return compare(key[one], key[other])
 			})
+			group(vertices, row, key, rank)
 			for place, vertexIndex := range row {
 				position[vertexIndex] = float64(place)
 			}
@@ -367,11 +406,18 @@ func crossings(vertices []vertex, rows [][]int, position []float64) int {
 
 // place sets where each vertex is along its layer: stacked in order, then
 // pulled toward its neighbours where there is room, down and up in turn.
-func place(vertices []vertex, rows [][]int, spacing Spacing) {
+func place(vertices []vertex, rows [][]int, spacing Spacing, labels []float64) {
 	gap := func(one int, other int) float64 {
 		room := spacing.Node
 		if vertices[one].node < 0 || vertices[other].node < 0 {
 			room /= 2
+		}
+		// Each side of a cluster's box between them takes its room.
+		first, second := vertices[one].clusters, vertices[other].clusters
+		shared := len(commonPrefix(first, second))
+		room += float64(len(first)-shared+len(second)-shared) * spacing.Cluster
+		for _, entered := range second[shared:] {
+			room += labels[entered]
 		}
 		return (vertices[one].across+vertices[other].across)/2 + room
 	}
@@ -450,6 +496,18 @@ func (layout *Layout) fit() {
 			take(point)
 		}
 	}
+	for _, cluster := range layout.Clusters {
+		if cluster.Box.Width > 0 {
+			take(Point{X: cluster.Box.X, Y: cluster.Box.Y})
+			take(Point{X: cluster.Box.X + cluster.Box.Width, Y: cluster.Box.Y + cluster.Box.Height})
+		}
+	}
+	for position := range layout.Clusters {
+		if layout.Clusters[position].Box.Width > 0 {
+			layout.Clusters[position].Box.X -= left
+			layout.Clusters[position].Box.Y -= top
+		}
+	}
 	for position := range layout.Nodes {
 		layout.Nodes[position].Box.X -= left
 		layout.Nodes[position].Box.Y -= top
@@ -461,4 +519,280 @@ func (layout *Layout) fit() {
 		}
 	}
 	layout.Width, layout.Height = right-left, bottom-top
+}
+
+// clusterPaths are, for each node, the clusters it is in, the outermost
+// first. A cluster naming a node or a parent that isn't there, two with
+// one ID, and parents that come round again are errors.
+func clusterPaths(graph Graph, index map[string]int) ([][]int, error) {
+	clusterIndex := map[string]int{}
+	for position, cluster := range graph.Clusters {
+		if _, ok := clusterIndex[cluster.ID]; ok {
+			return nil, fmt.Errorf("laying out the graph: two clusters are %q", cluster.ID)
+		}
+		clusterIndex[cluster.ID] = position
+	}
+	lineage := make([][]int, len(graph.Clusters))
+	for position, cluster := range graph.Clusters {
+		path := []int{position}
+		for parent := cluster.Parent; parent != ""; parent = graph.Clusters[path[0]].Parent {
+			above, ok := clusterIndex[parent]
+			if !ok {
+				return nil, fmt.Errorf("laying out the graph: cluster %q is in %q: %w", cluster.ID, parent, errUnknownCluster)
+			}
+			if slices.Contains(path, above) {
+				return nil, fmt.Errorf("laying out the graph: cluster %q is inside itself", cluster.ID)
+			}
+			path = append([]int{above}, path...)
+		}
+		lineage[position] = path
+	}
+	paths := make([][]int, len(graph.Nodes))
+	for position, cluster := range graph.Clusters {
+		for _, id := range cluster.Nodes {
+			node, ok := index[id]
+			if !ok {
+				return nil, fmt.Errorf("laying out the graph: cluster %q holds %q: %w", cluster.ID, id, errUnknownNode)
+			}
+			if paths[node] == nil {
+				paths[node] = lineage[position]
+			}
+		}
+	}
+	return paths, nil
+}
+
+var errUnknownCluster = errors.New("no such cluster")
+
+// commonPrefix is the clusters two paths share, from the outermost.
+func commonPrefix(one []int, other []int) []int {
+	shared := 0
+	for shared < len(one) && shared < len(other) && one[shared] == other[shared] {
+		shared++
+	}
+	return one[:shared:shared]
+}
+
+// group sorts a layer, sorted by key, again so each cluster's vertices
+// sit together: a cluster goes where its vertices' keys are on average,
+// among the vertices and clusters beside it, and the same inside it.
+// Clusters side by side keep the order of their ranks: they swap their
+// places, not cross.
+func group(vertices []vertex, row []int, key []float64, rank []float64) {
+	clustered := false
+	for _, vertexIndex := range row {
+		if len(vertices[vertexIndex].clusters) > 0 {
+			clustered = true
+			break
+		}
+	}
+	if !clustered {
+		return
+	}
+	// The average key of the vertices in each cluster at each depth, by
+	// the path to it.
+	type average struct {
+		sum   float64
+		count int
+	}
+	averages := map[string]*average{}
+	name := func(path []int) string { return fmt.Sprint(path) }
+	for _, vertexIndex := range row {
+		path := vertices[vertexIndex].clusters
+		for depth := 1; depth <= len(path); depth++ {
+			found := averages[name(path[:depth])]
+			if found == nil {
+				found = &average{}
+				averages[name(path[:depth])] = found
+			}
+			found.sum += key[vertexIndex]
+			found.count++
+		}
+	}
+	// Siblings, clusters in one place, take the averages among them in the
+	// order of their ranks.
+	siblings := map[string][][]int{}
+	for _, vertexIndex := range row {
+		path := vertices[vertexIndex].clusters
+		for depth := 1; depth <= len(path); depth++ {
+			prefix := name(path[:depth-1])
+			if !slices.ContainsFunc(siblings[prefix], func(other []int) bool { return slices.Equal(other, path[:depth]) }) {
+				siblings[prefix] = append(siblings[prefix], path[:depth])
+			}
+		}
+	}
+	for _, paths := range siblings {
+		if len(paths) < 2 {
+			continue
+		}
+		var values []float64
+		for _, path := range paths {
+			found := averages[name(path)]
+			values = append(values, found.sum/float64(found.count))
+		}
+		slices.Sort(values)
+		slices.SortStableFunc(paths, func(one []int, other []int) int {
+			return compare(rank[one[len(one)-1]], rank[other[len(other)-1]])
+		})
+		for place, path := range paths {
+			*averages[name(path)] = average{sum: values[place], count: 1}
+		}
+	}
+	// What a vertex is at a depth: a cluster it is in, or itself.
+	at := func(vertexIndex int, depth int) (float64, int) {
+		path := vertices[vertexIndex].clusters
+		if depth < len(path) {
+			found := averages[name(path[:depth+1])]
+			return found.sum / float64(found.count), path[depth]
+		}
+		return key[vertexIndex], -1 - vertexIndex
+	}
+	slices.SortStableFunc(row, func(one int, other int) int {
+		for depth := 0; ; depth++ {
+			oneKey, oneIs := at(one, depth)
+			otherKey, otherIs := at(other, depth)
+			if oneIs == otherIs {
+				continue // the same cluster: look inside it
+			}
+			if compared := compare(oneKey, otherKey); compared != 0 {
+				return compared
+			}
+			return oneIs - otherIs
+		}
+	})
+}
+
+// clusterBoxes are the boxes around each cluster's nodes and the clusters
+// inside it, with room around them and for the label on top; the inner
+// ones first, so the outer hold them.
+func clusterBoxes(graph Graph, paths [][]int, nodes []Placed, room float64, measure func(node Node) Size) []PlacedCluster {
+	boxes := make([]PlacedCluster, len(graph.Clusters))
+	depth := make([]int, len(graph.Clusters))
+	for position := range graph.Clusters {
+		boxes[position].ID = graph.Clusters[position].ID
+		for parent := graph.Clusters[position].Parent; parent != ""; depth[position]++ {
+			parent = graph.Clusters[slices.IndexFunc(graph.Clusters, func(cluster Cluster) bool { return cluster.ID == parent })].Parent
+		}
+	}
+	inner := make([]int, len(graph.Clusters))
+	for position := range inner {
+		inner[position] = position
+	}
+	slices.SortStableFunc(inner, func(one int, other int) int { return depth[other] - depth[one] })
+	for _, position := range inner {
+		var bound *Box
+		take := func(box Box) {
+			if bound == nil {
+				bound = &box
+				return
+			}
+			right, bottom := max(bound.X+bound.Width, box.X+box.Width), max(bound.Y+bound.Height, box.Y+box.Height)
+			bound.X, bound.Y = min(bound.X, box.X), min(bound.Y, box.Y)
+			bound.Width, bound.Height = right-bound.X, bottom-bound.Y
+		}
+		for node, path := range paths {
+			if slices.Contains(path, position) {
+				take(nodes[node].Box)
+			}
+		}
+		for child, cluster := range graph.Clusters {
+			if cluster.Parent == graph.Clusters[position].ID && boxes[child].Box.Width > 0 {
+				take(boxes[child].Box)
+			}
+		}
+		if bound == nil {
+			continue
+		}
+		label := labelRoom(graph.Clusters[position], measure)
+		boxes[position].Box = Box{
+			X: bound.X - room, Y: bound.Y - room - label,
+			Width: bound.Width + 2*room, Height: bound.Height + 2*room + label,
+		}
+	}
+	return boxes
+}
+
+// labelRoom is the room a cluster's label takes at the top of its box.
+func labelRoom(cluster Cluster, measure func(node Node) Size) float64 {
+	if cluster.Label == "" {
+		return 0
+	}
+	return measure(Node{Label: cluster.Label}).Height
+}
+
+// separate moves clusters side by side apart: a cluster's box spans its
+// layers, so each cluster is pushed clear of the whole of the one before
+// it, in every layer, with what follows it in each layer. Inner clusters
+// first, so the outer ones hold them as moved.
+func separate(clusters []Cluster, vertices []vertex, rows [][]int, spacing Spacing, labels []float64, rank []float64) {
+	if len(clusters) == 0 {
+		return
+	}
+	depth := make([]int, len(clusters))
+	byID := map[string]int{}
+	for position, cluster := range clusters {
+		byID[cluster.ID] = position
+	}
+	for position := range clusters {
+		for parent := clusters[position].Parent; parent != ""; parent = clusters[byID[parent]].Parent {
+			depth[position]++
+		}
+	}
+	// Sibling lists by parent, the deepest first.
+	siblings := map[string][]int{}
+	var parents []string
+	for position, cluster := range clusters {
+		if _, ok := siblings[cluster.Parent]; !ok {
+			parents = append(parents, cluster.Parent)
+		}
+		siblings[cluster.Parent] = append(siblings[cluster.Parent], position)
+	}
+	parentDepth := func(parent string) int {
+		if parent == "" {
+			return -1
+		}
+		return depth[byID[parent]]
+	}
+	slices.SortStableFunc(parents, func(one string, other string) int { return parentDepth(other) - parentDepth(one) })
+	// A member's reach past its node, to its cluster's side at a depth:
+	// the room of each box between, and on the near side the labels.
+	reach := func(vertexIndex int, level int) float64 {
+		return float64(len(vertices[vertexIndex].clusters)-level) * spacing.Cluster
+	}
+	for _, parent := range parents {
+		list := slices.Clone(siblings[parent])
+		slices.SortStableFunc(list, func(one int, other int) int { return compare(rank[one], rank[other]) })
+		for step := 1; step < len(list); step++ {
+			before, after := list[step-1], list[step]
+			level := depth[after]
+			right := math.Inf(-1)
+			for vertexIndex, vertex := range vertices {
+				if level < len(vertex.clusters) && vertex.clusters[level] == before {
+					right = max(right, vertex.along+vertex.across/2+reach(vertexIndex, level))
+				}
+			}
+			if math.IsInf(right, -1) {
+				continue
+			}
+			for _, row := range rows {
+				first := slices.IndexFunc(row, func(vertexIndex int) bool {
+					path := vertices[vertexIndex].clusters
+					return level < len(path) && path[level] == after
+				})
+				if first < 0 {
+					continue
+				}
+				vertex := vertices[row[first]]
+				left := vertex.along - vertex.across/2 - reach(row[first], level)
+				for _, entered := range vertex.clusters[level:] {
+					left -= labels[entered]
+				}
+				if shift := right + spacing.Node - left; shift > 0 {
+					for _, vertexIndex := range row[first:] {
+						vertices[vertexIndex].along += shift
+					}
+				}
+			}
+		}
+	}
 }

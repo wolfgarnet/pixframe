@@ -20,7 +20,8 @@ a package's types. Later, its Mermaid flowcharts (its phase 6).
   read best as; one layout, done well.
 - Editing a graph by hand: dragging nodes to new places, drawing edges.
   The layout is the widget's; the app changes the data.
-- Clusters drawn as boxes around nodes (Mermaid subgraphs). Later.
+- Clusters drawn as boxes around nodes (Mermaid subgraphs). Later:
+  built in `docs/markdown/spec.md`, phase 1.
 - Rendering to files (PNG, SVG).
 - Thousands of nodes. The app cuts a graph to a size that reads (see the
   cut count below).

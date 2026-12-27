@@ -5,6 +5,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/ebitenui/ebitenui/widget"
@@ -45,6 +46,8 @@ type View struct {
 	problem string
 	// groupOf is each node's place in the graph, by its ID.
 	placeOf map[string]int
+	// clusterOrder are the clusters' places, outer first, to draw.
+	clusterOrder []int
 
 	// zoom scales the layout, and offset is where its 0, 0 is from the
 	// widget's top left. fitPending fits it once the widget has a size.
@@ -106,7 +109,9 @@ func (view *View) SetGraph(graph Graph) {
 		view.placeOf[node.ID] = place
 	}
 	view.problem = ""
-	laid, err := Lay(graph, view.measure, Spacing{Layer: DefaultSpacing.Layer * view.kit.Factor(), Node: DefaultSpacing.Node * view.kit.Factor()})
+	view.clusterOrder = outerFirst(graph.Clusters)
+	factor := view.kit.Factor()
+	laid, err := Lay(graph, view.measure, Spacing{Layer: DefaultSpacing.Layer * factor, Node: DefaultSpacing.Node * factor, Cluster: DefaultSpacing.Cluster * factor})
 	if err != nil {
 		view.problem, laid = err.Error(), Layout{}
 	}
@@ -122,6 +127,27 @@ func (view *View) SetGraph(graph Graph) {
 	}
 	view.fitPending = true
 	view.Fit()
+}
+
+// outerFirst are the clusters' places, each after the one it is in, so
+// the outer boxes are drawn under the inner.
+func outerFirst(clusters []Cluster) []int {
+	depth := make([]int, len(clusters))
+	order := make([]int, len(clusters))
+	for place, cluster := range clusters {
+		order[place] = place
+		seen := map[string]bool{cluster.ID: true}
+		for parent := cluster.Parent; parent != "" && !seen[parent]; depth[place]++ {
+			seen[parent] = true
+			found := slices.IndexFunc(clusters, func(other Cluster) bool { return other.ID == parent })
+			if found < 0 {
+				break
+			}
+			parent = clusters[found].Parent
+		}
+	}
+	slices.SortStableFunc(order, func(one int, other int) int { return depth[one] - depth[other] })
+	return order
 }
 
 // Graph is the graph shown; Layout how it is laid out.
@@ -513,8 +539,11 @@ func (view *View) Key(key ebiten.Key) {
 		return
 	}
 	forward, back, before, after := ebiten.KeyArrowRight, ebiten.KeyArrowLeft, ebiten.KeyArrowUp, ebiten.KeyArrowDown
-	if view.graph.Direction == TopToBottom {
+	if view.graph.Direction.vertical() {
 		forward, back, before, after = ebiten.KeyArrowDown, ebiten.KeyArrowUp, ebiten.KeyArrowLeft, ebiten.KeyArrowRight
+	}
+	if view.graph.Direction.mirrored() {
+		forward, back = back, forward
 	}
 	current := view.laid.Nodes[view.placeOf[view.picked]]
 	next := ""

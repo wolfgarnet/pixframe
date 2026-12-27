@@ -22,21 +22,49 @@ const (
 	radius    = 6
 )
 
-// measure is a node's size: its label and detail, one under the other,
-// with room around them.
+// measure is a node's size: its label's lines and detail, one under the
+// other, with room around them, in its shape.
 func (view *View) measure(node Node) Size {
 	scale := view.kit.Factor()
 	face := *view.face
-	width := text.Advance(node.Label, face)
-	lines := 1.0
+	width, height := textSize(node, face)
+	switch node.Shape {
+	case Square:
+		width, height = width+2*padAcross*scale, height+2*padDown*scale
+	case Stadium:
+		height += 2 * padDown * scale
+		width += height
+	case Circle:
+		width = math.Hypot(width, height) + 2*padDown*scale
+		height = width
+	case Diamond:
+		// A rhombus 1.5 times as wide and 3 times as tall as the text holds
+		// it at its corners.
+		width, height = 1.5*(width+padDown*scale), 3*(height+padDown*scale/2)
+	default:
+		width, height = width+(2*padAcross+band)*scale, height+2*padDown*scale
+	}
+	return Size{Width: math.Ceil(width), Height: math.Ceil(height)}
+}
+
+// textSize is the room a node's text takes: its label's lines, then its
+// detail.
+func textSize(node Node, face text.Face) (float64, float64) {
+	lines := textLines(node)
+	width := 0.0
+	for _, line := range lines {
+		width = max(width, text.Advance(line, face))
+	}
+	return width, float64(len(lines)) * lineHeight(face)
+}
+
+// textLines are a node's label's lines, then its detail, if any.
+func textLines(node Node) []string {
+	lines := strings.Split(node.Label, "\n")
 	if node.Detail != "" {
-		width = max(width, text.Advance(node.Detail, face))
-		lines = 2
+		lines = append(lines, node.Detail)
 	}
-	return Size{
-		Width:  math.Ceil(width + (2*padAcross+band)*scale),
-		Height: math.Ceil(lines*lineHeight(face) + 2*padDown*scale),
-	}
+	return lines
 }
 
 func lineHeight(face text.Face) float64 {
@@ -99,6 +127,7 @@ func (view *View) Render(screen *ebiten.Image) {
 		return
 	}
 	near := view.near()
+	view.drawClusters(canvas)
 	for place := range view.laid.Edges {
 		view.drawEdge(canvas, place, near)
 	}
@@ -169,6 +198,9 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 	if strong {
 		width *= 1.6
 	}
+	if edge.Thick {
+		width *= 2
+	}
 	if route.Self {
 		view.drawLoop(canvas, edge.From, colour, width)
 		return
@@ -188,16 +220,21 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 	}
 	view.stroke(canvas, colour, width)
 	// The arrow: along the last stretch, its tip on the node's side.
-	end, from := points[len(points)-1], points[len(points)-2]
-	angle := math.Atan2(end.Y-from.Y, end.X-from.X)
-	size := 7 * scale * min(1, max(0.6, view.zoom))
-	view.path.Reset()
-	view.path.MoveTo(float32(end.X), float32(end.Y))
-	for _, turn := range []float64{math.Pi * 5 / 6, -math.Pi * 5 / 6} {
-		view.path.LineTo(float32(end.X+size*math.Cos(angle+turn)), float32(end.Y+size*math.Sin(angle+turn)))
+	if !edge.Bare {
+		end, from := points[len(points)-1], points[len(points)-2]
+		angle := math.Atan2(end.Y-from.Y, end.X-from.X)
+		size := 7 * scale * min(1, max(0.6, view.zoom))
+		if edge.Thick {
+			size *= 1.3
+		}
+		view.path.Reset()
+		view.path.MoveTo(float32(end.X), float32(end.Y))
+		for _, turn := range []float64{math.Pi * 5 / 6, -math.Pi * 5 / 6} {
+			view.path.LineTo(float32(end.X+size*math.Cos(angle+turn)), float32(end.Y+size*math.Sin(angle+turn)))
+		}
+		view.path.Close()
+		view.fill(canvas, colour)
 	}
-	view.path.Close()
-	view.fill(canvas, colour)
 	if edge.Label != "" && view.zoom >= fitLeast {
 		middle := points[len(points)/2]
 		if len(points)%2 == 0 {
@@ -290,23 +327,31 @@ func (view *View) drawNode(canvas *ebiten.Image, place int, near map[string]bool
 		share = 0.4
 	}
 	view.path.Reset()
-	rounded(&view.path, box, radius*scale)
+	outline(&view.path, box, node.Shape, radius*scale)
 	view.fill(canvas, theme.HeaderBackground)
-	view.fill(canvas, faded(group, 0.14*share))
-	// The band: the box's left side, in the group's colour.
-	view.path.Reset()
-	rounded(&view.path, Box{X: box.X, Y: box.Y, Width: band*scale + radius*scale, Height: box.Height}, radius*scale)
-	view.fill(canvas, faded(group, share))
-	view.path.Reset()
-	view.path.MoveTo(float32(box.X+band*scale), float32(box.Y))
-	view.path.LineTo(float32(box.X+band*scale+radius*scale+1), float32(box.Y))
-	view.path.LineTo(float32(box.X+band*scale+radius*scale+1), float32(box.Y+box.Height))
-	view.path.LineTo(float32(box.X+band*scale), float32(box.Y+box.Height))
-	view.path.Close()
-	view.fill(canvas, theme.HeaderBackground)
-	view.fill(canvas, faded(group, 0.14*share))
+	if node.Shape == Rounded {
+		view.fill(canvas, faded(group, 0.14*share))
+		// The band: the box's left side, in the group's colour.
+		view.path.Reset()
+		rounded(&view.path, Box{X: box.X, Y: box.Y, Width: band*scale + radius*scale, Height: box.Height}, radius*scale)
+		view.fill(canvas, faded(group, share))
+		view.path.Reset()
+		view.path.MoveTo(float32(box.X+band*scale), float32(box.Y))
+		view.path.LineTo(float32(box.X+band*scale+radius*scale+1), float32(box.Y))
+		view.path.LineTo(float32(box.X+band*scale+radius*scale+1), float32(box.Y+box.Height))
+		view.path.LineTo(float32(box.X+band*scale), float32(box.Y+box.Height))
+		view.path.Close()
+		view.fill(canvas, theme.HeaderBackground)
+		view.fill(canvas, faded(group, 0.14*share))
+	} else {
+		// No band in other shapes: the group's colour tints the whole.
+		view.fill(canvas, faded(group, 0.22*share))
+	}
 
 	border, width := faded(theme.Dim, 0.5*share), 1.0*view.kit.Factor()
+	if node.Shape != Rounded {
+		border = faded(group, 0.8*share)
+	}
 	switch {
 	case node.ID == view.hovered, node.ID == view.picked:
 		border, width = theme.Accent, 2*view.kit.Factor()
@@ -314,15 +359,30 @@ func (view *View) drawNode(canvas *ebiten.Image, place int, near map[string]bool
 		border, width = faded(theme.Accent, share), 2*view.kit.Factor()
 	}
 	view.path.Reset()
-	rounded(&view.path, box, radius*scale)
+	outline(&view.path, box, node.Shape, radius*scale)
 	view.stroke(canvas, border, width)
 
 	face := view.faceAt(view.zoom)
+	lines := textLines(node)
+	labelLines := len(lines)
+	if node.Detail != "" {
+		labelLines--
+	}
+	height := lineHeight(face)
 	left := box.X + (band+padAcross)*scale
 	top := box.Y + padDown*scale
-	view.drawText(canvas, node.Label, face, left, top, faded(theme.Text, max(share, 0.55)))
-	if node.Detail != "" {
-		view.drawText(canvas, node.Detail, face, left, top+lineHeight(face), faded(theme.Dim, share))
+	if node.Shape != Rounded {
+		top = box.Y + (box.Height-float64(len(lines))*height)/2
+	}
+	for index, line := range lines {
+		colour := faded(theme.Text, max(share, 0.55))
+		if index >= labelLines {
+			colour = faded(theme.Dim, share)
+		}
+		if node.Shape != Rounded {
+			left = box.X + (box.Width-text.Advance(line, face))/2
+		}
+		view.drawText(canvas, line, face, left, top+float64(index)*height, colour)
 	}
 	if node.Cut > 0 {
 		label := fmt.Sprintf("+%d", node.Cut)
@@ -333,6 +393,50 @@ func (view *View) drawNode(canvas *ebiten.Image, place int, near map[string]bool
 		rounded(&view.path, chip, height/2)
 		view.fill(canvas, faded(theme.Dim, share))
 		view.drawText(canvas, label, face, chip.X+4*scale, chip.Y, theme.Background)
+	}
+}
+
+// outline adds a node's shape in a box to a path.
+func outline(path *vector.Path, box Box, shape Shape, corner float64) {
+	switch shape {
+	case Square:
+		rounded(path, box, 0)
+	case Stadium:
+		rounded(path, box, box.Height/2)
+	case Circle:
+		centre := box.Centre()
+		path.Arc(float32(centre.X), float32(centre.Y), float32(min(box.Width, box.Height)/2), 0, 2*math.Pi, vector.Clockwise)
+		path.Close()
+	case Diamond:
+		centre := box.Centre()
+		path.MoveTo(float32(centre.X), float32(box.Y))
+		path.LineTo(float32(box.X+box.Width), float32(centre.Y))
+		path.LineTo(float32(centre.X), float32(box.Y+box.Height))
+		path.LineTo(float32(box.X), float32(centre.Y))
+		path.Close()
+	default:
+		rounded(path, box, corner)
+	}
+}
+
+// drawClusters draws the clusters' boxes, the outer ones first, with
+// their labels at their top.
+func (view *View) drawClusters(canvas *ebiten.Image) {
+	theme := view.kit.Theme
+	scale := view.kit.Factor() * view.zoom
+	face := view.faceAt(view.zoom)
+	for _, place := range view.clusterOrder {
+		laid := view.laid.Clusters[place]
+		if laid.Box.Width == 0 {
+			continue
+		}
+		topLeft := view.toScreen(Point{X: laid.Box.X, Y: laid.Box.Y})
+		box := Box{X: topLeft.X, Y: topLeft.Y, Width: laid.Box.Width * view.zoom, Height: laid.Box.Height * view.zoom}
+		view.path.Reset()
+		rounded(&view.path, box, radius*scale)
+		view.fill(canvas, faded(theme.Dim, 0.08))
+		view.stroke(canvas, faded(theme.Dim, 0.45), view.kit.Factor())
+		view.drawText(canvas, view.graph.Clusters[place].Label, face, box.X+padAcross*scale, box.Y+padDown*scale*0.6, theme.Dim)
 	}
 }
 

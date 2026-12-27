@@ -29,7 +29,8 @@ type RecipeOptions struct {
 	// the first record that names it: nodes with one value, one colour.
 	// None when left out.
 	Group string `json:"group,omitempty"`
-	// Direction is "left-to-right", the default, or "top-to-bottom".
+	// Direction is "left-to-right", the default, "top-to-bottom",
+	// "right-to-left" or "bottom-to-top".
 	Direction string `json:"direction,omitempty"`
 	// Centre is the node the graph is about, marked; none when left out.
 	Centre string `json:"centre,omitempty"`
@@ -76,8 +77,12 @@ func directionOf(name string) (Direction, error) {
 		return LeftToRight, nil
 	case "top-to-bottom":
 		return TopToBottom, nil
+	case "right-to-left":
+		return RightToLeft, nil
+	case "bottom-to-top":
+		return BottomToTop, nil
 	}
-	return 0, fmt.Errorf("direction %q: use left-to-right or top-to-bottom", name)
+	return 0, fmt.Errorf("direction %q: use left-to-right, top-to-bottom, right-to-left or bottom-to-top", name)
 }
 
 // SourcedOf is the graph a recipe's part is, false for a part of another

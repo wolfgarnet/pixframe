@@ -409,6 +409,7 @@ func TestSideTabsAndCard(t *testing.T) {
 	require.NoError(t, example.window.Update())
 	require.Empty(t, example.trade.Problem())
 	assert.Len(t, example.trade.Graph().Nodes, 8)
+	assert.Len(t, example.trade.Layout().Clusters, 2, "the garden and the markets in boxes")
 	example.trade.SetLocation(stdimage.Rect(0, 0, 900, 500))
 	example.trade.Fit()
 	example.trade.Pick("Sorting")

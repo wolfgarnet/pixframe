@@ -2,6 +2,7 @@ package graph
 
 import (
 	stdimage "image"
+	"math"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -189,6 +190,19 @@ func TestDrawsEveryKindOfGraph(t *testing.T) {
 		"nothing": {},
 		"wrong":   {Edges: []Edge{{From: "a", To: "b"}}},
 		"large":   sample(120),
+		"flowchart": {
+			Direction: BottomToTop,
+			Nodes: []Node{
+				{ID: "start", Label: "Start", Shape: Stadium}, {ID: "ask", Label: "Is it\nready?", Shape: Diamond},
+				{ID: "wait", Label: "Wait", Shape: Circle}, {ID: "go", Label: "Go", Shape: Square}, {ID: "done", Label: "Done"},
+			},
+			Edges: []Edge{
+				{From: "start", To: "ask"}, {From: "ask", To: "go", Label: "yes", Thick: true},
+				{From: "ask", To: "wait", Label: "no"}, {From: "wait", To: "ask", Dashed: true}, {From: "go", To: "done", Bare: true},
+			},
+			Clusters: []Cluster{{ID: "loop", Label: "Waiting", Nodes: []string{"ask", "wait"}}, {ID: "in", Label: "Inner", Nodes: []string{"wait"}, Parent: "loop"}},
+		},
+		"right to left": {Direction: RightToLeft, Nodes: []Node{{ID: "a"}, {ID: "b"}}, Edges: []Edge{{From: "a", To: "b"}}},
 	}
 	for name, graph := range graphs {
 		t.Run(name, func(t *testing.T) {
@@ -255,4 +269,38 @@ func TestAGraphOfASource(t *testing.T) {
 	assert.ErrorContains(t, err, "sideways")
 	_, err = buildGraph(t, `{"source": "nowhere"}`)
 	assert.Error(t, err)
+}
+
+func TestShapesHoldTheirText(t *testing.T) {
+	view := newView(t)
+	label := "A longer label"
+	plain := view.measure(Node{Label: label})
+	for _, shape := range []Shape{Square, Stadium, Circle, Diamond} {
+		size := view.measure(Node{Label: label, Shape: shape})
+		width, height := textSize(Node{Label: label}, *view.face)
+		assert.Greater(t, size.Width, width, "shape %d", shape)
+		assert.Greater(t, size.Height, height, "shape %d", shape)
+		if shape == Diamond {
+			// The text's corners inside the rhombus.
+			assert.LessOrEqual(t, (width/2)/(size.Width/2)+(height/2)/(size.Height/2), 1.0)
+		}
+		if shape == Circle {
+			assert.Equal(t, size.Width, size.Height)
+			assert.GreaterOrEqual(t, size.Width, math.Hypot(width, height))
+		}
+	}
+	twoLines := view.measure(Node{Label: label + "\nand more"})
+	assert.Greater(t, twoLines.Height, plain.Height, "a line more is taller")
+}
+
+func TestMirroredKeys(t *testing.T) {
+	view := newView(t)
+	graph := build("a>b")
+	graph.Direction = RightToLeft
+	view.SetGraph(graph)
+	view.Key(ebiten.KeyArrowLeft)
+	view.Key(ebiten.KeyArrowLeft)
+	assert.Equal(t, "b", view.Picked(), "left goes along the edges, right to left")
+	view.Key(ebiten.KeyArrowRight)
+	assert.Equal(t, "a", view.Picked())
 }
