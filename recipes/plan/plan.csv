@@ -1,0 +1,15 @@
+step,waits for,why,who
+Survey the site,,,surveyor
+Draw the plans,Survey the site,the ground decides the foundations,architect
+Get permission,Draw the plans,the council reads the plans,architect
+Order materials,Draw the plans,quantities come from the plans,builder
+Lay foundations,Get permission,,builder
+Lay foundations,Order materials,,builder
+Build walls,Lay foundations,,builder
+Fit windows,Build walls,,builder
+Roof,Build walls,,roofer
+Wire and plumb,Roof,dry inside first,electrician
+Plaster,Wire and plumb,,plasterer
+Plaster,Fit windows,,plasterer
+Paint,Plaster,,decorator
+Move in,Paint,,

@@ -1226,6 +1226,51 @@ name when left out), or with `values` the numbers of those fields
 added up, a series each. Best of a followed command, or one run
 again now and then. `live.SourcedOf(part)`.
 
+**Graphs** (`graph`): nodes and the arrows between them, laid out in
+layers, as calls, imports and a flow's steps read best.
+- **The data:** a `Graph` of `Node`s (`ID`, `Label`, a dimmer `Detail`
+  under it, a colour `Group`, and `Cut`, a count of nodes left out
+  shown as "+12") and `Edge`s (`From`, `To` by ID, a `Label`, `Dashed`
+  for another sort of edge), a `Direction` (`LeftToRight`, the
+  default, or `TopToBottom`), and a `Centre`, the node it is about,
+  marked. An app with a large graph cuts it itself, and says so with
+  `Cut`.
+- **The layout:** `graph.Lay(graph, measure, spacing)` is pure: layers
+  by the edges (a cycle is laid out as if broken, and drawn the right
+  way), few crossings, each node near its neighbours, long edges bent
+  around the nodes. The view does it; an app needs it only to place
+  something of its own.
+- **The view:** `graph.New(kit)`, then `SetGraph(graph)`. A new graph
+  fits the view, or, too large to read whole, shows its centre at a
+  zoom that reads; a graph with the same centre as the one before
+  keeps it where it was on the screen, so showing a step more or less
+  around it doesn't jump. `Register(window)` gives it the hand over
+  nodes and Escape.
+- **The mouse and keys:** a drag pans, the wheel scrolls, Ctrl+wheel
+  zooms about the mouse. Hovering a node lights it, its edges and its
+  neighbours, and dims the rest; an edge's label shows as a tooltip.
+  The arrows move the pick along the edges (→ to what it points to,
+  ← back; ↓ ↑ when top to bottom) and through a layer, Enter clicks it.
+- **Hooks:** `OnClick(node)`, `OnDoubleClick(node)` after the click,
+  `OnHover(node)` ("" as it leaves). `Pick(node)`, `Picked()`,
+  `Hovered()`, `NodeAt(point)`, `EdgeAt(point)`.
+- **Actions:** `Actions()` are Fit the graph in, Zoom in and Zoom out;
+  their keys are the app's. `Fit()`, `ZoomAt(point, factor)`, `Pan`.
+- **Colours:** a node's group picks the chart's palette for the theme,
+  or `Colours` when the app sets it.
+- **For tests:** `Mouse(point, pressed, held, released)`, `Key(key)`.
+
+**A graph of a source:** in a recipe, the kind
+`github.com/wolfgarnet/pixframe/graph`, its options `{"source":
+"steps", "from": "from", "to": "to", "label": "why", "group": "team",
+"direction": "top-to-bottom", "centre": "build"}`: each record an
+edge, its nodes the values of `from` and `to` ("from" and "to" when
+left out), in the order they first come; a record with one end only
+names a node alone. `group` colours the node a record leads to (or
+names alone), by the first record that does.
+`graph.SourcedOf(part)`, and `graph.GraphOf(records, options)` for the
+same graph without a source.
+
 **Tabs** (`widgets.Tabs`): a row of tab buttons over one page at a
 time. `kit.Tabs(onShow)`, then `Add(widgets.Tab{Label, Value, Group,
 Page})`; the first added is shown. Only the page shown is in the tree,

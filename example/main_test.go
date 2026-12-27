@@ -403,6 +403,17 @@ func TestSideTabsAndCard(t *testing.T) {
 	assert.Equal(t, "Garden", example.sides.Group())
 	assert.False(t, example.sides.Shown("card"), "the other group's tabs are out of the row")
 	require.NoError(t, example.window.Update())
+
+	// Where the fruit goes, as a graph: a click on a step says it.
+	example.sides.Pick("trade")
+	require.NoError(t, example.window.Update())
+	require.Empty(t, example.trade.Problem())
+	assert.Len(t, example.trade.Graph().Nodes, 8)
+	example.trade.SetLocation(stdimage.Rect(0, 0, 900, 500))
+	example.trade.Fit()
+	example.trade.Pick("Sorting")
+	example.trade.Key(ebiten.KeyEnter)
+	assert.Equal(t, "Trade: Sorting", example.status.Left)
 }
 
 func TestStripOverTheLiveGraph(t *testing.T) {

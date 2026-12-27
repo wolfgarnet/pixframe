@@ -1,0 +1,27 @@
+{
+  "recipe": 1,
+  "id": "com.github.wolfgarnet.pixframe.plan",
+  "name": "Plan",
+  "description": "The steps of a job and what each waits for, as a graph",
+  "version": "1.0.0",
+  "window": { "width": 1300, "height": 800 },
+  "parts": [
+    {
+      "id": "steps",
+      "kind": "github.com/wolfgarnet/pixframe/source",
+      "name": "Steps",
+      "options": { "file": "plan.csv" }
+    },
+    {
+      "id": "plan",
+      "kind": "github.com/wolfgarnet/pixframe/graph",
+      "name": "Plan",
+      "options": { "source": "steps", "from": "waits for", "to": "step", "label": "why", "group": "who" }
+    }
+  ],
+  "layout": { "part": "plan" },
+  "menus": [
+    { "name": "&View", "actions": ["plan:*"] }
+  ],
+  "status": { "left": "plan" }
+}

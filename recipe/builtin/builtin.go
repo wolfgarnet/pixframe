@@ -4,6 +4,7 @@ package builtin
 
 import (
 	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/graph"
 	"github.com/wolfgarnet/pixframe/imagefs/browser"
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/markdown/page"
@@ -20,6 +21,7 @@ func Kinds() []recipe.Kind {
 	return []recipe.Kind{
 		browser.Recipe(),
 		chart.Recipe(),
+		graph.Recipe(),
 		live.Recipe(),
 		page.Recipe(),
 		sheet.Recipe(),

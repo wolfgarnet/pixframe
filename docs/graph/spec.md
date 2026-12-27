@@ -1,6 +1,6 @@
 # Graphs
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. All phases done.
 
 ## Goal
 A widget that draws a directed graph, nodes and the edges between them,
@@ -180,6 +180,59 @@ Differed from the plan:
 - `graph/` is in `CLAUDE.md`'s layout now; its `GUIDE.md` section, recipe
   kind and example place come with the widget in phase 2.
 
+## Built (phase 2)
+- `graph/view.go`: `View`, made with `New(kit)`, given a graph with
+  `SetGraph`. It lays the graph out with the kit's face and scale, and
+  fits it in once it has a size: whole, at its size or smaller, or, if
+  it would be smaller than 0.6, at 0.6 about its centre. A new graph
+  with the same centre keeps that centre where it was on the screen.
+  - Mouse: a drag pans (past 3 pixels; a press let go in place is a
+    click), the wheel scrolls, Ctrl+wheel zooms about the mouse, 0.2 to
+    3. A click picks a node and calls `OnClick`; another within half a
+    second, `OnDoubleClick`. `OnHover` as the mouse comes onto a node
+    and leaves.
+  - Keys: along the layers to the nearest node the picked one points
+    to, or back; across to the nearest node that way in its layer.
+    With none picked, the centre first. Enter clicks; Escape lets go of
+    a pick made by keys. `IgnoreKeys` leaves them to others.
+  - `Actions()`: Fit the graph in, Zoom in, Zoom out, with no keys;
+    the recipe part gives them Ctrl+0, Ctrl+= and Ctrl+-.
+  - `NodeAt`, `EdgeAt` (within 5 pixels of a route), `Pick`, `Picked`,
+    `Hovered`, `Fit`, `ZoomAt`, `Pan`, `Mouse` and `Key` for tests.
+- `graph/draw.go`: nodes as rounded boxes over the header background,
+  tinted by the group's colour, with a band of it on the left; label,
+  then detail dimmed; a chip at the top right with "+N" for `Cut`. The
+  centre's border is the accent; the hovered or picked node's too,
+  thicker. Edges are curves through their points (a quadratic curve at
+  each bend), arrows at the end; dashed edges are dashed along their
+  straight stretches; labels sit on a patch of the background at the
+  middle, once zoomed to 0.6 or more. A self edge is a loop over the
+  node. While a node is hovered or picked by keys, it, its edges and
+  its neighbours stand out and the rest fade. Text is drawn with the
+  face resized to the zoom, so it stays sharp. Group colours are the
+  chart's palette, or `Colours`.
+- `graph/recipe.go`: the kind, its options as the design notes say
+  plus `group`; `GraphOf(records, options)`; listed in
+  `recipe/builtin`.
+- `recipes/plan/`: a job's steps from a CSV file, each after what it
+  waits for, coloured by who does it.
+- The example: a Trade tab in the garden's group, where the fruit
+  goes from the garden to the buyers.
+- `GUIDE.md`: a Graphs section, and a graph of a source.
+- Tests: hit testing nodes and edges; fitting, and a large graph shown
+  about its centre; a new graph keeping its centre in place; zoom
+  keeping the point under the mouse; click, double click, drag, hover;
+  keys both ways; drawing every kind of graph; the actions; the
+  recipe; the plan app; the example's tab.
+
+Differed from the plan:
+- The recipe's `group` option is new: a source's records colour the
+  node each leads to (the step a plan's row is about), by the first
+  that does. A record with one end only names a node alone.
+- Edge tooltips show an edge's label; the label is drawn on the edge
+  too, so the tooltip is for when zoomed out.
+- No icon for the plan recipe; it is optional.
+
 ## Open questions
 - Edge routes: smoothed polylines (proposed) or orthogonal elbows?
   Smoothed reads better for call graphs; elbows suit flowcharts. One
@@ -192,3 +245,5 @@ Differed from the plan:
 ## Revision history
 - v1 (2026-12-27): spec written, for goreview's codebase browser.
 - v2 (2026-12-27): phase 1 built: the layout.
+- v3 (2026-12-27): phase 2 built: the widget, its recipe kind, the plan
+  recipe, and its place in the example.

@@ -42,6 +42,7 @@ import (
 	"github.com/wolfgarnet/pixframe/files"
 	"github.com/wolfgarnet/pixframe/filter"
 	"github.com/wolfgarnet/pixframe/form"
+	"github.com/wolfgarnet/pixframe/graph"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/history"
 	"github.com/wolfgarnet/pixframe/imagefs"
@@ -123,6 +124,9 @@ type example struct {
 	// picked on one of them.
 	sides *widgets.Tabs
 	card  *widget.Container
+	// trade is where the fruit goes, from the garden to the buyers, as a
+	// graph on its own tab beside the garden's.
+	trade *graph.View
 	kit   widgets.Kit
 	// totals floats over the table with the sums of the sales shown;
 	// totalsText says them, and totalsOf what they were last made from.
@@ -416,6 +420,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
+	result.trade.Register(result.window)
 	result.shopHistory.OnChange = func() { result.menus.SetMenus(result.menuList()) }
 	result.shopHistory.Register(result.window)
 	result.sold.Register(result.window)
@@ -1291,8 +1296,41 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	page.AddChild(kit.Scroll(plants))
 	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: page})
 	tabs.Add(widgets.Tab{Label: "Notes", Value: "notes", Group: "Garden", Page: example.makeNotes(kit)})
+	example.trade = graph.New(kit)
+	example.trade.SetGraph(tradeGraph())
+	example.trade.OnClick = func(node string) { example.status.Left = "Trade: " + node }
+	tabs.Add(widgets.Tab{Label: "Trade", Value: "trade", Group: "Garden", Page: example.trade})
+	tabs.SetTooltip("trade", "Where the fruit goes, as a graph")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
+}
+
+// tradeGraph is where the fruit goes: picked in the garden, sorted, then
+// sold at the markets or pressed into juice, and on to the buyers. Its
+// groups colour the garden, the selling and the buyers alike.
+func tradeGraph() graph.Graph {
+	node := func(id string, detail string, group int) graph.Node {
+		return graph.Node{ID: id, Label: id, Detail: detail, Group: group}
+	}
+	edge := func(from string, to string, label string) graph.Edge {
+		return graph.Edge{From: from, To: to, Label: label}
+	}
+	return graph.Graph{
+		Centre: "Sorting",
+		Nodes: []graph.Node{
+			node("Orchard", "apple, cherry, damson", 0), node("Greenhouse", "banana", 0),
+			node("Sorting", "by size and ripeness", 1), node("North market", "Saturdays", 2),
+			node("South market", "Wednesdays", 2), node("Press", "the bruised fruit", 1),
+			node("Shops", "", 3), node("Cafés", "", 3),
+		},
+		Edges: []graph.Edge{
+			edge("Orchard", "Sorting", ""), edge("Greenhouse", "Sorting", ""),
+			edge("Sorting", "North market", "best"), edge("Sorting", "South market", "best"),
+			edge("Sorting", "Press", "bruised"), edge("Press", "Cafés", "juice"),
+			edge("North market", "Shops", ""), edge("South market", "Shops", ""),
+			{From: "North market", To: "Cafés", Dashed: true, Label: "now and then"},
+		},
+	}
 }
 
 // fruitColours are the colours of the fruit's chips.
