@@ -195,8 +195,31 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 	place(vertices, rows, spacing, labels)
 	separate(graph.Clusters, vertices, rows, spacing, labels, rank)
 
+	// An edge's label sits in the first gap it crosses, with room for
+	// the edge to show either side: a long label makes its gap deeper,
+	// so it isn't hidden by the nodes.
+	gaps := make([]float64, len(rows))
+	for depth := range gaps {
+		gaps[depth] = spacing.Layer
+	}
+	for position, edge := range graph.Edges {
+		chain := chains[position]
+		if edge.Label == "" || chain == nil {
+			continue
+		}
+		size := measure(Node{Label: edge.Label})
+		deep := size.Width
+		if graph.Direction.vertical() {
+			deep = size.Height
+		}
+		first := vertices[chain[0]].layer
+		gaps[first] = max(gaps[first], deep+2*labelMargin)
+	}
+
 	// Across the layers: each layer as deep as its deepest node.
 	middles := make([]float64, len(rows))
+	// gapMiddles are the middles of the gaps after each layer.
+	gapMiddles := make([]float64, len(rows))
 	start := 0.0
 	for depth, row := range rows {
 		deep := 0.0
@@ -204,7 +227,8 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 			deep = max(deep, vertices[vertexIndex].deep)
 		}
 		middles[depth] = start + deep/2
-		start += deep + spacing.Layer
+		start += deep + gaps[depth]
+		gapMiddles[depth] = start - gaps[depth]/2
 	}
 	at := func(alongLayer float64, acrossLayers float64) Point {
 		if graph.Direction.mirrored() {
@@ -239,6 +263,9 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 			continue
 		}
 		var points []Point
+		// The first stretch's ends, along and across the layers, for the
+		// label.
+		var alongs, acrosses []float64
 		for step, vertexIndex := range chain {
 			vertex := vertices[vertexIndex]
 			across := middles[vertex.layer]
@@ -249,11 +276,19 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 				across -= vertex.deep / 2
 			}
 			points = append(points, at(vertex.along, across))
+			alongs, acrosses = append(alongs, vertex.along), append(acrosses, across)
 		}
+		// The label in the middle of the first gap, on the stretch there.
+		middle := gapMiddles[vertices[chain[0]].layer]
+		share := 0.5
+		if acrosses[1] != acrosses[0] {
+			share = (middle - acrosses[0]) / (acrosses[1] - acrosses[0])
+		}
+		label := at(alongs[0]+share*(alongs[1]-alongs[0]), middle)
 		if reversed[position] {
 			slices.Reverse(points)
 		}
-		layout.Edges[position] = Route{Points: points, Reversed: reversed[position]}
+		layout.Edges[position] = Route{Points: points, Reversed: reversed[position], Label: label}
 	}
 	layout.Clusters = clusterBoxes(graph, paths, layout.Nodes, spacing.Cluster, measure)
 	layout.fit()
@@ -261,6 +296,9 @@ func Lay(graph Graph, measure func(node Node) Size, spacing Spacing) (Layout, er
 }
 
 var errUnknownNode = errors.New("no such node")
+
+// labelMargin is the edge left showing either side of its label.
+const labelMargin = 10.0
 
 // walkOrder is where a vertex comes first in a layer: a node by when the
 // walk found it, a dummy after every node.
@@ -512,11 +550,14 @@ func (layout *Layout) fit() {
 		layout.Nodes[position].Box.X -= left
 		layout.Nodes[position].Box.Y -= top
 	}
-	for _, route := range layout.Edges {
+	for place := range layout.Edges {
+		route := &layout.Edges[place]
 		for position := range route.Points {
 			route.Points[position].X -= left
 			route.Points[position].Y -= top
 		}
+		route.Label.X -= left
+		route.Label.Y -= top
 	}
 	layout.Width, layout.Height = right-left, bottom-top
 }

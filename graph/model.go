@@ -180,4 +180,8 @@ type Route struct {
 	// Self is an edge from a node to itself: it has no points, and is
 	// drawn as a loop on the node.
 	Self bool
+	// Label is where the middle of the edge's label goes, when it has
+	// one: in the first gap between layers the edge crosses, which is
+	// made deep enough to hold it.
+	Label Point
 }

@@ -1253,7 +1253,9 @@ layers, as calls, imports and a flow's steps read best.
 - **The layout:** `graph.Lay(graph, measure, spacing)` is pure: layers
   by the edges (a cycle is laid out as if broken, and drawn the right
   way), few crossings, each node near its neighbours, long edges bent
-  around the nodes. The view does it; an app needs it only to place
+  around the nodes. An edge's label goes in the first gap between
+  layers the edge crosses (`Route.Label`), the gap made deep enough to
+  hold it clear of the nodes. The view does it; an app needs it only to place
   something of its own.
 - **The view:** `graph.New(kit)`, then `SetGraph(graph)`. A new graph
   fits the view, or, too large to read whole, shows its centre at a

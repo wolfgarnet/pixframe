@@ -206,3 +206,6 @@ Differed from the plan:
 - v4 (2026-12-27): after use by the first app: `Document.Style` for the
   app's own colours; an unclosed Mermaid fence is code, so a diagram
   still arriving doesn't flicker as a broken one.
+- v5 (2026-12-27): edge labels placed by the layout, in the first gap
+  their edge crosses, made deep enough for them; drawn after the nodes.
+  A long label was hidden behind them.

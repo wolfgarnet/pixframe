@@ -110,3 +110,28 @@ func TestClusterErrors(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, layout.Clusters[0].Box.Width, "a cluster holding nothing has no box")
 }
+
+// A long label on an edge clears the nodes, every way the graph runs,
+// sitting between the edge's ends.
+func TestEdgeLabelsClearTheNodes(t *testing.T) {
+	measure := func(node Node) Size { return Size{Width: 16 + 8*float64(len(node.Label)), Height: 24} }
+	for _, direction := range []Direction{LeftToRight, RightToLeft, TopToBottom, BottomToTop} {
+		graph := build("a>b", "b>c", "a>c")
+		graph.Direction = direction
+		graph.Edges[0].Label = "a label much longer than the gap between layers"
+		graph.Edges[2].Label = "over two layers"
+		layout, err := Lay(graph, measure, Spacing{})
+		require.NoError(t, err)
+		for place, edge := range graph.Edges {
+			if edge.Label == "" {
+				continue
+			}
+			size := measure(Node{Label: edge.Label})
+			middle := layout.Edges[place].Label
+			label := Box{X: middle.X - size.Width/2, Y: middle.Y - size.Height/2, Width: size.Width, Height: size.Height}
+			for _, placed := range layout.Nodes {
+				assert.False(t, overlaps(label, placed.Box), "direction %d: %q over %s", direction, edge.Label, placed.ID)
+			}
+		}
+	}
+}

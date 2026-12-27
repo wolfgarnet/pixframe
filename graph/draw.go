@@ -135,6 +135,10 @@ func (view *View) Render(screen *ebiten.Image) {
 	for place := range view.laid.Nodes {
 		view.drawNode(canvas, place, near, palette)
 	}
+	// Labels last: one that reaches a node stays readable.
+	for place := range view.laid.Edges {
+		view.drawEdgeLabel(canvas, place, near)
+	}
 	view.tip.Draw(view.kit, view.clock())
 }
 
@@ -187,8 +191,8 @@ func (view *View) edgeColour(place int, near map[string]bool) (color.Color, bool
 	return theme.Dim, false
 }
 
-// drawEdge draws an edge: a smooth curve through its route's points, an
-// arrow at its end, its label at its middle.
+// drawEdge draws an edge: a smooth curve through its route's points and
+// an arrow at its end.
 func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool) {
 	route := view.laid.Edges[place]
 	edge := view.graph.Edges[place]
@@ -235,20 +239,26 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 		view.path.Close()
 		view.fill(canvas, colour)
 	}
-	if edge.Label != "" && view.zoom >= fitLeast {
-		middle := points[len(points)/2]
-		if len(points)%2 == 0 {
-			before := points[len(points)/2-1]
-			middle = Point{X: (before.X + middle.X) / 2, Y: (before.Y + middle.Y) / 2}
-		}
-		face := view.faceAt(view.zoom)
-		width := text.Advance(edge.Label, face)
-		height := lineHeight(face)
-		view.path.Reset()
-		rounded(&view.path, Box{X: middle.X - width/2 - 3*scale, Y: middle.Y - height/2, Width: width + 6*scale, Height: height}, 3*scale)
-		view.fill(canvas, view.kit.Theme.Background)
-		view.drawText(canvas, edge.Label, face, middle.X-width/2, middle.Y-height/2, colour)
+}
+
+// drawEdgeLabel draws an edge's label where the layout put it, on the
+// background so the edge under it doesn't cross the words.
+func (view *View) drawEdgeLabel(canvas *ebiten.Image, place int, near map[string]bool) {
+	route := view.laid.Edges[place]
+	edge := view.graph.Edges[place]
+	if edge.Label == "" || route.Self || len(route.Points) < 2 || view.zoom < fitLeast {
+		return
 	}
+	colour, _ := view.edgeColour(place, near)
+	scale := view.kit.Factor()
+	middle := view.toScreen(route.Label)
+	face := view.faceAt(view.zoom)
+	width := text.Advance(edge.Label, face)
+	height := lineHeight(face)
+	view.path.Reset()
+	rounded(&view.path, Box{X: middle.X - width/2 - 3*scale, Y: middle.Y - height/2, Width: width + 6*scale, Height: height}, 3*scale)
+	view.fill(canvas, view.kit.Theme.Background)
+	view.drawText(canvas, edge.Label, face, middle.X-width/2, middle.Y-height/2, colour)
 }
 
 // smooth adds a curve through points: straight from the first, then
