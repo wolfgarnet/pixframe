@@ -238,8 +238,6 @@ Differed from the plan:
 - Edge routes: smoothed polylines (proposed) or orthogonal elbows?
   Smoothed reads better for call graphs; elbows suit flowcharts. One
   now, the other later if Mermaid wants it.
-- Node shapes beyond the rounded box: Mermaid's diamond and circle for
-  phase 6 of goreview, or there with its parser?
 - Should a graph larger than the view show a small overview (minimap)?
   Proposed: later, if pan and fit are not enough.
 
@@ -248,3 +246,5 @@ Differed from the plan:
 - v2 (2026-12-27): phase 1 built: the layout.
 - v3 (2026-12-27): phase 2 built: the widget, its recipe kind, the plan
   recipe, and its place in the example.
+- v4 (2026-12-27): the shapes question settled: in the graph, built with
+  the Mermaid flowcharts (docs/markdown/spec.md).

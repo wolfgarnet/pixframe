@@ -1,6 +1,6 @@
 # Markdown with diagrams
 
-Status: **phase 2 done**, waiting for confirmation. All phases built.
+Status: **phase 2 done**. All phases done.
 
 ## Goal
 Markdown shown as a document of blocks, so a diagram can stand between
@@ -209,3 +209,4 @@ Differed from the plan:
 - v5 (2026-12-27): edge labels placed by the layout, in the first gap
   their edge crosses, made deep enough for them; drawn after the nodes.
   A long label was hidden behind them.
+- v6 (2026-12-27): all phases confirmed.
