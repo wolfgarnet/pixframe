@@ -1,5 +1,6 @@
 // Package page shows Markdown as a page in the window, scrolled: a text
-// given, or a file read again when it changes.
+// given, or a file read again when it changes. Its Mermaid flowcharts
+// are drawn.
 //
 // Its options are plain data with JSON names, so a recipe can set them.
 package page
@@ -12,12 +13,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 
 	"github.com/wolfgarnet/pixframe"
-	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown/document"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -38,7 +38,7 @@ const watchEvery = 60
 type Page struct {
 	kit    widgets.Kit
 	window *pixframe.Window
-	area   *widget.TextArea
+	shown  *document.Document
 	path   string
 	source string
 	// modified is the file's time when it was read, and colours the
@@ -58,20 +58,7 @@ func New(kit widgets.Kit, text string, path string) (*Page, error) {
 			return nil, err
 		}
 	}
-	theme := kit.Theme
-	background := image.NewNineSliceColor(theme.Background)
-	scale := kit.Factor()
-	page.area = widget.NewTextArea(
-		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
-		widget.TextAreaOpts.SliderParams(kit.SliderParams()),
-		widget.TextAreaOpts.ShowVerticalScrollbar(),
-		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
-		// Markdown renders for one monospaced font.
-		widget.TextAreaOpts.FontFace(kit.MonoFace()),
-		widget.TextAreaOpts.FontColor(theme.Text),
-		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(8 * scale), Bottom: int(8 * scale)}),
-		widget.TextAreaOpts.ProcessBBCode(true),
-	)
+	page.shown = document.New(kit)
 	page.render()
 	return page, nil
 }
@@ -101,14 +88,17 @@ func (page *Page) read() error {
 // render shows the source in the theme's colours.
 func (page *Page) render() {
 	page.colours = look.Format(page.kit.Theme.Text)
-	page.area.SetText(help.GuideText(page.kit.Theme, page.source, ""))
+	page.shown.SetText(page.source)
 }
 
 // Container is the page, to place.
-func (page *Page) Container() widget.PreferredSizeLocateableWidget { return page.area }
+func (page *Page) Container() widget.PreferredSizeLocateableWidget { return page.shown }
+
+// Document is what shows the page: for what its links open.
+func (page *Page) Document() *document.Document { return page.shown }
 
 // Shown is the page's text as shown, its colours' codes in it.
-func (page *Page) Shown() string { return page.area.GetText() }
+func (page *Page) Shown() string { return page.shown.Shown() }
 
 // Source is the Markdown shown.
 func (page *Page) Source() string { return page.source }
@@ -130,7 +120,8 @@ func (page *Page) Register(window *pixframe.Window) {
 // then, when the file changed.
 func (page *Page) watch() {
 	if look.Format(page.kit.Theme.Text) != page.colours {
-		page.render()
+		page.colours = look.Format(page.kit.Theme.Text)
+		page.shown.Restyle()
 	}
 	page.ticks++
 	if page.path == "" || page.ticks%watchEvery != 0 {

@@ -31,7 +31,7 @@ type part struct {
 	*Page
 }
 
-func (shown *part) Widget() widget.PreferredSizeLocateableWidget { return shown.area }
+func (shown *part) Widget() widget.PreferredSizeLocateableWidget { return shown.shown }
 
 // Of is the page a recipe's part is, false for a part of another kind.
 func Of(made recipe.Part) (*Page, bool) {

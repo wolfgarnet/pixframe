@@ -24,7 +24,7 @@
       "kind": "github.com/wolfgarnet/pixframe/markdown/page",
       "name": "Markdown",
       "options": {
-        "text": "# Writing notes\n\nNotes are kept in `~/notes.md`. **Ctrl+S** saves them; the preview follows once saved.\n\n## Markdown\n\n- `# Heading`, `## Smaller heading`\n- `**strong**` and `_emphasis_`\n- `` `code` ``\n- `- a list`, and `1. a numbered one`\n\n## Keys\n\n- **Ctrl+S** save, **Escape** stop writing\n- **F1** every key, **Ctrl+P** every action\n"
+        "text": "# Writing notes\n\nNotes are kept in `~/notes.md`. **Ctrl+S** saves them; the preview follows once saved.\n\n## Markdown\n\n- `# Heading`, `## Smaller heading`\n- `**strong**` and `_emphasis_`\n- `` `code` ``\n- `- a list`, and `1. a numbered one`\n- `[a link](https://example.com)`\n\n## Diagrams\n\nA fenced block in `mermaid` draws a flowchart:\n\n```mermaid\nflowchart LR\n    write[Write] --> save([Ctrl+S])\n    save --> preview{Looks right?}\n    preview -- yes --> done((Done))\n    preview -- no --> write\n```\n\n## Keys\n\n- **Ctrl+S** save, **Escape** stop writing\n- **F1** every key, **Ctrl+P** every action\n"
       }
     }
   ],

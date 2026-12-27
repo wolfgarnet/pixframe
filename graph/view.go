@@ -35,6 +35,10 @@ type View struct {
 	Colours func() []color.Color
 	// IgnoreKeys leaves the keys to others.
 	IgnoreKeys bool
+	// Embedded is a view inside a page that scrolls: the wheel alone is
+	// left to the page, Ctrl+wheel still zooms, and a new size fits the
+	// graph in again.
+	Embedded bool
 
 	window *pixframe.Window
 	widget *widget.Widget
@@ -198,8 +202,9 @@ func (view *View) GetWidget() *widget.Widget { return view.widget }
 // SetLocation is part of ebitenui's widget interface: a fit asked for
 // before the view had a size happens once it has one.
 func (view *View) SetLocation(rect stdimage.Rectangle) {
+	resized := rect.Size() != view.widget.Rect.Size()
 	view.widget.Rect = rect
-	if view.fitPending {
+	if view.fitPending || (view.Embedded && resized) {
 		view.Fit()
 	}
 }
@@ -380,7 +385,7 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 	if inside && (wheelX != 0 || wheelY != 0) {
 		if pixframe.HeldModifiers().Control {
 			view.ZoomAt(point, math.Pow(1.15, wheelY))
-		} else {
+		} else if !view.Embedded {
 			step := 40 * view.kit.Factor()
 			view.Pan(wheelX*step, wheelY*step)
 		}

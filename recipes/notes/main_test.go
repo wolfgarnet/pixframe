@@ -43,6 +43,7 @@ func TestTheAppIsMadeFromItsRecipe(t *testing.T) {
 	guide, ok := page.Of(app.Part("markdown"))
 	require.True(t, ok)
 	assert.Contains(t, guide.Shown(), "Writing notes")
+	assert.Contains(t, guide.Shown(), "[diagram: 4 nodes]", "its flowchart drawn")
 	require.NoError(t, app.Window.Update())
 	assert.Equal(t, "notes.md", app.Status.Left)
 	require.NoError(t, app.Close())

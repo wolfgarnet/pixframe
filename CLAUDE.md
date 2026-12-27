@@ -28,7 +28,9 @@ crash/         a panic at a goroutine's root as a report; the window's
 clip/          clipboard
 palette/       fuzzy matching for a command line
 command/       the command line: a box that finds an action and runs it
-markdown/      Markdown as coloured text (BBCode); page/ shows it, scrolled
+markdown/      Markdown as coloured text (BBCode), and as blocks;
+               document/ shows the blocks, flowcharts drawn; page/, a
+               document of a text or a file
 look/          window colours: theme, names, expressions, picker, effects
 notice/        the window's notice and problem, and how long a notice shows
 history/       undo and redo of steps the app gives, for a menu and keys, and

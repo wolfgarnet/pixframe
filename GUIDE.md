@@ -1783,11 +1783,31 @@ is empty, and made when saved) into an editor that fills its place
 `{"file": "~/notes.md", "placeholder": "…", "tabWidth": 4}`;
 `textfile.Of(part)`.
 
+**A Markdown document** (`markdown/document`): Markdown as blocks in a
+column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
+- **Blocks:** `markdown.Blocks(source)` cuts it into text, code and
+  diagrams, a fenced block in `mermaid` being a diagram. Text and code
+  show as `markdown.Render` writes them, wrapped to the column.
+- **Diagrams:** a flowchart is drawn by a graph view, as tall as it
+  needs up to `DiagramShare` of the document's height (0.6); a larger
+  one fits inside. The wheel scrolls the document; Ctrl+wheel zooms
+  the diagram under the mouse, a drag pans it. One that can't be read
+  shows as its code, the reason above it.
+- **Links:** `OnLink(target)` is given a clicked link's target as
+  written (`docs/guide.md`, `https://…`); without it, links show and do
+  nothing. `markdown.Style.Targets` makes `Render`'s links clickable
+  elsewhere.
+- **Text arriving:** `SetText` with text that starts as the last did
+  keeps the scroll, and diagrams unchanged keep their views, as an
+  answer streaming in wants. `Restyle()` after a theme switch.
+- **For tests:** `Shown()`, `Links()`, `Click(place)`, `Diagrams()`.
+
 **A page of Markdown** (`markdown/page`): `page.New(kit, text, path)`
-shows Markdown in the theme's colours, scrolled: the text, or the file
-at path, read again when it changes (looked at each second) and by
-`Reload` (F5), and rendered again when the theme switches. A file not
-there says so, and shows once it is. In a recipe: the kind
+shows Markdown as a document, in the theme's colours: the text, or the
+file at path, read again when it changes (looked at each second) and by
+`Reload` (F5), and shown again when the theme switches. A file not
+there says so, and shows once it is. `Document()` is the document, for
+its links. In a recipe: the kind
 `github.com/wolfgarnet/pixframe/markdown/page`, its options `{"text":
 "# …"}` or `{"file": "~/notes.md"}`; `page.Of(part)`.
 

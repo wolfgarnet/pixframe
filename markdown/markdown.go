@@ -7,6 +7,7 @@ package markdown
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,6 +21,10 @@ type Style struct {
 	Code     string
 	Link     string
 	Dim      string
+	// Targets, when set, makes links clickable: each is written as the
+	// text area's link, its ID its place in Targets, where its target is
+	// added. Links then show without their address after them.
+	Targets *[]string
 }
 
 var (
@@ -253,6 +258,9 @@ const (
 type piece struct {
 	kind kind
 	text string
+	// target is where a link goes, and for an address the link it
+	// belongs to.
+	target string
 }
 
 var (
@@ -269,13 +277,17 @@ func spans(text string) []piece {
 	var plainText strings.Builder
 	flush := func() {
 		if plainText.Len() > 0 {
-			pieces = append(pieces, piece{plain, plainText.String()})
+			pieces = append(pieces, piece{kind: plain, text: plainText.String()})
 			plainText.Reset()
 		}
 	}
 	add := func(kind kind, content string) {
 		flush()
-		pieces = append(pieces, piece{kind, content})
+		pieces = append(pieces, piece{kind: kind, text: content})
+	}
+	addLink := func(kind kind, content string, target string) {
+		flush()
+		pieces = append(pieces, piece{kind: kind, text: content, target: target})
 	}
 	for index := 0; index < len(text); {
 		rest := text[index:]
@@ -309,22 +321,22 @@ func spans(text string) []piece {
 		case rest[0] == '[':
 			if match := linkPattern.FindStringSubmatch(rest); match != nil {
 				label := plainOf(match[1])
-				add(link, label)
+				addLink(link, label, match[2])
 				if match[2] != "" && match[2] != label && !strings.HasPrefix(match[2], "#") {
-					add(address, " ("+match[2]+")")
+					addLink(address, " ("+match[2]+")", match[2])
 				}
 				index += len(match[0])
 				continue
 			}
 		case rest[0] == '<':
 			if match := autolinkPattern.FindStringSubmatch(rest); match != nil {
-				add(link, match[1])
+				addLink(link, match[1], match[1])
 				index += len(match[0])
 				continue
 			}
 		case strings.HasPrefix(rest, "http://") || strings.HasPrefix(rest, "https://"):
 			if match := urlPattern.FindString(rest); match != "" && !isWordRune(previous) {
-				add(link, match)
+				addLink(link, match, match)
 				index += len(match)
 				continue
 			}
@@ -421,9 +433,19 @@ func render(pieces []piece, style Style) string {
 			builder.WriteString(colour(style.Strong, text))
 		case emphasis:
 			builder.WriteString(colour(style.Emphasis, text))
-		case struck, address, image:
+		case address:
+			if style.Targets == nil || piece.target == "" {
+				builder.WriteString(colour(style.Dim, text))
+			}
+		case struck, image:
 			builder.WriteString(colour(style.Dim, text))
 		case link:
+			if style.Targets != nil && piece.target != "" {
+				// The text area colours a link itself, idle and hovered.
+				*style.Targets = append(*style.Targets, piece.target)
+				builder.WriteString("[link=" + strconv.Itoa(len(*style.Targets)-1) + "]" + text + "[/link]")
+				continue
+			}
 			builder.WriteString(colour(style.Link, text))
 		default:
 			builder.WriteString(text)

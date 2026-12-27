@@ -1,0 +1,289 @@
+// Package document shows Markdown as blocks in a column, scrolled as one:
+// text and code as the renderer writes them, and Mermaid flowcharts drawn
+// by the graph widget between them. Links can be clicked, and the app
+// says what they open.
+package document
+
+import (
+	"errors"
+	"image/color"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/ebitenui/ebitenui/widget"
+
+	"github.com/wolfgarnet/pixframe/graph"
+	"github.com/wolfgarnet/pixframe/graph/mermaid"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
+)
+
+// Sizes at scale 1: the room around the column and between blocks, and
+// the least a diagram is given.
+const (
+	padAcross    = 12
+	padDown      = 8
+	between      = 6
+	leastDiagram = 120
+	// diagramRoom is room around a diagram's layout inside its view.
+	diagramRoom = 24
+)
+
+// DefaultDiagramShare is the most of the document's height a diagram
+// takes, when DiagramShare is zero.
+const DefaultDiagramShare = 0.6
+
+// Document is Markdown shown as blocks. Make it with New, and place it.
+type Document struct {
+	*widgets.Scroll
+	kit    widgets.Kit
+	column *widget.Container
+	// OnLink opens what a clicked link names, as written. Without it,
+	// links show and do nothing.
+	OnLink func(target string)
+	// DiagramShare is the most of the document's height a diagram takes;
+	// a larger one fits inside, to pan and zoom.
+	DiagramShare float64
+	source       string
+	shown        []*shownBlock
+	// width and height are the room the blocks were last sized for.
+	width  int
+	height int
+}
+
+// shownBlock is a block and what shows it: a text, or a diagram's view in
+// a box of its height.
+type shownBlock struct {
+	block   markdown.Block
+	text    *widget.Text
+	targets []string
+	view    *graph.View
+	box     *widgets.FixedHeight
+	// problem says why a diagram is shown as code.
+	problem string
+}
+
+// New makes an empty document.
+func New(kit widgets.Kit) *Document {
+	document := &Document{kit: kit}
+	document.column = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+		widget.RowLayoutOpts.Spacing(int(between*kit.Factor())),
+		widget.RowLayoutOpts.Padding(kit.Insets(padAcross, padAcross, padDown, padDown)),
+	)))
+	document.Scroll = kit.Scroll(document.column)
+	return document
+}
+
+// Source is the Markdown shown.
+func (document *Document) Source() string { return document.source }
+
+// SetText shows Markdown. Text that starts as the text before did, as an
+// answer arriving does, keeps the scroll where it was, and blocks that
+// didn't change keep their views, panned and zoomed as they were.
+func (document *Document) SetText(source string) {
+	document.show(source, document.source != "" && strings.HasPrefix(source, document.source))
+}
+
+// show makes the blocks of a source, the diagrams unchanged kept, and the
+// scroll where it was, or at the top.
+func (document *Document) show(source string, keep bool) {
+	offset := document.Offset()
+	document.source = source
+	kept := map[string]*shownBlock{}
+	for _, shown := range document.shown {
+		if shown.view != nil {
+			kept[shown.block.Source] = shown
+		}
+	}
+	document.shown = nil
+	document.column.RemoveChildren()
+	for _, block := range markdown.Blocks(source) {
+		shown := kept[block.Source]
+		if block.Kind != markdown.DiagramBlock || shown == nil {
+			shown = document.make(block)
+		}
+		delete(kept, block.Source)
+		document.shown = append(document.shown, shown)
+		if shown.box != nil {
+			document.column.AddChild(shown.box)
+		} else {
+			document.column.AddChild(shown.text)
+		}
+	}
+	document.size(true)
+	if keep {
+		document.ScrollBy(offset - document.Offset())
+	} else {
+		document.ScrollBy(-document.Offset())
+	}
+}
+
+// Restyle shows the text again in the theme as it is now, its links'
+// colours too, the scroll kept.
+func (document *Document) Restyle() {
+	document.show(document.source, true)
+}
+
+// make makes what shows a block: a diagram's view, or a text, a diagram
+// that can't be read shown as its code with the reason.
+func (document *Document) make(block markdown.Block) *shownBlock {
+	shown := &shownBlock{block: block}
+	if block.Kind == markdown.DiagramBlock {
+		read, err := mermaid.Parse(block.Source)
+		if err == nil {
+			view := graph.New(document.kit)
+			view.Embedded, view.IgnoreKeys = true, true
+			view.SetGraph(read)
+			if problem := view.Problem(); problem != "" {
+				err = errors.New(problem)
+			} else {
+				shown.view = view
+				holder := widget.NewContainer(
+					widget.ContainerOpts.Layout(widget.NewGridLayout(
+						widget.GridLayoutOpts.Columns(1),
+						widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+					)),
+					widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
+				)
+				holder.AddChild(view)
+				shown.box = &widgets.FixedHeight{Container: holder}
+				return shown
+			}
+		}
+		shown.problem = "The diagram can't be drawn: " + err.Error()
+	}
+	label, targets := document.render(shown)
+	shown.targets = targets
+	theme := document.kit.Theme
+	shown.text = widget.NewText(
+		widget.TextOpts.Text(label, document.kit.MonoFace(), theme.Text),
+		widget.TextOpts.ProcessBBCode(true),
+		widget.TextOpts.LinkColor(&widget.TextLinkColor{Idle: theme.Link, Hover: theme.Accent}),
+		widget.TextOpts.LinkClickedHandler(func(args *widget.LinkEventArgs) {
+			document.click(shown, args.Id)
+		}),
+		widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
+	)
+	return shown
+}
+
+// render is a text block's BBCode and its links' targets; a diagram that
+// can't be read is its fenced code under the reason.
+func (document *Document) render(shown *shownBlock) (string, []string) {
+	var targets []string
+	style := styleOf(document.kit.Theme)
+	style.Targets = &targets
+	source := shown.block.Source
+	if shown.problem != "" {
+		source = "```mermaid\n" + source + "\n```"
+	}
+	rendered := markdown.Render(source, style)
+	if shown.problem != "" {
+		rendered = markdown.Text(shown.problem, style.Dim) + "\n" + rendered
+	}
+	return rendered, targets
+}
+
+// styleOf is the renderer's colours in a theme.
+func styleOf(theme *look.Theme) markdown.Style {
+	hex := func(colour color.Color) string { return look.Format(colour)[:7] }
+	return markdown.Style{
+		Heading: hex(theme.Highlight), Strong: hex(theme.Strong), Emphasis: hex(theme.Accent),
+		Code: hex(theme.Accent), Link: hex(theme.Link), Dim: hex(theme.Dim),
+	}
+}
+
+// click opens a link of a text by its ID, its place among the targets.
+func (document *Document) click(shown *shownBlock, id string) {
+	place, err := strconv.Atoi(id)
+	if err != nil || place < 0 || place >= len(shown.targets) || document.OnLink == nil {
+		return
+	}
+	document.OnLink(shown.targets[place])
+}
+
+// Links are the targets of the links shown, in order.
+func (document *Document) Links() []string {
+	var targets []string
+	for _, shown := range document.shown {
+		targets = append(targets, shown.targets...)
+	}
+	return targets
+}
+
+// Click opens the link with a place among Links, as a click on it does.
+func (document *Document) Click(place int) {
+	for _, shown := range document.shown {
+		if place < len(shown.targets) {
+			document.click(shown, strconv.Itoa(place))
+			return
+		}
+		place -= len(shown.targets)
+	}
+}
+
+// Shown is the text shown, block after block, its colours' codes in it;
+// a diagram is "[diagram: N nodes]".
+func (document *Document) Shown() string {
+	var parts []string
+	for _, shown := range document.shown {
+		if shown.view != nil {
+			parts = append(parts, "[diagram: "+strconv.Itoa(len(shown.view.Graph().Nodes))+" nodes]")
+			continue
+		}
+		parts = append(parts, shown.text.Label)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// Diagrams are the views of the diagrams shown, in order.
+func (document *Document) Diagrams() []*graph.View {
+	var views []*graph.View
+	for _, shown := range document.shown {
+		if shown.view != nil {
+			views = append(views, shown.view)
+		}
+	}
+	return views
+}
+
+// Update sizes the blocks to the room the document has, before they are
+// laid out, and lets them follow the mouse.
+func (document *Document) Update(update *widget.UpdateObject) {
+	document.size(false)
+	document.Scroll.Update(update)
+}
+
+// size wraps the text to the column's width and gives each diagram its
+// height; again only when the room changed, or always.
+func (document *Document) size(always bool) {
+	rect := document.GetWidget().Rect
+	if !always && rect.Dx() == document.width && rect.Dy() == document.height {
+		return
+	}
+	document.width, document.height = rect.Dx(), rect.Dy()
+	factor := document.kit.Factor()
+	// The bar at the right takes room too.
+	width := float64(rect.Dx()) - 2*padAcross*factor - 10*factor
+	share := document.DiagramShare
+	if share == 0 {
+		share = DefaultDiagramShare
+	}
+	most := share * float64(rect.Dy())
+	if rect.Dy() == 0 {
+		most = 400 * factor
+	}
+	least := leastDiagram * factor
+	for _, shown := range document.shown {
+		if shown.text != nil {
+			shown.text.MaxWidth = max(0, width)
+			continue
+		}
+		wanted := shown.view.Layout().Height + 2*diagramRoom*factor
+		shown.box.Height = int(math.Ceil(max(least, min(most, wanted))))
+	}
+	document.column.RequestRelayout()
+}

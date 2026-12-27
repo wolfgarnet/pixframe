@@ -97,3 +97,11 @@ func TestFromARecipe(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "# Read me", shown.Source())
 }
+
+func TestADiagramDrawn(t *testing.T) {
+	theme := look.Dark
+	page, err := New(testKit(t, &theme), "Before.\n\n```mermaid\ngraph LR\n  a --> b\n```\n\nAfter.", "")
+	require.NoError(t, err)
+	assert.Contains(t, page.Shown(), "[diagram: 2 nodes]")
+	require.Len(t, page.Document().Diagrams(), 1)
+}

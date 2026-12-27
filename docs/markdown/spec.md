@@ -1,7 +1,6 @@
 # Markdown with diagrams
 
-Status: **phase 1 done**, waiting for confirmation. Phases wait for
-confirmation.
+Status: **phase 2 done**, waiting for confirmation. All phases built.
 
 ## Goal
 Markdown shown as a document of blocks, so a diagram can stand between
@@ -144,6 +143,39 @@ Differed from the plan:
 - The push apart after placing is new: ordering alone kept clusters
   apart within a layer, but not their boxes, which span layers.
 
+## Built (phase 2)
+- `markdown/blocks.go`: `Blocks(source)`: text, code and diagram
+  blocks with their first line and language; an unclosed fence runs to
+  the end, as `Render` shows it.
+- `markdown.Style.Targets`: links written as the text area's
+  `[link=N]`, N the target's place; their addresses no longer follow
+  them. Without it, `Render` is as before.
+- `graph.View.Embedded`: the wheel alone left to the page; a new size
+  fits the graph again.
+- `markdown/document`: the column in the kit's `Scroll`, which already
+  left Ctrl+wheel to what is under the mouse. Text in `widget.Text`
+  wrapped to the column's width, set as the room changes. Diagrams in a
+  box of their height: the layout's, between 120 pixels and 60% of the
+  document. `SetText` keeps the scroll and the diagrams' views when the
+  text grows; `Restyle` makes the text again, links' colours too.
+  `Shown`, `Links`, `Click`, `Diagrams` for tests.
+- `markdown/page` shows a document; `Document()` gives it, for links.
+- The notes recipe's Markdown help has a link and a flowchart.
+- GUIDE.md: a Markdown document; the page's section.
+- Tests: blocks of each kind; clickable links, and plain ones as
+  before; a document with text, a diagram, code and a broken diagram,
+  laid out in order, a link clicked, a long line wrapped; text growing
+  keeping the scroll and the diagram's view; restyling; a page and the
+  notes recipe with a diagram.
+
+Differed from the plan:
+- Links are numbered, not named by their target: the text area's link
+  tag can't hold spaces or a closing bracket.
+- A diagram's view is kept while its source is unchanged, panned and
+  zoomed as it was, beyond the scroll the plan kept.
+- The example gained no diagram; the notes recipe has one, and the
+  example's Trade tab its clusters from phase 1.
+
 ## Design notes
 - The parser is in pixframe, beside the graph, not in the app: the
   document draws diagram blocks itself, and every app that shows
@@ -169,3 +201,5 @@ Differed from the plan:
 - v1 (2026-12-27): spec written, for goreview's codebase browser.
 - v2 (2026-12-27): phase 1 built: shapes, directions, clusters, the
   Mermaid flowchart parser.
+- v3 (2026-12-27): phase 2 built: blocks, links, the document, the page
+  on it.
