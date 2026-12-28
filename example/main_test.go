@@ -284,19 +284,24 @@ func TestChartInPlaceOfTheTable(t *testing.T) {
 	require.Equal(t, "chart", example.showing)
 	shown := example.sold.Chart()
 	assert.Equal(t, chart.Bars, shown.Kind)
-	require.Len(t, shown.Series, 3, "a series a market")
+	require.Len(t, shown.Series, 4, "a series a market, and their average")
 	assert.Equal(t, "Harbour", shown.Series[0].Name)
 	total := 0
-	for _, series := range shown.Series {
+	for _, series := range shown.Series[:3] {
+		assert.False(t, series.Line)
 		total += len(series.Points)
 	}
 	assert.Equal(t, len(example.allSales), total, "every sale shown is charted")
+	average := shown.Series[3]
+	assert.True(t, average.Line, "the average a line over the bars")
+	assert.Len(t, average.Points, total, "every sale its share of it")
 	assert.Contains(t, example.beside.Children(), example.sold)
 	assert.NotContains(t, example.beside.Children(), example.sales)
 	assert.True(t, example.sales.GetWidget().Rect.Empty(), "the table taken out has no place to take keys or the mouse in")
 
 	example.showChart(chart.Lines, false)
 	assert.Equal(t, chart.Lines, example.sold.Chart().Kind)
+	assert.Len(t, example.sold.Chart().Series, 3, "no average over lines")
 	example.showSetup(chart.Setup{Kind: chart.Box, X: "Fruit", Values: []string{"Price"}, Split: "Market"})
 	assert.Equal(t, chart.Box, example.sold.Chart().Kind)
 	assert.Len(t, example.sold.Chart().Series, 3)

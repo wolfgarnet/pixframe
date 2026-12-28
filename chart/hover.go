@@ -47,8 +47,13 @@ func (result *layout) hoverAt(data frame, x float64, y float64, reach float64) h
 	nearest := reach
 	for _, run := range result.lines {
 		for _, point := range run {
-			if point.index == index && math.Abs(point.y-y) <= nearest {
-				found.series, nearest = point.series, math.Abs(point.y-y)
+			// Along the value axis: up, or across for bars laid along.
+			distance := math.Abs(point.y - y)
+			if result.along {
+				distance = math.Abs(point.x - x)
+			}
+			if point.index == index && distance <= nearest {
+				found.series, nearest = point.series, distance
 			}
 		}
 	}

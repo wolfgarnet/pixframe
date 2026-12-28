@@ -93,7 +93,11 @@ type Chart struct {
 	// its category's label, for bars side by side read without the
 	// legend. Bars too narrow for a line of text go without.
 	BarNames bool
-	Series   []Series
+	// YRange, when given, is the value axis' extent, its ticks within
+	// it; values past it are drawn at its edge. Nil works the axis out
+	// from the values.
+	YRange *Range
+	Series []Series
 	// Format writes a value in tooltips and the table view; nil writes it
 	// as a number to its own precision. Axes label their ticks to the
 	// ticks' step.
@@ -114,6 +118,17 @@ type Series struct {
 	// Rest says the series is those past the colours folded into one,
 	// named Other and drawn in a quiet colour.
 	Rest bool
+	// Line draws the series as a line over the bars, in a bars or a
+	// stacked bars chart: through its categories' middles, its points
+	// on it, out of the bars and the stacks. Other kinds leave it out of
+	// account.
+	Line bool
+}
+
+// Range is a stretch of values, from Least to Most.
+type Range struct {
+	Least float64
+	Most  float64
 }
 
 // otherName names the series the rest fold into.

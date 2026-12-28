@@ -33,7 +33,11 @@ func (result *layout) grownTo(progress float64) *layout {
 		grown.lines[index] = slices.Clone(run)
 		for at := range grown.lines[index] {
 			point := &grown.lines[index][at]
-			point.y = toward(point.y, result.base)
+			if result.along {
+				point.x = toward(point.x, result.base)
+			} else {
+				point.y = toward(point.y, result.base)
+			}
 		}
 	}
 	grown.boxes = slices.Clone(result.boxes)

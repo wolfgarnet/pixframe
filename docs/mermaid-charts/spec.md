@@ -1,7 +1,6 @@
 # Mermaid charts
 
-Status: **spec**, waiting for confirmation. Phases wait for
-confirmation.
+Status: **phase 1 done**. Phases wait for confirmation.
 
 ## Goal
 Mermaid's `pie` and `xychart` drawn where flowcharts and sequence
@@ -35,6 +34,21 @@ blocks as code with the reason ("a pie: not a flowchart").
   clipped at its edge. Not given, the axis is worked out as now.
 - Both in the chart form and its settings only if cheap; otherwise
   they are for code and parsers, said in GUIDE.md.
+- **Built:**
+  - `Series.Line` and `Chart.YRange` (a `Range{Least, Most}`) in
+    `chart`.
+  - A line's points are out of the bars and the stacks. Its values
+    widen the scale, but a stack's total and its tooltip's "Total"
+    leave them out.
+  - Over horizontal bars, a line runs down the categories. It grows in
+    from zero across, and the mouse finds its points across.
+  - A line's legend entry is a stroke with a dot.
+  - A fixed range keeps its own ends and is ticked at round steps
+    inside them. An empty range (most not above least) falls back to
+    the values.
+  - Code only: the chart's setup has no `Horizontal` or `Smooth`
+    either, so the form doesn't offer these.
+  - The example's bar charts gain "Average per market" as a line.
 - Tests: lines over bars laid out and drawn, hovered and in the table
   view; stacked bars with a line; a fixed range's ticks, a value past
   it clipped; every existing chart test still passing.
@@ -94,15 +108,19 @@ blocks as code with the reason ("a pie: not a flowchart").
   horizontal bars follow them.
 
 ## Open questions
-- Lines over bars as a chart change (phase 1), or a lines chart and a
-  bars chart drawn one over the other by the document? Proposed: the
-  chart, since a table view, a tooltip and a legend want one chart.
 - A chart's height in a document: fixed as proposed, or a share of the
   width, so a wide column gets a taller chart? Proposed: fixed, then
   see.
 - `showData`: values after the names in the legend, as Mermaid, or on
   the slices? Proposed: in the legend.
 
+## Settled questions
+- Lines over bars are a change to the chart, not two charts drawn over
+  each other: the table view, the tooltip and the legend want one
+  chart.
+
 ## Revision history
 - v1 (2026-12-28): spec written, for goreview's Markdown files and
   answers.
+- v2 (2026-12-28): phase 1 built. Lines over bars settled as a chart
+  change.

@@ -98,8 +98,26 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color
 		colour := view.seriesColour(entry.series, palette)
 		radius := 2 * view.kit.Factor()
 		view.path.Reset()
-		roundedBox(&view.path, entry.swatch, [4]float64{radius, radius, radius, radius})
 		name := theme.Text
+		if view.lineOverBars(entry.series) {
+			// A line's swatch is a stroke with its dot, as it is drawn.
+			swatch := entry.swatch
+			middle := float32((swatch.top + swatch.bottom) / 2)
+			view.path.MoveTo(float32(swatch.left), middle)
+			view.path.LineTo(float32(swatch.right), middle)
+			view.stroke(canvas, colour, lineWidth*view.kit.Factor())
+			if !view.hidden[entry.series] {
+				vector.FillCircle(canvas, float32((swatch.left+swatch.right)/2), middle, float32(dotRadius*view.kit.Factor()), colour, true)
+			} else {
+				name = theme.Dim
+			}
+			if entry.series == view.legendHovered {
+				name = theme.Strong
+			}
+			view.drawText(canvas, label{text: entry.name, x: entry.nameX, y: entry.nameTop}, name)
+			continue
+		}
+		roundedBox(&view.path, entry.swatch, [4]float64{radius, radius, radius, radius})
 		if view.hidden[entry.series] {
 			view.stroke(canvas, colour, max(1, view.kit.Factor()))
 			name = theme.Dim
@@ -111,6 +129,12 @@ func (view *View) drawLegend(canvas *ebiten.Image, laid *layout, palette []color
 		}
 		view.drawText(canvas, label{text: entry.name, x: entry.nameX, y: entry.nameTop}, name)
 	}
+}
+
+// lineOverBars says a series is drawn as a line over a bars chart's bars.
+func (view *View) lineOverBars(series int) bool {
+	kind := view.chart.Kind
+	return (kind == Bars || kind == StackedBars) && series < len(view.chart.Series) && view.chart.Series[series].Line
 }
 
 // drawGrid draws faint lines across the plot at the value ticks, and
@@ -237,6 +261,9 @@ func (view *View) drawLines(canvas *ebiten.Image, laid *layout, palette []color.
 			view.stroke(canvas, colour, lineWidth*scale)
 		}
 		sparse := len(run) == 1 || (run[len(run)-1].x-run[0].x)/float64(len(run)-1) >= dotSpacing*scale
+		if laid.along {
+			sparse = len(run) == 1 || math.Abs(run[len(run)-1].y-run[0].y)/float64(len(run)-1) >= dotSpacing*scale
+		}
 		for _, point := range run {
 			hovered := point.index == view.hovered.index && (!laid.pointHover() || point.series == view.hovered.series)
 			switch {
@@ -573,8 +600,10 @@ func (view *View) tooltip(laid *layout, palette []color.Color) (string, []toolti
 		if view.hidden[index] || !current.present {
 			continue
 		}
-		total += current.y
-		shown++
+		if !series.Line {
+			total += current.y
+			shown++
+		}
 		rows = append(rows, tooltipRow{
 			colour: view.seriesColour(index, palette), name: series.Name, value: view.format(current.y), strong: index == hovered.series,
 		})

@@ -1085,8 +1085,17 @@ func (example *example) showChart(kind chart.Kind, along bool) {
 		Horizontal: along, Smooth: true,
 		Format: formatSold,
 	}
+	var average []chart.Point
 	for _, market := range markets {
 		shown.Series = append(shown.Series, chart.Series{Name: market, Points: byMarket[market]})
+		for _, point := range byMarket[market] {
+			// Points at one month add up: each a share of the average.
+			point.Y /= float64(len(markets))
+			average = append(average, point)
+		}
+	}
+	if (kind == chart.Bars || kind == chart.StackedBars) && len(markets) > 1 {
+		shown.Series = append(shown.Series, chart.Series{Name: "Average per market", Points: average, Line: true})
 	}
 	example.putChart(shown)
 }

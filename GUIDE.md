@@ -1130,7 +1130,12 @@ place add up, so the app can hand over rows as they are. `Format`
 writes values in tooltips, as money; the axes label their ticks
 themselves. `Horizontal` lays bars along; `Smooth` curves lines without
 overshooting; `BarNames` writes each bar's series name up under it, for
-bars side by side read without the legend. `chart.New(kit)` makes the view, `SetChart` shows a
+bars side by side read without the legend. A series with `Line` in a
+bars or stacked bars chart is a line over the bars, through its
+categories' middles, out of the stacks and their totals; its legend
+entry is a line. `YRange` fixes the value axis to a least and a most,
+values past it drawn at its edge. Both are for code: the chart form
+and its setup don't offer them. `chart.New(kit)` makes the view, `SetChart` shows a
 chart, `Register` gives it the hand over its legend. The mouse gets a
 tooltip with each series' value, and a click on a legend entry hides or
 shows a series, its colour kept. Series colours suit the theme's

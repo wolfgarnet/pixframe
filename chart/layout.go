@@ -147,6 +147,9 @@ type layout struct {
 	// message is shown instead of a chart that can't be drawn yet, or
 	// has nothing to show.
 	message string
+	// fixed says the value axis is the chart's YRange, its ends as
+	// given.
+	fixed bool
 }
 
 // Units before scaling.
@@ -198,7 +201,7 @@ func (result *layout) nameRoomFor(chart Chart, hidden map[int]bool, area box, me
 	shown := 0
 	widest := 0.0
 	for index, series := range chart.Series {
-		if !hidden[index] {
+		if !hidden[index] && !series.Line {
 			shown++
 			widest = max(widest, measure.width(series.Name))
 		}
@@ -249,6 +252,9 @@ func layWith(chart Chart, data frame, hidden map[int]bool, area box, measure met
 	}
 	if chart.Kind.fromZero() {
 		low, high = WithZero(low, high)
+	}
+	if fixed := chart.YRange; fixed != nil && fixed.Most > fixed.Least {
+		low, high, result.fixed = fixed.Least, fixed.Most, true
 	}
 	gap := tickGap * scale
 	if chart.horizontal() {
@@ -301,6 +307,10 @@ func valueReach(chart Chart, data frame, hidden map[int]bool) (float64, float64,
 					continue
 				}
 				seen = true
+				if chart.Series[series].Line {
+					low, high = min(low, cells[index].y), max(high, cells[index].y)
+					continue
+				}
 				if value := cells[index].y; value >= 0 {
 					above += value
 				} else {
@@ -341,7 +351,7 @@ func (result *layout) layUp(chart Chart, data frame, area box, low float64, high
 	scale := measure.scale
 	gap := tickGap * scale
 	plotBottom := area.bottom - measure.line - gap - result.nameRoom
-	result.value = Nice(low, high, tickCount(plotBottom-area.top, measure.line*2.4))
+	result.value = result.scaleOf(low, high, tickCount(plotBottom-area.top, measure.line*2.4))
 	labels := result.value.Labels()
 	labelWidth := 0.0
 	for _, text := range labels {
@@ -399,7 +409,7 @@ func (result *layout) layAlong(chart Chart, data frame, area box, low float64, h
 	labelWidth := min(widest, area.width()*0.3)
 	plotLeft := area.left + labelWidth + gap
 	plotRight := area.right - measure.width("0000")/2
-	result.value = Nice(low, high, tickCount(plotRight-plotLeft, measure.width("0000000")))
+	result.value = result.scaleOf(low, high, tickCount(plotRight-plotLeft, measure.width("0000000")))
 	result.plot = box{plotLeft, area.top, plotRight, area.bottom - measure.line - gap}
 	plot := result.plot
 	labels := result.value.Labels()
@@ -421,6 +431,16 @@ func (result *layout) layAlong(chart Chart, data frame, area box, low float64, h
 			text: shorten(text, labelWidth, measure.width), x: plot.left - gap, y: result.bands[index].Middle() - measure.line/2, align: alignEnd,
 		})
 	}
+}
+
+// scaleOf is the value axis' scale over low to high: round ends, or a
+// fixed range's own, ticked at round steps within them.
+func (result *layout) scaleOf(low float64, high float64, count int) Scale {
+	nice := Nice(low, high, count)
+	if !result.fixed {
+		return nice
+	}
+	return Scale{Low: low, High: high, Step: nice.Step}
 }
 
 // bandGap is the part of a category's stretch left between bars and
@@ -470,18 +490,31 @@ func shorten(text string, room float64, width func(string) float64) string {
 // placeMarks places the bars and lines of the series shown.
 func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, measure metrics) {
 	scale := measure.scale
-	var shown []int
+	var shown, bars, lines []int
 	for series := range data.cells {
-		if !hidden[series] {
-			shown = append(shown, series)
+		if hidden[series] {
+			continue
 		}
+		shown = append(shown, series)
+		if chart.Series[series].Line {
+			lines = append(lines, series)
+		} else {
+			bars = append(bars, series)
+		}
+	}
+	// Lines over the bars grow from zero, as the bars do.
+	overLines := func() {
+		result.placeLines(data, lines)
+		result.base = result.valueAt(max(result.value.Low, min(result.value.High, 0)))
 	}
 	switch chart.Kind {
 	case Bars:
-		result.placeBars(data, shown, scale)
-		result.placeBarNames(chart, shown, scale, measure)
+		result.placeBars(data, bars, scale)
+		result.placeBarNames(chart, bars, scale, measure)
+		overLines()
 	case StackedBars:
-		result.placeStacks(data, shown, scale)
+		result.placeStacks(data, bars, scale)
+		overLines()
 	case Lines, Area, Scatter:
 		result.placeLines(data, shown)
 		result.base = result.valueAt(max(result.value.Low, min(result.value.High, 0)))
@@ -490,8 +523,12 @@ func (result *layout) placeMarks(chart Chart, data frame, hidden map[int]bool, m
 	}
 }
 
-// valueAt is where a value falls on the value axis.
+// valueAt is where a value falls on the value axis; past a fixed range,
+// at its edge.
 func (result *layout) valueAt(value float64) float64 {
+	if result.fixed {
+		value = max(result.value.Low, min(result.value.High, value))
+	}
 	if result.along {
 		return result.value.At(value, result.plot.left, result.plot.right)
 	}
@@ -628,7 +665,12 @@ func (result *layout) placeLines(data frame, shown []int) {
 				run = nil
 				continue
 			}
-			run = append(run, linePoint{series: series, index: index, x: result.xAt(current, index), y: result.valueAt(current.y)})
+			point := linePoint{series: series, index: index, x: result.xAt(current, index), y: result.valueAt(current.y)}
+			if result.along {
+				// Over bars laid along: the categories run down.
+				point.x, point.y = result.valueAt(current.y), result.bands[index].Middle()
+			}
+			run = append(run, point)
 		}
 		if len(run) > 0 {
 			result.lines = append(result.lines, run)
