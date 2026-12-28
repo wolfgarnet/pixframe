@@ -77,6 +77,11 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                a flow layout, strips over a canvas, a question,
                side panes of sections and property rows, a scroll,
                scrollbars drawn by hand
+syntax/        source code coloured: each line's spans of kinds, Go and JSON
+               by our own, the rest through chroma; units/, the function,
+               type or block around a line, and a file's outline
+code/          source code to read: coloured, numbered, lines picked, text
+               found
 textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the
@@ -90,6 +95,7 @@ recipe/        apps made from parts by a JSON recipe: the format, kinds,
                builtin/ lists pixframe's own kinds
 cmd/pixframe/  the tool: runs, checks, builds and describes recipes
 recipes/       apps made from recipes alone: images/, the image browser;
+               code/, one file to read;
                notes/, notes beside their preview; plan/, a job's steps
                as a graph; system/, processes, disks and load from the
                machine's commands

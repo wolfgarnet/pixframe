@@ -1878,6 +1878,33 @@ is empty, and made when saved) into an editor that fills its place
 `{"file": "~/notes.md", "placeholder": "…", "tabWidth": 4}`;
 `textfile.Of(part)`.
 
+**Source code to read** (`code`): `code.New(kit)` is a widget to place;
+`SetText(name, source)` shows a file, coloured by its name, its lines
+numbered. It changes nothing.
+- **Lines** are picked by a press and a drag, shift going on from where it
+  began, or by `Pick(first, last)`; `Picked`, `PickedText` and `OnPick`
+  tell which, 0-based, the last included. `Reveal` scrolls to one.
+- **A right press** picks its line and calls `OnMenu(line, point)`, for the
+  app's own menu.
+- **Finding:** `Find(text)` marks and counts, `Next(1)` and `Next(-1)` go to
+  the places.
+- **Keys** are the view's after a press in it, or when `Keys` says so: the
+  arrows, Page Up and Down, Home and End, with shift to pick on, Ctrl+C and
+  Ctrl+A. `Register(window)` makes it give way to what is typed in and to
+  what floats over it.
+- **Colours** are a set for light pages or for dark, told by the theme's
+  background; `Colour` sets an app's own.
+- In a recipe: the kind `github.com/wolfgarnet/pixframe/code`, its options
+  `{"file": "~/main.go", "tabWidth": 4}`; `code.Of(part)`.
+  `recipes/code` is an app of it alone.
+
+**Code coloured, and its units** (`syntax`, `syntax/units`), without a
+view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's
+spans of kinds. `units.Enclosing(name, source, line, tabWidth)` is the
+function, type, object, rule or block around a line, with its name;
+`units.Outline(name, source)` a file's named units, for Go, TypeScript,
+JavaScript and CSS. Both read the text alone, so no build is needed.
+
 **A Markdown document** (`markdown/document`): Markdown as blocks in a
 column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
 - **Blocks:** `markdown.Blocks(source)` cuts it into text, code and

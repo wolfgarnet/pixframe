@@ -32,6 +32,7 @@ import (
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/clip"
+	"github.com/wolfgarnet/pixframe/code"
 	"github.com/wolfgarnet/pixframe/columns"
 	"github.com/wolfgarnet/pixframe/command"
 	"github.com/wolfgarnet/pixframe/crash"
@@ -57,6 +58,7 @@ import (
 	"github.com/wolfgarnet/pixframe/sequence/mermaid"
 	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/status"
+	"github.com/wolfgarnet/pixframe/syntax/units"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/textedit/editor"
 	"github.com/wolfgarnet/pixframe/tree"
@@ -135,6 +137,8 @@ type example struct {
 	// harvest is the season's harvest as a Markdown report, its numbers
 	// drawn as charts from Mermaid.
 	harvest *document.Document
+	// script is how the garden counts its harvest, as code to read.
+	script *code.View
 	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
 	// each alone, by Ctrl+wheel and Ctrl+= − 0 over it; notesPage is
 	// the Notes tab's page, for where the mouse is.
@@ -430,6 +434,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.help.Register(result.window)
 	result.sales.Register(result.window)
 	result.menuTree.Register(result.window)
+	result.script.Register(result.window)
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
@@ -1342,6 +1347,15 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.harvest.SetText(harvestReport)
 	tabs.Add(widgets.Tab{Label: "Harvest", Value: "harvest", Group: "Garden", Page: example.harvest})
 	tabs.SetTooltip("harvest", "The season's harvest, a report with charts in Mermaid")
+	example.script = code.New(kit)
+	example.script.SetText("harvest.go", harvestScript)
+	example.script.OnPick = func(first int, _ int) {
+		if unit, ok := units.Enclosing("harvest.go", harvestScript, first, code.DefaultTabWidth); ok {
+			example.status.Left = "Script: " + unit.Name
+		}
+	}
+	tabs.Add(widgets.Tab{Label: "Script", Value: "script", Group: "Garden", Page: example.script})
+	tabs.SetTooltip("script", "How the harvest is counted, as code: click a line to see what it is in")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }
@@ -1406,6 +1420,25 @@ func (example *example) zoomTabs() {
 		}
 	}
 }
+
+// harvestScript is shown as code.
+const harvestScript = `package harvest
+
+// Basket is what was picked of one fruit.
+type Basket struct {
+	Fruit string
+	Kilos float64
+}
+
+// Total is the kilos of every basket.
+func Total(baskets []Basket) float64 {
+	total := 0.0
+	for _, basket := range baskets {
+		total += basket.Kilos
+	}
+	return total
+}
+`
 
 // harvestReport is the season's harvest in Markdown: a pie, bars with a
 // line over them on an axis fixed to a range, and bars laid along.

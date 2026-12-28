@@ -7,6 +7,7 @@ go 1.26.0
 replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261228115317-7994d547e0c9
 
 require (
+	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/ebitenui/ebitenui v0.7.3
 	github.com/hajimehoshi/ebiten/v2 v2.9.1
 	github.com/klauspost/compress v1.21.0
@@ -18,6 +19,7 @@ require (
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
+	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 	github.com/ebitengine/gomobile v0.0.0-20250923094054-ea854a63cce1 // indirect
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
 	github.com/ebitengine/purego v0.9.0 // indirect

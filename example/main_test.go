@@ -428,6 +428,12 @@ func TestSideTabsAndCard(t *testing.T) {
 	assert.Len(t, example.marketDay.Diagram().Participants, 3)
 	assert.Len(t, example.marketDay.Layout().Bars, 1, "the stall busy with the buyer")
 
+	// The script, code to read: a line picked says what it is in.
+	example.sides.Pick("script")
+	require.NoError(t, example.window.Update())
+	example.script.Pick(12, 12)
+	assert.Equal(t, "Script: func Total", example.status.Left)
+
 	// The harvest, a report with its numbers as charts.
 	example.sides.Pick("harvest")
 	require.NoError(t, example.window.Update())

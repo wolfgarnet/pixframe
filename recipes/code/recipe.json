@@ -1,0 +1,21 @@
+{
+  "recipe": 1,
+  "id": "com.github.wolfgarnet.pixframe.code",
+  "name": "Code",
+  "description": "A source file to read, coloured",
+  "version": "1.0.0",
+  "window": { "width": 1000, "height": 800 },
+  "parts": [
+    {
+      "id": "code",
+      "kind": "github.com/wolfgarnet/pixframe/code",
+      "name": "Code",
+      "options": { "file": "~/main.go" }
+    }
+  ],
+  "layout": { "part": "code" },
+  "menus": [
+    { "name": "&Code", "actions": ["code:*"] }
+  ],
+  "status": { "left": "code" }
+}
