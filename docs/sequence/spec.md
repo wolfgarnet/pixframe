@@ -1,6 +1,6 @@
 # Sequence diagrams
 
-Status: **phase 3 done**, waiting for confirmation. All phases built. Phases wait for
+Status: **all phases done**. Phases wait for
 confirmation.
 
 ## Goal
@@ -243,18 +243,13 @@ Differed from the plan:
   arrow at both ends, if cheap, else an error naming them.
 - Numbers (`autonumber`) count messages only, from 1.
 
-## Open questions
-- One `mermaid` package for both kinds (`mermaid.Flowchart`,
-  `mermaid.Sequence`, `mermaid.KindOf`), or a parser beside each
-  diagram as now? Proposed: beside each, as `graph/mermaid` is; the
-  document picks by the header.
-- A long diagram in a document: as tall as it needs, the document
-  scrolling past it, or capped at a share of the height like a graph,
-  zoomed out to fit? Proposed: capped, as graphs are, since its width
-  is what has to fit; reconsider after use.
-- Participants' boxes at the bottom too: Mermaid draws them; they help
-  on long diagrams and cost height on short ones. Proposed: drawn when
-  the diagram has more than ten steps.
+## Settled questions
+- Parsers: one beside each diagram, as `graph/mermaid` is; the document
+  picks by the header.
+- A long diagram in a document: capped at a share of the height, as
+  graphs are, at the zoom its width allows; zoomed in, its box grows up
+  to 90% of the document's height and the text moves.
+- Participants' boxes at the bottom: drawn past ten steps.
 
 ## Revision history
 - v1 (2026-12-27): spec written, for goreview's Markdown files and
@@ -264,3 +259,5 @@ Differed from the plan:
   kind, the example's tab.
 - v4 (2026-12-28): phase 3 built: sequence diagrams in Markdown
   documents.
+- v5 (2026-12-28): all phases confirmed; the open questions settled as
+  built.
