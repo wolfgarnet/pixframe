@@ -116,10 +116,12 @@ func (scroll *Scroll) thumb() (stdimage.Rectangle, stdimage.Rectangle) {
 func (scroll *Scroll) Update(update *widget.UpdateObject) {
 	point := stdimage.Pt(ebiten.CursorPosition())
 	thumb, track := scroll.thumb()
-	// Ctrl+wheel is a zoom, left to what is under the mouse, as a map
-	// in a page zooms while the page scrolls by the wheel alone.
+	// Ctrl+wheel is a zoom and Shift+wheel a scroll sideways, left to
+	// what is under the mouse, as a map in a page zooms and pans while
+	// the page scrolls by the wheel alone.
 	zooming := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
-	if point.In(scroll.GetWidget().Rect) && !zooming {
+	sideways := ebiten.IsKeyPressed(ebiten.KeyShift)
+	if point.In(scroll.GetWidget().Rect) && !zooming && !sideways {
 		if _, wheel := ebiten.Wheel(); wheel != 0 {
 			scroll.ScrollBy(-int(wheel * scrollNotch * scroll.kit.Factor()))
 		}

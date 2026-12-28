@@ -81,17 +81,23 @@ func (camera *Camera) Middle() image.Point {
 	return image.Pt((rect.Min.X+rect.Max.X)/2, (rect.Min.Y+rect.Max.Y)/2)
 }
 
-// Wheel acts on the wheel turned with the mouse at a point: with Control
-// it zooms about the mouse; without, it pans by step pixels a notch,
-// unless the view is embedded in a page that scrolls, which has it.
-func (camera *Camera) Wheel(point image.Point, wheelX float64, wheelY float64, control bool, embedded bool, step float64) {
+// Wheel acts on the wheel turned with the mouse at a point, panning by
+// step pixels a notch: with Control it zooms about the mouse; with Shift,
+// or turned sideways, it pans sideways, as a drawing zoomed past its ends
+// wants; turned down, it pans down, unless the view is embedded in a page
+// that scrolls, which has that.
+func (camera *Camera) Wheel(point image.Point, wheelX float64, wheelY float64, control bool, shift bool, embedded bool, step float64) {
 	if !point.In(camera.Rect) || (wheelX == 0 && wheelY == 0) {
 		return
 	}
 	switch {
 	case control:
 		camera.ZoomAt(point, math.Pow(1.15, wheelY))
-	case !embedded:
+	case shift:
+		camera.Pan((wheelX+wheelY)*step, 0)
+	case embedded:
+		camera.Pan(wheelX*step, 0)
+	default:
 		camera.Pan(wheelX*step, wheelY*step)
 	}
 }

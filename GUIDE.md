@@ -1263,8 +1263,9 @@ layers, as calls, imports and a flow's steps read best.
   keeps it where it was on the screen, so showing a step more or less
   around it doesn't jump. `Register(window)` gives it the hand over
   nodes and Escape.
-- **The mouse and keys:** a drag pans, the wheel scrolls, Ctrl+wheel
-  zooms about the mouse. Hovering a node lights it, its edges and its
+- **The mouse and keys:** a drag pans, the wheel scrolls, Shift+wheel
+  or a wheel turned sideways scrolls sideways, Ctrl+wheel zooms about
+  the mouse. Hovering a node lights it, its edges and its
   neighbours, and dims the rest; an edge's label shows as a tooltip.
   The arrows move the pick along the edges (→ to what it points to,
   ← back; ↓ ↑ when top to bottom) and through a layer, Enter clicks it.
@@ -1314,9 +1315,10 @@ them, with notes, activations and blocks.
   the boxes again at the bottom past ten steps.
 - **The view:** `sequence.New(kit)`, then `SetDiagram(diagram)`. It
   fits the width and shows the top; the whole when it fits at a size
-  that reads. A drag pans, the wheel scrolls, Ctrl+wheel zooms; with
-  the mouse over it, the arrows pan unless `IgnoreKeys`. `Embedded`
-  leaves the wheel to a page that scrolls. Hovering a participant (its
+  that reads. A drag pans, the wheel scrolls, Shift+wheel or a wheel
+  turned sideways scrolls sideways, Ctrl+wheel zooms; with the mouse
+  over it, the arrows pan unless `IgnoreKeys`. `Embedded` leaves the
+  wheel down to a page that scrolls; sideways still pans. Hovering a participant (its
   box or lifeline) lights it and its messages; a message, it and its
   ends. `OnClick(participant)`; `Actions()` fit and zoom, their keys
   the app's; `Problem()`.
@@ -1328,7 +1330,8 @@ them, with notes, activations and blocks.
 **Pan and zoom of your own** (`camera`): for a view that draws a layout
 of its own, as the graph and the sequence diagram do. `camera.New(least,
 most)`, its `Rect` set with the widget's; `ToScreen`, `ToDrawing`,
-`ZoomAt`, `Pan`, `Look(focus, zoom)`; `Wheel(...)` and `Drag(...)`
+`ZoomAt`, `Pan`, `Look(focus, zoom)`; `Wheel(...)` (Ctrl zooms, Shift
+or sideways pans sideways, down pans down unless embedded) and `Drag(...)`
 take the mouse, the latter saying when a press was a click.
 `camera.NewFaces(face).At(zoom)` is the face, sharp at each zoom.
 
@@ -1372,9 +1375,9 @@ line up, and the control beside it; `kit.PropertyValue(text)` is a
 value that only says. `kit.Column()` stacks widgets with the pane's
 gap, and `kit.Scroll(column)` scrolls one anywhere: by the wheel, or by
 the bar at its right, shown only when the column is longer than its
-room. Ctrl+wheel (or Cmd) doesn't scroll it: that is left to what is
-under the mouse, so a map or image in the column can zoom by it while
-the wheel alone scrolls. A scroll asks for little height, so put it where a grid or a
+room. Ctrl+wheel (or Cmd) and Shift+wheel don't scroll it: they are left
+to what is under the mouse, so a map or image in the column can zoom
+and pan sideways by them while the wheel alone scrolls. A scroll asks for little height, so put it where a grid or a
 pane stretches it.
 
 **Scrollbars drawn by hand** (`widgets.Bar`): for a widget that draws
@@ -1837,7 +1840,8 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
   by a sequence view, as tall as it needs up to `DiagramShare` of the
   document's height (0.6); a larger one fits inside. A sequence
   diagram's height is the one its width allows. The wheel scrolls the document; Ctrl+wheel zooms
-  the diagram under the mouse, a drag pans it. One that can't be read
+  the diagram under the mouse, Shift+wheel or a wheel turned sideways
+  pans it sideways, a drag pans it. One that can't be read
   shows as its code, the reason above it.
 - **Links:** `OnLink(target)` is given a clicked link's target as
   written (`docs/guide.md`, `https://…`); without it, links show and do

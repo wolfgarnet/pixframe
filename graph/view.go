@@ -362,7 +362,8 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 	}
 	inside := point.In(view.widget.Rect)
 	wheelX, wheelY := ebiten.Wheel()
-	view.camera.Wheel(point, wheelX, wheelY, pixframe.HeldModifiers().Control, view.Embedded, 40*view.kit.Factor())
+	held := pixframe.HeldModifiers()
+	view.camera.Wheel(point, wheelX, wheelY, held.Control, held.Shift, view.Embedded, 40*view.kit.Factor())
 	view.Mouse(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && inside,
 		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
 	if !view.IgnoreKeys && !view.widget.Rect.Empty() {

@@ -38,7 +38,9 @@ func TestWheel(t *testing.T) {
 	tests := []struct {
 		name     string
 		point    image.Point
+		sideways float64
 		control  bool
+		shift    bool
 		embedded bool
 		zoom     float64
 		offset   Point
@@ -46,12 +48,15 @@ func TestWheel(t *testing.T) {
 		{name: "pans", point: image.Pt(200, 100), offset: Point{Y: 40}, zoom: 1},
 		{name: "embedded: left to the page", point: image.Pt(200, 100), embedded: true, zoom: 1},
 		{name: "control zooms, embedded too", point: image.Pt(100, 50), control: true, embedded: true, zoom: 1.15},
+		{name: "shift pans sideways", point: image.Pt(200, 100), shift: true, offset: Point{X: 40}, zoom: 1},
+		{name: "shift pans sideways, embedded too", point: image.Pt(200, 100), shift: true, embedded: true, offset: Point{X: 40}, zoom: 1},
+		{name: "turned sideways, embedded: pans sideways only", point: image.Pt(200, 100), sideways: -1, embedded: true, offset: Point{X: -40}, zoom: 1},
 		{name: "outside: nothing", point: image.Pt(10, 10), control: true, zoom: 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			camera := placed()
-			camera.Wheel(test.point, 0, 1, test.control, test.embedded, 40)
+			camera.Wheel(test.point, test.sideways, 1, test.control, test.shift, test.embedded, 40)
 			assert.InDelta(t, test.zoom, camera.Zoom, 1e-9)
 			assert.Equal(t, test.offset, camera.Offset)
 		})
