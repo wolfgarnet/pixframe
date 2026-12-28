@@ -75,6 +75,19 @@ func (camera *Camera) Look(focus Point, zoom float64) {
 	camera.Offset = Point{X: float64(camera.Rect.Dx())/2 - focus.X*zoom, Y: float64(camera.Rect.Dy())/2 - focus.Y*zoom}
 }
 
+// Keep puts a drawing of a height back in a rectangle whose height
+// changed, its zoom kept: in the middle when all of it fits, else with no
+// gap above it or below it past the margin.
+func (camera *Camera) Keep(height float64, margin float64) {
+	drawn := height * camera.Zoom
+	room := float64(camera.Rect.Dy())
+	if drawn+2*margin <= room {
+		camera.Offset.Y = (room - drawn) / 2
+		return
+	}
+	camera.Offset.Y = min(margin, max(room-drawn-margin, camera.Offset.Y))
+}
+
 // Middle is the middle of the rectangle, on the screen.
 func (camera *Camera) Middle() image.Point {
 	rect := camera.Rect

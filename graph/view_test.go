@@ -304,3 +304,17 @@ func TestMirroredKeys(t *testing.T) {
 	view.Key(ebiten.KeyArrowRight)
 	assert.Equal(t, "a", view.Picked())
 }
+
+// Embedded, a new height alone keeps the zoom; a new width fits again.
+func TestEmbeddedKeepsItsZoomWhenTaller(t *testing.T) {
+	view := newView(t)
+	view.Embedded = true
+	view.SetGraph(calls())
+	view.ZoomAt(stdimage.Pt(400, 250), 2)
+	zoom := view.Zoom()
+	view.SetLocation(stdimage.Rect(0, 0, 800, 700))
+	assert.Equal(t, zoom, view.Zoom(), "taller: the zoom kept")
+	assert.Greater(t, view.Zoom(), view.Fitted())
+	view.SetLocation(stdimage.Rect(0, 0, 600, 700))
+	assert.Equal(t, view.Fitted(), view.Zoom(), "narrower: fitted again")
+}

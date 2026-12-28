@@ -41,6 +41,8 @@ type View struct {
 
 	camera     camera.Camera
 	fitPending bool
+	// fitted is the zoom the last fit chose.
+	fitted float64
 
 	// hovered is the participant the mouse is on, by its place, -1 for
 	// none; hoveredStep the message, -1 for none.
@@ -138,12 +140,19 @@ func (view *View) GetWidget() *widget.Widget { return view.widget }
 
 // SetLocation is part of ebitenui's widget interface: a fit asked for
 // before the view had a size happens once it has one.
+//
+// Embedded, a new width fits the drawing in again; a new height alone, as
+// when the page gives a zoomed drawing more room, keeps the zoom and
+// brings the drawing into the room.
 func (view *View) SetLocation(rect stdimage.Rectangle) {
-	resized := rect.Size() != view.widget.Rect.Size()
+	before := view.widget.Rect
 	view.widget.Rect = rect
 	view.camera.Rect = rect
-	if view.fitPending || (view.Embedded && resized) {
+	switch {
+	case view.fitPending || (view.Embedded && rect.Dx() != before.Dx()):
 		view.Fit()
+	case view.Embedded && rect.Dy() != before.Dy():
+		view.camera.Keep(view.laid.Height, 16*view.kit.Factor())
 	}
 }
 
@@ -153,6 +162,10 @@ func (view *View) PreferredSize() (int, int) { return 0, 0 }
 
 // Validate is part of ebitenui's widget interface.
 func (view *View) Validate() {}
+
+// Fitted is the zoom the last fit chose: zoomed past it, the drawing is
+// larger than its fit.
+func (view *View) Fitted() float64 { return view.fitted }
 
 // Zoom is how much the layout is scaled.
 func (view *View) Zoom() float64 { return view.camera.Zoom }
@@ -169,9 +182,10 @@ func (view *View) Fit() {
 	}
 	view.fitPending = false
 	if view.laid.Width == 0 && view.laid.Height == 0 {
-		view.camera.Zoom, view.camera.Offset = 1, camera.Point{}
+		view.camera.Zoom, view.camera.Offset, view.fitted = 1, camera.Point{}, 1
 		return
 	}
+	defer func() { view.fitted = view.camera.Zoom }()
 	margin := 16 * view.kit.Factor()
 	roomX, roomY := float64(rect.Dx())-2*margin, float64(rect.Dy())-2*margin
 	zoom := min(1, roomX/view.laid.Width)

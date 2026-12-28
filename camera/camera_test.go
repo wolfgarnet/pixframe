@@ -78,3 +78,27 @@ func TestDragPansAndAClickIsNot(t *testing.T) {
 	assert.False(t, camera.Drag(image.Pt(10, 10), true, true, false, 3), "pressed outside")
 	assert.False(t, camera.Drag(image.Pt(10, 10), false, false, true, 3))
 }
+
+func TestKeepBringsTheDrawingIntoTheRoom(t *testing.T) {
+	tests := []struct {
+		name   string
+		offset float64
+		height float64
+		want   float64
+	}{
+		{name: "fits: in the middle", offset: -80, height: 100, want: 100},
+		{name: "too tall, its top hidden: down to the margin", offset: -20, height: 1000, want: -20},
+		{name: "too tall, a gap above: up to the margin", offset: 90, height: 1000, want: 16},
+		{name: "too tall, a gap below: down to the margin", offset: -900, height: 1000, want: 300 - 1000 - 16},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			camera := placed() // 300 high
+			camera.Offset = Point{X: 7, Y: test.offset}
+			camera.Keep(test.height, 16)
+			assert.InDelta(t, test.want, camera.Offset.Y, 1e-9)
+			assert.Equal(t, 7.0, camera.Offset.X, "across untouched")
+			assert.Equal(t, 1.0, camera.Zoom)
+		})
+	}
+}

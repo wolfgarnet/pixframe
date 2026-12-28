@@ -1318,7 +1318,9 @@ them, with notes, activations and blocks.
   that reads. A drag pans, the wheel scrolls, Shift+wheel or a wheel
   turned sideways scrolls sideways, Ctrl+wheel zooms; with the mouse
   over it, the arrows pan unless `IgnoreKeys`. `Embedded` leaves the
-  wheel down to a page that scrolls; sideways still pans. Hovering a participant (its
+  wheel down to a page that scrolls; sideways still pans. Embedded, a
+  new width fits it again, a new height alone keeps the zoom;
+  `Fitted()` is the zoom the last fit chose. Hovering a participant (its
   box or lifeline) lights it and its messages; a message, it and its
   ends. `OnClick(participant)`; `Actions()` fit and zoom, their keys
   the app's; `Problem()`.
@@ -1330,7 +1332,8 @@ them, with notes, activations and blocks.
 **Pan and zoom of your own** (`camera`): for a view that draws a layout
 of its own, as the graph and the sequence diagram do. `camera.New(least,
 most)`, its `Rect` set with the widget's; `ToScreen`, `ToDrawing`,
-`ZoomAt`, `Pan`, `Look(focus, zoom)`; `Wheel(...)` (Ctrl zooms, Shift
+`ZoomAt`, `Pan`, `Look(focus, zoom)`, `Keep(height, margin)` (a
+drawing back into a rectangle grown or shrunk, its zoom kept); `Wheel(...)` (Ctrl zooms, Shift
 or sideways pans sideways, down pans down unless embedded) and `Drag(...)`
 take the mouse, the latter saying when a press was a click.
 `camera.NewFaces(face).At(zoom)` is the face, sharp at each zoom.
@@ -1839,7 +1842,9 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
 - **Diagrams:** a flowchart is drawn by a graph view, a sequence diagram
   by a sequence view, as tall as it needs up to `DiagramShare` of the
   document's height (0.6); a larger one fits inside. A sequence
-  diagram's height is the one its width allows. The wheel scrolls the document; Ctrl+wheel zooms
+  diagram's height is the one its width allows. Zoomed in past its
+  fit, a diagram's box grows with it, up to 90% of the document's
+  height, and the text below moves down; fitted again, it shrinks back. The wheel scrolls the document; Ctrl+wheel zooms
   the diagram under the mouse, Shift+wheel or a wheel turned sideways
   pans it sideways, a drag pans it. One that can't be read
   shows as its code, the reason above it.

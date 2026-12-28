@@ -33,6 +33,10 @@ const (
 	diagramRoom = 24
 )
 
+// wholeShare is the most of the document's height a diagram zoomed in
+// takes, so some of the text around it still shows.
+const wholeShare = 0.9
+
 // DefaultDiagramShare is the most of the document's height a diagram
 // takes, when DiagramShare is zero.
 const DefaultDiagramShare = 0.6
@@ -315,6 +319,74 @@ func (document *Document) Diagrams() []*graph.View {
 func (document *Document) Update(update *widget.UpdateObject) {
 	document.size(false)
 	document.Scroll.Update(update)
+	document.follow()
+}
+
+// follow gives a diagram zoomed in or out the height it now takes.
+func (document *Document) follow() {
+	changed := false
+	for _, shown := range document.shown {
+		if shown.box == nil {
+			continue
+		}
+		if height := document.diagramHeight(shown); height != shown.box.Height {
+			shown.box.Height = height
+			changed = true
+		}
+	}
+	if changed {
+		document.column.RequestRelayout()
+	}
+}
+
+// diagramHeight is the height of a diagram's box: as tall as its layout,
+// between the least and its share of the document's height; zoomed in
+// past its fit and taller than that, as tall as it is drawn, up to most
+// of the document's height, so the text around it moves rather than hide
+// it.
+func (document *Document) diagramHeight(shown *shownBlock) int {
+	rect := document.GetWidget().Rect
+	factor := document.kit.Factor()
+	room := 2 * diagramRoom * factor
+	share := document.DiagramShare
+	if share == 0 {
+		share = DefaultDiagramShare
+	}
+	most, whole := share*float64(rect.Dy()), wholeShare*float64(rect.Dy())
+	if rect.Dy() == 0 {
+		most, whole = 400*factor, 400*factor
+	}
+	var wanted, drawn float64
+	if shown.view != nil {
+		wanted = shown.view.Layout().Height + room
+		if shown.view.Zoom() > shown.view.Fitted() {
+			drawn = shown.view.Layout().Height*shown.view.Zoom() + room
+		}
+	} else {
+		// Read down, at the size its width allows.
+		laid := shown.sequence.Layout()
+		width := document.columnWidth()
+		zoom := 1.0
+		if laid.Width > 0 && width > 0 {
+			zoom = min(1, (width-room)/laid.Width)
+		}
+		wanted = laid.Height*zoom + room
+		if shown.sequence.Zoom() > shown.sequence.Fitted() {
+			drawn = laid.Height*shown.sequence.Zoom() + room
+		}
+	}
+	height := max(leastDiagram*factor, min(most, wanted))
+	if drawn > height {
+		height = min(max(whole, height), drawn)
+	}
+	return int(math.Ceil(height))
+}
+
+// columnWidth is the room across for the text, the bar at the right
+// taking some too.
+func (document *Document) columnWidth() float64 {
+	factor := document.kit.Factor()
+	return float64(document.GetWidget().Rect.Dx()) - 2*padAcross*factor - 10*factor
 }
 
 // size wraps the text to the column's width and gives each diagram its
@@ -325,36 +397,13 @@ func (document *Document) size(always bool) {
 		return
 	}
 	document.width, document.height = rect.Dx(), rect.Dy()
-	factor := document.kit.Factor()
-	// The bar at the right takes room too.
-	width := float64(rect.Dx()) - 2*padAcross*factor - 10*factor
-	share := document.DiagramShare
-	if share == 0 {
-		share = DefaultDiagramShare
-	}
-	most := share * float64(rect.Dy())
-	if rect.Dy() == 0 {
-		most = 400 * factor
-	}
-	least := leastDiagram * factor
+	width := document.columnWidth()
 	for _, shown := range document.shown {
 		if shown.text != nil {
 			shown.text.MaxWidth = max(0, width)
 			continue
 		}
-		var wanted float64
-		if shown.view != nil {
-			wanted = shown.view.Layout().Height + 2*diagramRoom*factor
-		} else {
-			// Read down, at the size its width allows.
-			laid := shown.sequence.Layout()
-			zoom := 1.0
-			if laid.Width > 0 && width > 0 {
-				zoom = min(1, (width-2*diagramRoom*factor)/laid.Width)
-			}
-			wanted = laid.Height*zoom + 2*diagramRoom*factor
-		}
-		shown.box.Height = int(math.Ceil(max(least, min(most, wanted))))
+		shown.box.Height = document.diagramHeight(shown)
 	}
 	document.column.RequestRelayout()
 }

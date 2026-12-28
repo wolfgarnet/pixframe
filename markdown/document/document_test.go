@@ -203,3 +203,33 @@ func TestRestyle(t *testing.T) {
 	document.Restyle()
 	assert.NotEqual(t, before, document.Shown())
 }
+
+// Zoomed in past its box, a diagram's box grows, up to most of the
+// document's height, and the text below moves down rather than hide it;
+// zoomed back, it is as it was.
+func TestZoomedDiagramMovesTheText(t *testing.T) {
+	document := New(testKit(t))
+	document.SetText(sample)
+	ui := placed(t, document)
+	diagram := document.Diagrams()[0]
+	box := document.shown[1].box
+	below := document.shown[2].text
+	height, under := box.GetWidget().Rect.Dy(), below.GetWidget().Rect.Min.Y
+	fitted := diagram.Zoom()
+	assert.Equal(t, fitted, diagram.Fitted())
+
+	middle := box.GetWidget().Rect.Min.Add(stdimage.Pt(box.GetWidget().Rect.Dx()/2, height/2))
+	diagram.ZoomAt(middle, 3)
+	settle(ui)
+	grown := box.GetWidget().Rect.Dy()
+	assert.Greater(t, grown, height, "the box grows with the zoom")
+	assert.LessOrEqual(t, float64(grown), wholeShare*500+1, "up to most of the document")
+	assert.Greater(t, below.GetWidget().Rect.Min.Y, under, "the text below moved down")
+	assert.InDelta(t, fitted*3, diagram.Zoom(), 0.01, "the zoom kept")
+	assert.Equal(t, diagram.GetWidget().Rect.Dy(), grown, "the view takes the room")
+
+	diagram.Fit()
+	settle(ui)
+	assert.Equal(t, height, box.GetWidget().Rect.Dy(), "fitted again: as it was")
+	assert.Equal(t, under, below.GetWidget().Rect.Min.Y)
+}
