@@ -71,8 +71,8 @@ In this order:
   changes nothing pixframe names, so the old one builds and keeps the
   bug. The API is young and changes when an app needs it to.
 - **Moving from coreframe,** the framework's name while it lived inside
-  goreview: require `github.com/wolfgarnet/pixframe` in place of
-  goreview, change every import from `goreview/coreframe/...` to
+  an app's module: require `github.com/wolfgarnet/pixframe` in place of
+  that module, change every import from `<module>/coreframe/...` to
   `pixframe/...` and `coreframe.` to `pixframe.`, and copy pixframe's
   ebitenui `replace`. Nothing else changed in the move.
 - To try a framework change before it is pushed, point the app at a
