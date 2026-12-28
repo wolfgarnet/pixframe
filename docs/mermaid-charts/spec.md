@@ -1,6 +1,6 @@
 # Mermaid charts
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. All phases done. Phases wait for confirmation.
 
 ## Goal
 Mermaid's `pie` and `xychart` drawn where flowcharts and sequence
@@ -109,6 +109,21 @@ blocks as code with the reason ("a pie: not a flowchart").
   arriving shows as code until its fence closes, then is drawn and
   kept.
 - goreview needs nothing but the pin.
+- **Built:**
+  - Charts in documents, as planned. A chart's box is its share of the
+    document's height, from 120 to 280 pixels at scale 1. Its marks
+    grow in when the chart is made, and a block kept because its source
+    is unchanged isn't made again.
+  - `Shown()` writes "places" instead of "categories" for a number
+    axis.
+  - Not planned: a block of no known kind now gives a reason naming
+    every kind ("a gantt: not a flowchart, sequence diagram, pie or
+    xychart"). The flowchart's word alone misled once there were three
+    kinds.
+  - The notes recipe's help gains a pie and an xychart.
+  - Also not planned, asked for: the example's "Harvest" tab in the
+    Garden group, a Markdown report with a pie, bars with a line over
+    a fixed range, horizontal bars, and a gantt block shown as code.
 
 ## Design notes
 - The parser lives beside the chart, as `graph/mermaid` and
@@ -122,11 +137,11 @@ blocks as code with the reason ("a pie: not a flowchart").
   horizontal bars follow them.
 
 ## Open questions
-- A chart's height in a document: fixed as proposed, or a share of the
-  width, so a wide column gets a taller chart? Proposed: fixed, then
-  see.
+None.
 
 ## Settled questions
+- A chart's height in a document is fixed: its share of the height, up
+  to 280 pixels at scale 1. Seeing it in use may change that.
 - `showData` puts the values after the names in the legend, as Mermaid
   does.
 - Lines over bars are a change to the chart, not two charts drawn over
@@ -139,3 +154,5 @@ blocks as code with the reason ("a pie: not a flowchart").
 - v2 (2026-12-28): phase 1 built. Lines over bars settled as a chart
   change.
 - v3 (2026-12-28): phase 2 built. `showData` settled: in the legend.
+- v4 (2026-12-28): phase 3 built; all phases done. The example's
+  Harvest tab added. A chart's height settled.

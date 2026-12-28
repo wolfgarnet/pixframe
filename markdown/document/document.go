@@ -1,6 +1,6 @@
 // Package document shows Markdown as blocks in a column, scrolled as one:
-// text and code as the renderer writes them, and Mermaid flowcharts and
-// sequence diagrams drawn between them. Links can be clicked, and the app
+// text and code as the renderer writes them, and Mermaid flowcharts,
+// sequence diagrams and charts drawn between them. Links can be clicked, and the app
 // says what they open.
 package document
 
@@ -13,6 +13,8 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 
+	"github.com/wolfgarnet/pixframe/chart"
+	chartmermaid "github.com/wolfgarnet/pixframe/chart/mermaid"
 	"github.com/wolfgarnet/pixframe/graph"
 	"github.com/wolfgarnet/pixframe/graph/mermaid"
 	"github.com/wolfgarnet/pixframe/look"
@@ -21,6 +23,10 @@ import (
 	sequencemermaid "github.com/wolfgarnet/pixframe/sequence/mermaid"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
+
+// knownKinds says which Mermaid diagrams a document draws, for a block of
+// another kind.
+const knownKinds = "not a flowchart, sequence diagram, pie or xychart"
 
 // Sizes at scale 1: the room around the column and between blocks, and
 // the least a diagram is given.
@@ -31,6 +37,9 @@ const (
 	leastDiagram = 120
 	// diagramRoom is room around a diagram's layout inside its view.
 	diagramRoom = 24
+	// mostChart is the most a chart is given: it has no height of its
+	// own, and past this it is no easier to read.
+	mostChart = 280
 )
 
 // wholeShare is the most of the document's height a diagram zoomed in
@@ -71,7 +80,9 @@ type shownBlock struct {
 	view    *graph.View
 	// sequence shows a sequence diagram, in place of view.
 	sequence *sequence.View
-	box      *widgets.FixedHeight
+	// chart shows a pie or an xychart, in place of view.
+	chart *chart.View
+	box   *widgets.FixedHeight
 	// problem says why a diagram is shown as code.
 	problem string
 }
@@ -173,9 +184,9 @@ func (document *Document) make(block markdown.Block) *shownBlock {
 	return shown
 }
 
-// diagram makes a diagram block's view: a flowchart's graph, or a
-// sequence diagram's. One of neither kind, or with a mistake, is the
-// error.
+// diagram makes a diagram block's view: a flowchart's graph, a
+// sequence diagram's, or a chart. One of none of the kinds, or with a
+// mistake, is the error.
 func (document *Document) diagram(shown *shownBlock) (widget.PreferredSizeLocateableWidget, error) {
 	flowchart, err := mermaid.Parse(shown.block.Source)
 	if err == nil {
@@ -193,7 +204,21 @@ func (document *Document) diagram(shown *shownBlock) (widget.PreferredSizeLocate
 	}
 	diagram, sequenceErr := sequencemermaid.Parse(shown.block.Source)
 	if errors.Is(sequenceErr, sequencemermaid.ErrNotSequence) {
-		return nil, err // neither kind: the flowchart's word for it
+		parsed, chartErr := chartmermaid.Parse(shown.block.Source)
+		if errors.Is(chartErr, chartmermaid.ErrNotChart) {
+			// None of the kinds: the chart's word for it names the kind
+			// found, and the kinds known.
+			return nil, errors.New(strings.Replace(chartErr.Error(), chartmermaid.ErrNotChart.Error(), knownKinds, 1))
+		}
+		if chartErr != nil {
+			return nil, chartErr
+		}
+		// The wheel and the keys stay the page's: the chart's zoom is off.
+		view := chart.New(document.kit)
+		view.IgnoreKeys = true
+		view.SetChart(parsed)
+		shown.chart = view
+		return view, nil
 	}
 	if sequenceErr != nil {
 		return nil, sequenceErr
@@ -276,6 +301,10 @@ func (document *Document) Shown() string {
 			parts = append(parts, "[diagram: "+strconv.Itoa(len(shown.view.Graph().Nodes))+" nodes]")
 			continue
 		}
+		if shown.chart != nil {
+			parts = append(parts, chartShown(shown.chart.Chart()))
+			continue
+		}
 		if shown.sequence != nil {
 			diagram := shown.sequence.Diagram()
 			messages := 0
@@ -290,6 +319,36 @@ func (document *Document) Shown() string {
 		parts = append(parts, shown.text.Label)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// chartShown is a chart as Shown writes it: "[chart: pie, 4 slices]",
+// or "[chart: bars, 3 series, 12 categories]"; places for numbers.
+func chartShown(shown chart.Chart) string {
+	if shown.Kind.Slices() {
+		return "[chart: " + shown.Kind.String() + ", " + strconv.Itoa(len(shown.Series)) + " slices]"
+	}
+	places := map[string]bool{}
+	for _, series := range shown.Series {
+		for _, point := range series.Points {
+			places[point.Label+"\x00"+strconv.FormatFloat(point.X, 'g', -1, 64)] = true
+		}
+	}
+	along := " categories]"
+	if shown.X == chart.Numbers {
+		along = " places]"
+	}
+	return "[chart: " + shown.Kind.String() + ", " + strconv.Itoa(len(shown.Series)) + " series, " + strconv.Itoa(len(places)) + along
+}
+
+// Charts are the views of the charts shown, in order.
+func (document *Document) Charts() []*chart.View {
+	var views []*chart.View
+	for _, shown := range document.shown {
+		if shown.chart != nil {
+			views = append(views, shown.chart)
+		}
+	}
+	return views
 }
 
 // Sequences are the views of the sequence diagrams shown, in order.
@@ -355,6 +414,10 @@ func (document *Document) diagramHeight(shown *shownBlock) int {
 	most, whole := share*float64(rect.Dy()), wholeShare*float64(rect.Dy())
 	if rect.Dy() == 0 {
 		most, whole = 400*factor, 400*factor
+	}
+	if shown.chart != nil {
+		// A chart has no height of its own: its share, up to its most.
+		return int(math.Ceil(max(leastDiagram*factor, min(most, mostChart*factor))))
 	}
 	var wanted, drawn float64
 	if shown.view != nil {

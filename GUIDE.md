@@ -1864,8 +1864,12 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
   fit, a diagram's box grows with it, up to 90% of the document's
   height, and the text below moves down; fitted again, it shrinks back. The wheel scrolls the document; Ctrl+wheel zooms
   the diagram under the mouse, Shift+wheel or a wheel turned sideways
-  pans it sideways, a drag pans it. One that can't be read
-  shows as its code, the reason above it.
+  pans it sideways, a drag pans it. A `pie` or an `xychart` is drawn by
+  a chart view (see Mermaid charts), its share of the document's
+  height up to 280 pixels at scale 1, the chart's tooltips and legend
+  working; the wheel and the keys stay the document's. One that can't
+  be read shows as its code, the reason above it; one of no kind known
+  says which kinds are.
 - **Links:** `OnLink(target)` is given a clicked link's target as
   written (`docs/guide.md`, `https://…`); without it, links show and do
   nothing. `markdown.Style.Targets` makes `Render`'s links clickable
@@ -1877,7 +1881,7 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
 - **Colours:** `Style`, when set, gives the renderer's colours each time
   the text is shown; the theme's otherwise.
 - **For tests:** `Shown()`, `Links()`, `Click(place)`, `Diagrams()`
-  (the flowcharts), `Sequences()`.
+  (the flowcharts), `Sequences()`, `Charts()`.
 
 **A page of Markdown** (`markdown/page`): `page.New(kit, text, path)`
 shows Markdown as a document, in the theme's colours: the text, or the

@@ -427,6 +427,19 @@ func TestSideTabsAndCard(t *testing.T) {
 	require.Empty(t, example.marketDay.Problem())
 	assert.Len(t, example.marketDay.Diagram().Participants, 3)
 	assert.Len(t, example.marketDay.Layout().Bars, 1, "the stall busy with the buyer")
+
+	// The harvest, a report with its numbers as charts.
+	example.sides.Pick("harvest")
+	require.NoError(t, example.window.Update())
+	charts := example.harvest.Charts()
+	require.Len(t, charts, 3)
+	assert.Equal(t, chart.Pie, charts[0].Chart().Kind)
+	monthly := charts[1].Chart()
+	assert.Equal(t, chart.Bars, monthly.Kind)
+	assert.Equal(t, &chart.Range{Least: 20, Most: 260}, monthly.YRange)
+	assert.True(t, monthly.Series[2].Line, "the average over the bars")
+	assert.True(t, charts[2].Chart().Horizontal)
+	assert.Contains(t, example.harvest.Shown(), "a gantt: not a flowchart, sequence diagram, pie or xychart", "a kind not known, as code")
 }
 
 func TestStripOverTheLiveGraph(t *testing.T) {

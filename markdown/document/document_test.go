@@ -78,6 +78,24 @@ sequenceDiagram
 ` + "```mermaid" + `
 pie title Fruit
     "Apples" : 3
+    "Pears" : 2
+` + "```" + `
+
+` + "```mermaid" + `
+xychart-beta
+    x-axis [jan, feb, mar]
+    bar [1, 2, 3]
+    line [2, 2, 2]
+` + "```" + `
+
+` + "```mermaid" + `
+gantt
+    title Plan
+` + "```" + `
+
+` + "```mermaid" + `
+pie
+    "Apples" : many
 ` + "```" + `
 
 ` + "```mermaid" + `
@@ -92,14 +110,17 @@ func TestBlocksInOrder(t *testing.T) {
 	document.SetText(sample)
 	ui := placed(t, document)
 
-	require.Len(t, document.shown, 7)
+	require.Len(t, document.shown, 10)
 	shown := document.Shown()
 	assert.Contains(t, shown, "Flow")
 	assert.Contains(t, shown, "[diagram: 3 nodes]")
 	assert.Contains(t, shown, "main", "code shows as code")
 	assert.Contains(t, shown, "[sequence: 2 participants, 2 messages]")
-	assert.Contains(t, shown, "The diagram can't be drawn: line 1: a pie: not a flowchart", "another kind, with the reason")
-	assert.Contains(t, shown, `"Apples" : 3`, "and its code under it")
+	assert.Contains(t, shown, "[chart: pie, 2 slices]")
+	assert.Contains(t, shown, "[chart: bars, 2 series, 3 categories]")
+	assert.Contains(t, shown, "The diagram can't be drawn: line 1: a gantt: not a flowchart, sequence diagram, pie or xychart", "another kind, with the reason")
+	assert.Contains(t, shown, "title Plan", "and its code under it")
+	assert.Contains(t, shown, `The diagram can't be drawn: line 2: "many" is not a number`, "a chart's mistake, with its line")
 	assert.Contains(t, shown, "The diagram can't be drawn: line 2: a message", "a sequence diagram's mistake, with its line")
 	assert.Contains(t, shown, "A=>B: wrong")
 
@@ -128,6 +149,18 @@ func TestBlocksInOrder(t *testing.T) {
 	assert.GreaterOrEqual(t, talkHeight, leastDiagram)
 	assert.LessOrEqual(t, float64(talkHeight), DefaultDiagramShare*500+1)
 	assert.Greater(t, talk.GetWidget().Rect.Min.Y, diagram.GetWidget().Rect.Max.Y, "below the flowchart and the code")
+	charts := document.Charts()
+	require.Len(t, charts, 2)
+	for _, drawn := range charts {
+		chartHeight := drawn.GetWidget().Rect.Dy()
+		assert.GreaterOrEqual(t, chartHeight, leastDiagram)
+		assert.LessOrEqual(t, chartHeight, mostChart)
+		assert.Greater(t, drawn.GetWidget().Rect.Dx(), 600, "across the column")
+		assert.True(t, drawn.IgnoreKeys)
+		assert.False(t, drawn.Zoom, "the wheel the page's")
+	}
+	assert.Greater(t, charts[0].GetWidget().Rect.Min.Y, talk.GetWidget().Rect.Max.Y)
+	assert.True(t, charts[1].Chart().Series[1].Line, "the line over the bars")
 
 	assert.Equal(t, []string{"docs/guide.md"}, document.Links())
 	document.Click(0)
@@ -160,6 +193,24 @@ func TestSequenceArriving(t *testing.T) {
 	view := document.Sequences()[0]
 	document.SetText(written + "\n```\n\nAnd after.")
 	assert.Same(t, view, document.Sequences()[0], "kept as more text arrives")
+}
+
+// A chart arriving shows as code until its fence closes, then is drawn,
+// and kept, its marks grown in once, as more text arrives.
+func TestChartArriving(t *testing.T) {
+	document := New(testKit(t))
+	written := "Spent:\n\n```mermaid\npie\n    \"Rent\" : 900\n    \"Food\" : 400"
+	document.SetText(written)
+	assert.Empty(t, document.Charts())
+	assert.Contains(t, document.Shown(), `"Rent" : 900`, "code while it arrives")
+	document.SetText(written + "\n```")
+	require.Len(t, document.Charts(), 1)
+	view := document.Charts()[0]
+	document.SetText(written + "\n```\n\nAnd after.")
+	require.Len(t, document.Charts(), 1)
+	assert.Same(t, view, document.Charts()[0], "kept as more text arrives")
+	document.SetText("Spent:\n\n```mermaid\npie\n    \"Rent\" : 950\n```")
+	assert.NotSame(t, view, document.Charts()[0], "a chart changed is made again")
 }
 
 func TestTextArrivingKeepsTheScrollAndTheDiagram(t *testing.T) {

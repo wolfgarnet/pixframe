@@ -50,6 +50,7 @@ import (
 	"github.com/wolfgarnet/pixframe/keys"
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown/document"
 	"github.com/wolfgarnet/pixframe/menu"
 	"github.com/wolfgarnet/pixframe/panel"
 	"github.com/wolfgarnet/pixframe/sequence"
@@ -131,7 +132,10 @@ type example struct {
 	trade *graph.View
 	// marketDay is a morning at the market, as a sequence diagram.
 	marketDay *sequence.View
-	kit       widgets.Kit
+	// harvest is the season's harvest as a Markdown report, its numbers
+	// drawn as charts from Mermaid.
+	harvest *document.Document
+	kit     widgets.Kit
 	// totals floats over the table with the sums of the sales shown;
 	// totalsText says them, and totalsOf what they were last made from.
 	totals     *panel.Panel
@@ -1322,6 +1326,10 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.marketDay.OnClick = func(participant string) { example.status.Left = "Market day: " + participant }
 	tabs.Add(widgets.Tab{Label: "Market day", Value: "market-day", Group: "Garden", Page: example.marketDay})
 	tabs.SetTooltip("market-day", "A morning at the market, as a sequence diagram")
+	example.harvest = document.New(kit)
+	example.harvest.SetText(harvestReport)
+	tabs.Add(widgets.Tab{Label: "Harvest", Value: "harvest", Group: "Garden", Page: example.harvest})
+	tabs.SetTooltip("harvest", "The season's harvest, a report with charts in Mermaid")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }
@@ -1361,6 +1369,39 @@ func tradeGraph() graph.Graph {
 
 // marketDay is a morning at the market, written as a sequence diagram
 // is in Markdown.
+// harvestReport is the season's harvest in Markdown: a pie, bars with a
+// line over them on an axis fixed to a range, and bars laid along.
+const harvestReport = "# Harvest\n\n" +
+	"The season's fruit, as the garden book has it. Hover a chart for its numbers; " +
+	"a click on a legend entry hides or shows it.\n\n" +
+	"## What was picked\n\n" +
+	"```mermaid\n" + `pie showData title Kilos picked
+    "Apples" : 420
+    "Pears" : 180
+    "Plums" : 95
+    "Cherries" : 60
+    "Damsons" : 25
+` + "```\n\n" +
+	"## Month by month\n\n" +
+	"The bars are each year's kilos, the line the five-year average; " +
+	"the axis starts at 20, so the small months still show.\n\n" +
+	"```mermaid\n" + `xychart-beta
+    title "Kilos a month"
+    x-axis "Month" [Jun, Jul, Aug, Sep, Oct]
+    y-axis "Kilos" 20 --> 260
+    bar "2025" [40, 90, 210, 240, 120]
+    bar "2026" [55, 110, 190, 250, 130]
+    line "Average" [45, 95, 200, 230, 110]
+` + "```\n\n" +
+	"## Where it went\n\n" +
+	"```mermaid\n" + `xychart-beta horizontal
+    title "Kilos by buyer"
+    x-axis [Harbour market, Hill market, Juice press, Neighbours]
+    bar [310, 190, 210, 70]
+` + "```\n\n" +
+	"Anything not a chart Mermaid knows shows as its code, with the reason:\n\n" +
+	"```mermaid\ngantt\n    title Next season\n```\n"
+
 const marketDay = `sequenceDiagram
     autonumber
     actor Buyer
