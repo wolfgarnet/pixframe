@@ -63,9 +63,10 @@ type Theme struct {
 	Notice, Problem color.Color
 	// Link is a link in Markdown.
 	Link color.Color
-	// Badge is a badge in front of a table cell's text or a detail field's
-	// value, as tags. Unset, it is Accent.
-	Badge color.Color
+	// Tag is the names of the tags in front of a table cell's text or a
+	// detail field's value; their brackets and commas are in the text's own
+	// colour. Unset, it is Accent.
+	Tag color.Color
 	// Highlight picks out words in text, as keys on a help page.
 	Highlight color.Color
 	// MatchText is the letters a query matched.
@@ -82,11 +83,11 @@ type Theme struct {
 	Effect Effect
 }
 
-// BadgeColour is the colour badges are drawn in: Badge, or Accent when the
+// TagColour is the colour tags' names are drawn in: Tag, or Accent when the
 // theme has none.
-func (theme *Theme) BadgeColour() color.Color {
-	if theme.Badge != nil {
-		return theme.Badge
+func (theme *Theme) TagColour() color.Color {
+	if theme.Tag != nil {
+		return theme.Tag
 	}
 	return theme.Accent
 }

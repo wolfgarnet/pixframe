@@ -45,17 +45,15 @@ type Field struct {
 	// Tip, when set, says what the field is, as a tooltip while the mouse
 	// rests on its label in a table's open row.
 	Tip string
-	// Badge, when set, is drawn in front of Value in the theme's badge
-	// colour, as tags. It is only drawn: the field copies as its value.
-	Badge string
+	// Tags, when set, are drawn in front of Value as "[resent, frozen]", the
+	// names in the theme's tag colour. They are only drawn: the field copies
+	// as its value.
+	Tags []string
 }
 
-// Shown is the field's value as drawn: its badge, if any, then its value.
+// Shown is the field's value as drawn: its tags, if any, then its value.
 func (field Field) Shown() string {
-	if field.Badge == "" {
-		return field.Value
-	}
-	return field.Badge + " " + field.Value
+	return widgets.TagsPrefix(field.Tags) + field.Value
 }
 
 // OutValue is the value the field is copied as.
@@ -128,9 +126,9 @@ type modal struct {
 // line is a line of a modal.
 type line struct {
 	label string
-	// badge is the field's badge, its space included, on its first line;
-	// value is the rest of the line.
-	badge string
+	// tags are the runs of the field's tags on its first line; value is the
+	// rest of the line.
+	tags  []widgets.TagSpan
 	value string
 	// field is the field the line belongs to, -1 for a title, heading or
 	// gap.
@@ -372,7 +370,7 @@ func (stack *Stack) copyBox(shown *modal, field int) stdimage.Rectangle {
 	metrics := face.Metrics()
 	textHeight := math.Ceil(metrics.HAscent + metrics.HDescent)
 	top := float64(shown.box.Min.Y) + stack.padding() + float64(row)*stack.lineHeight()
-	left := float64(shown.box.Min.X) + stack.padding() + stack.labelWidth(shown) + text.Advance(shown.lines[at].badge+shown.lines[at].value, face) + text.Advance(" ", face)
+	left := float64(shown.box.Min.X) + stack.padding() + stack.labelWidth(shown) + text.Advance(tagsText(shown.lines[at].tags)+shown.lines[at].value, face) + text.Advance(" ", face)
 	left = min(left, float64(shown.box.Max.X)-stack.padding()-textHeight)
 	return widgets.CopyIconBox(left, top, textHeight)
 }
@@ -474,14 +472,13 @@ func (stack *Stack) layOut(shown *modal) {
 			shown.fields = append(shown.fields, len(shown.lines))
 			wrapped := strings.Split(widgets.WrapWords(field.Shown(), valueWidth, face), "\n")
 			for number, value := range wrapped {
-				label, badge := "", ""
+				label := ""
+				var tags []widgets.TagSpan
 				if number == 0 {
 					label = field.Label
-					if field.Badge != "" {
-						badge, value = splitBadge(value, field.Badge)
-					}
+					tags, value = widgets.SplitTags(value, field.Tags)
 				}
-				shown.lines = append(shown.lines, line{label: label, badge: badge, value: value, field: index})
+				shown.lines = append(shown.lines, line{label: label, tags: tags, value: value, field: index})
 			}
 			index++
 		}
@@ -624,12 +621,16 @@ func (stack *Stack) drawLines(screen *ebiten.Image, shown *modal, isTop bool) {
 			fill(canvas, stdimage.Rect(band.Min.X, band.Min.Y, band.Min.X+stack.stripe(), band.Max.Y), theme.Accent)
 		}
 		stack.drawText(canvas, current.label, left, top, theme.Dim)
-		valueLeft := valueLeft
-		if current.badge != "" {
-			stack.drawText(canvas, current.badge, valueLeft, top, theme.BadgeColour())
-			valueLeft += text.Advance(current.badge, *stack.face)
-		}
 		colour := theme.Text
+		valueLeft := valueLeft
+		for _, span := range current.tags {
+			ink := colour
+			if span.Tag {
+				ink = theme.TagColour()
+			}
+			stack.drawText(canvas, span.Text, valueLeft, top, ink)
+			valueLeft += text.Advance(span.Text, *stack.face)
+		}
 		if all[current.field].Link != nil {
 			colour = theme.Link
 			width := text.Advance(current.value, *stack.face)
@@ -682,10 +683,11 @@ func fill(screen *ebiten.Image, rect stdimage.Rectangle, colour color.Color) {
 	vector.FillRect(screen, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
 }
 
-// splitBadge splits a line that starts with badge and a space, perhaps
-// wrapped short, into the badge's part, the space included, and the rest.
-func splitBadge(line string, badge string) (string, string) {
-	runes := []rune(line)
-	at := min(len(runes), len([]rune(badge))+1)
-	return string(runes[:at]), string(runes[at:])
+// tagsText is tags' runs as one text.
+func tagsText(spans []widgets.TagSpan) string {
+	var joined strings.Builder
+	for _, span := range spans {
+		joined.WriteString(span.Text)
+	}
+	return joined.String()
 }

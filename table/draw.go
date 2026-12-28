@@ -363,7 +363,7 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 			colour = theme.Link
 		}
 		cell := table.cellOf(current.row, index)
-		table.drawBadgedCell(columns, index, cell.Badge, cell.Text, top, colour, link && index == hovered)
+		table.drawTaggedCell(columns, index, cell.Tags, cell.Text, top, colour, link && index == hovered)
 	}
 }
 
@@ -395,11 +395,10 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64, 
 	}
 	valueLeft := origin + float64(current.labels)*table.character()
 	value := current.text
-	if current.first && current.field.Badge != "" {
-		var badge string
-		badge, value = splitBadge(value, current.field.Badge)
-		table.drawText(columns, badge, valueLeft, top, theme.BadgeColour(), text.AlignStart)
-		valueLeft += text.Advance(badge, *table.face)
+	if current.first && len(current.field.Tags) > 0 {
+		var spans []widgets.TagSpan
+		spans, value = widgets.SplitTags(value, current.field.Tags)
+		valueLeft = table.drawTags(columns, spans, valueLeft, top)
 	}
 	table.drawText(columns, value, valueLeft, top, colour, text.AlignStart)
 	if current.field.Link != nil && hovered {
@@ -492,11 +491,11 @@ func (table *Table) drawCell(columns *ebiten.Image, column int, value string, to
 	}
 }
 
-// drawBadgedCell draws a cell's badge in the badge colour, then its value as
-// drawCell does, the two cut together to the column; only the value is
-// underlined.
-func (table *Table) drawBadgedCell(columns *ebiten.Image, column int, badge string, value string, top float64, colour color.Color, underlined bool) {
-	if badge == "" {
+// drawTaggedCell draws a cell's tags, the names in the tag colour, then its
+// value as drawCell does, the two cut together to the column; only the
+// value is underlined.
+func (table *Table) drawTaggedCell(columns *ebiten.Image, column int, tags []string, value string, top float64, colour color.Color, underlined bool) {
+	if len(tags) == 0 {
 		table.drawCell(columns, column, value, top, colour, underlined)
 		return
 	}
@@ -504,27 +503,33 @@ func (table *Table) drawBadgedCell(columns *ebiten.Image, column int, badge stri
 	top += float64(band) * table.lineHeight()
 	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left
 	characters := max(1, int((end-start-2*table.padding())/table.character()))
-	whole := cut(badge+" "+value, characters)
+	whole := cut(widgets.TagsPrefix(tags)+value, characters)
 	width := text.Advance(whole, *table.face)
 	x := origin + start + table.padding()
 	if table.columns[column].Kind.numeric() {
 		x = origin + end - table.padding() - width
 	}
-	badgeText, valueText := splitBadge(whole, badge)
-	table.drawText(columns, badgeText, x, top, table.kit.Theme.BadgeColour(), text.AlignStart)
-	valueLeft := x + text.Advance(badgeText, *table.face)
-	table.drawText(columns, valueText, valueLeft, top, colour, text.AlignStart)
-	if underlined && valueText != "" {
-		table.underline(columns, valueLeft, top, text.Advance(valueText, *table.face))
+	spans, rest := widgets.SplitTags(whole, tags)
+	valueLeft := table.drawTags(columns, spans, x, top)
+	table.drawText(columns, rest, valueLeft, top, colour, text.AlignStart)
+	if underlined && rest != "" {
+		table.underline(columns, valueLeft, top, text.Advance(rest, *table.face))
 	}
 }
 
-// splitBadge splits a line that starts with badge and a space, perhaps cut
-// short, into the badge's part, the space included, and the rest.
-func splitBadge(line string, badge string) (string, string) {
-	runes := []rune(line)
-	at := min(len(runes), len([]rune(badge))+1)
-	return string(runes[:at]), string(runes[at:])
+// drawTags draws tags' runs from x, the names in the tag colour and their
+// brackets and commas in the text colour, even in a link, and returns
+// where they end.
+func (table *Table) drawTags(canvas *ebiten.Image, spans []widgets.TagSpan, x float64, top float64) float64 {
+	for _, span := range spans {
+		ink := table.kit.Theme.Text
+		if span.Tag {
+			ink = table.kit.Theme.TagColour()
+		}
+		table.drawText(canvas, span.Text, x, top, ink, text.AlignStart)
+		x += text.Advance(span.Text, *table.face)
+	}
+	return x
 }
 
 // groupLabel says what a group is: GroupLabel's text when it gives one,

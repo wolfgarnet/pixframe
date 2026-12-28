@@ -234,19 +234,19 @@ func TestLooksFollowTheTheme(t *testing.T) {
 	assert.NotSame(t, first.panel, stack.currentLooks().panel, "made again in the new colours")
 }
 
-// A field's badge is drawn in front of its value, on its first line only,
+// A field's tags are drawn in front of its value, on its first line only,
 // and the field copies as its value alone.
-func TestBadge(t *testing.T) {
+func TestTags(t *testing.T) {
 	stack, _ := testStack(t)
 	clipboard := &recorder{}
 	stack.kit.Clipboard = clipboard
 	stack.Show(Detail{Title: "Company", Sections: []Section{{Fields: []Field{
-		{Label: "ID", Value: "c1", Badge: "[frozen]", Link: &Link{Kind: "company", ID: "c1"}},
+		{Label: "ID", Value: "c1", Tags: []string{"frozen", "resent"}, Link: &Link{Kind: "company", ID: "c1"}},
 	}}}})
 	top := stack.modals[0]
 	stack.layOut(top)
 	first := top.lines[top.fields[0]]
-	assert.Equal(t, "[frozen] ", first.badge)
+	assert.Equal(t, []widgets.TagSpan{{Text: "["}, {Text: "frozen", Tag: true}, {Text: ", "}, {Text: "resent", Tag: true}, {Text: "] "}}, first.tags)
 	assert.Equal(t, "c1", first.value)
 	stack.Copy()
 	assert.Equal(t, []string{"c1"}, clipboard.copies)

@@ -76,18 +76,15 @@ type Cell struct {
 	Time   time.Time
 	LinkID string
 	Out    string
-	// Badge, when set, is drawn in front of Text in the theme's badge
-	// colour, as tags. It is only drawn: the cell sorts, groups, filters,
-	// copies and exports by its text alone.
-	Badge string
+	// Tags, when set, are drawn in front of Text as "[resent, frozen]", the
+	// names in the theme's tag colour. They are only drawn: the cell sorts,
+	// groups, filters, copies and exports by its text alone.
+	Tags []string
 }
 
-// shown is the cell as drawn: its badge, if any, then its text.
+// shown is the cell as drawn: its tags, if any, then its text.
 func (cell Cell) shown() string {
-	if cell.Badge == "" {
-		return cell.Text
-	}
-	return cell.Badge + " " + cell.Text
+	return widgets.TagsPrefix(cell.Tags) + cell.Text
 }
 
 // OutText is the text the cell is copied and exported as.

@@ -987,12 +987,13 @@ in full on screen and still leave masked. Filtering and sorting use what
 is on screen. Anything the app copies itself (`kit.Copy`) it masks
 itself.
 
-**Badges:** a cell's `Badge` and a detail field's `Badge` are drawn in
-front of its text, in the theme's `Badge` colour (`Accent` when the theme
-has none), as tags an app keeps on a value. A badge is only drawn: it
-widens the column, but the cell sorts, groups, filters, links, copies and
-exports by its text alone. A wrapped field shows its badge on its first
-line.
+**Tags:** a cell's `Tags` and a detail field's `Tags` are drawn in front
+of its text as `[resent, frozen]`: the names in the theme's `Tag` colour
+(`Accent` when the theme has none), the brackets and commas in the text
+colour. Tags are only drawn: they widen the column, but the cell sorts,
+groups, filters, links, copies and exports by its text alone. A wrapped
+field shows its tags on its first line. `widgets.TagSpans` and
+`widgets.SplitTags` draw them the same way elsewhere, as in a header.
 
 **Copy icons:** a column with `Copy` shows a copy icon at the right end
 of the cell under the mouse, and a detail field with `Copy` shows one

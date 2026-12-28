@@ -1037,24 +1037,24 @@ func TestHiddenTableLeavesTheKeys(t *testing.T) {
 	assert.Len(t, table.Shown(), 2)
 }
 
-// A cell's badge is drawn in front of its text and widens its column, but
+// A cell's tags are drawn in front of its text and widen its column, but
 // the cell sorts, filters, links and copies by its text alone; an open
-// row's field badge is on its first line only.
-func TestBadges(t *testing.T) {
+// row's field tags are on its first line only.
+func TestTags(t *testing.T) {
 	table, _, _ := testTable(t)
 	rows := table.Rows()
-	rows[2].Cells[0].Badge = "[suspect, resent]"
+	rows[2].Cells[0].Tags = []string{"suspect", "resent"}
 	rows[2].Detail = func() []detail.Field {
-		return []detail.Field{{Label: "Full ID", Value: "e2-long", Badge: "[suspect]"}}
+		return []detail.Field{{Label: "Full ID", Value: "e2-long", Tags: []string{"suspect"}}}
 	}
 	table.SetRows(rows)
-	assert.Equal(t, len([]rune("[suspect, resent] bea")), table.widths[0], "the badge widens the column")
+	assert.Equal(t, len([]rune("[suspect, resent] bea")), table.widths[0], "the tags widen the column")
 	table.SortBy(0, false)
 	assert.Equal(t, []string{"Ada", "bea", "carl", "Dan"}, names(table), "sorted by the text")
-	assert.Equal(t, "bea", table.Rows()[2].Cells[0].OutText(), "copied without the badge")
+	assert.Equal(t, "bea", table.Rows()[2].Cells[0].OutText(), "copied without the tags")
 
 	table.SetFilter("suspect")
-	assert.Empty(t, names(table), "the badge isn't filtered on")
+	assert.Empty(t, names(table), "the tags aren't filtered on")
 	table.SetFilter("")
 
 	table.Expand(2, true)
@@ -1065,9 +1065,5 @@ func TestBadges(t *testing.T) {
 		}
 	}
 	assert.Equal(t, "[suspect] e2-long", first.text)
-	badge, value := splitBadge(first.text, first.field.Badge)
-	assert.Equal(t, []string{"[suspect] ", "e2-long"}, []string{badge, value})
-	badge, value = splitBadge("[susp", "[suspect]")
-	assert.Equal(t, []string{"[susp", ""}, []string{badge, value}, "a badge cut short leaves no value")
 	table.Render(ebiten.NewImage(800, 400))
 }
