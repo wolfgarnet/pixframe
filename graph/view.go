@@ -15,6 +15,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/camera"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -53,10 +54,9 @@ type View struct {
 	// clusterOrder are the clusters' places, outer first, to draw.
 	clusterOrder []int
 
-	// zoom scales the layout, and offset is where its 0, 0 is from the
-	// widget's top left. fitPending fits it once the widget has a size.
-	zoom       float64
-	offset     Point
+	// camera pans and zooms the layout; fitPending fits it once the
+	// widget has a size.
+	camera     camera.Camera
 	fitPending bool
 
 	hovered     string
@@ -65,19 +65,15 @@ type View struct {
 	picked string
 	// mouse is where the mouse was last; keyed says the pick was made by
 	// keys, so the mouse leaves it until it moves.
-	mouse stdimage.Point
-	keyed bool
-	// pressing says the button went down on the graph, at pressedAt;
-	// dragging that it moved since, panning, last at dragFrom.
-	pressing, dragging  bool
-	pressedAt, dragFrom stdimage.Point
-	lastClick           time.Time
-	lastClickAt         stdimage.Point
-	now                 func() time.Time
+	mouse       stdimage.Point
+	keyed       bool
+	lastClick   time.Time
+	lastClickAt stdimage.Point
+	now         func() time.Time
 
 	tip     widgets.Tip
 	path    vector.Path
-	scaled  map[float64]*text.Face
+	faces   camera.Faces
 	options text.DrawOptions
 }
 
@@ -91,13 +87,14 @@ const (
 
 // New makes a graph's view, with nothing to show yet.
 func New(kit widgets.Kit) *View {
+	face := kit.TextFace()
 	return &View{
 		widget:      widget.NewWidget(),
+		faces:       camera.NewFaces(face),
 		kit:         kit,
-		face:        kit.TextFace(),
-		zoom:        1,
+		face:        face,
+		camera:      camera.New(zoomLeast, zoomMost),
 		hoveredEdge: -1,
-		scaled:      map[float64]*text.Face{},
 	}
 }
 
@@ -125,8 +122,7 @@ func (view *View) SetGraph(graph Graph) {
 		view.picked = ""
 	}
 	if after, ok := view.screenOf(graph.Centre); same && ok {
-		view.offset.X += before.X - after.X
-		view.offset.Y += before.Y - after.Y
+		view.camera.Pan(before.X-after.X, before.Y-after.Y)
 		return
 	}
 	view.fitPending = true
@@ -191,8 +187,8 @@ func (view *View) CursorAt(point stdimage.Point) pixframe.Cursor {
 func (view *View) Actions() []pixframe.Action {
 	return []pixframe.Action{
 		{Name: "Fit the graph in", Run: view.Fit},
-		{Name: "Zoom in", Run: func() { view.ZoomAt(view.middle(), 1.25) }},
-		{Name: "Zoom out", Run: func() { view.ZoomAt(view.middle(), 0.8) }},
+		{Name: "Zoom in", Run: func() { view.ZoomAt(view.camera.Middle(), 1.25) }},
+		{Name: "Zoom out", Run: func() { view.ZoomAt(view.camera.Middle(), 0.8) }},
 	}
 }
 
@@ -204,6 +200,7 @@ func (view *View) GetWidget() *widget.Widget { return view.widget }
 func (view *View) SetLocation(rect stdimage.Rectangle) {
 	resized := rect.Size() != view.widget.Rect.Size()
 	view.widget.Rect = rect
+	view.camera.Rect = rect
 	if view.fitPending || (view.Embedded && resized) {
 		view.Fit()
 	}
@@ -217,7 +214,7 @@ func (view *View) PreferredSize() (int, int) { return 0, 0 }
 func (view *View) Validate() {}
 
 // Zoom is how much the layout is scaled.
-func (view *View) Zoom() float64 { return view.zoom }
+func (view *View) Zoom() float64 { return view.camera.Zoom }
 
 // Fit shows the whole graph, at its size or smaller. When that would make
 // it too small to read, it shows the centre (or the middle) at the least
@@ -230,58 +227,41 @@ func (view *View) Fit() {
 	}
 	view.fitPending = false
 	if view.laid.Width == 0 && view.laid.Height == 0 {
-		view.zoom, view.offset = 1, Point{}
+		view.camera.Zoom, view.camera.Offset = 1, camera.Point{}
 		return
 	}
 	margin := 16 * view.kit.Factor()
 	room := Point{X: float64(rect.Dx()) - 2*margin, Y: float64(rect.Dy()) - 2*margin}
-	view.zoom = min(1, room.X/view.laid.Width, room.Y/view.laid.Height)
+	zoom := min(1, room.X/view.laid.Width, room.Y/view.laid.Height)
 	focus := Point{X: view.laid.Width / 2, Y: view.laid.Height / 2}
-	if view.zoom < fitLeast {
-		view.zoom = fitLeast
+	if zoom < fitLeast {
+		zoom = fitLeast
 		if place, ok := view.placeOf[view.graph.Centre]; ok {
 			focus = view.laid.Nodes[place].Box.Centre()
 		}
 	}
-	view.offset = Point{X: float64(rect.Dx())/2 - focus.X*view.zoom, Y: float64(rect.Dy())/2 - focus.Y*view.zoom}
+	view.camera.Look(camera.Point(focus), zoom)
 }
 
 // ZoomAt scales the graph by factor about a point on the screen, which
 // stays where it is.
 func (view *View) ZoomAt(point stdimage.Point, factor float64) {
-	zoom := min(zoomMost, max(zoomLeast, view.zoom*factor))
-	at := view.toLayout(point)
-	view.zoom = zoom
-	view.offset.X = float64(point.X-view.widget.Rect.Min.X) - at.X*zoom
-	view.offset.Y = float64(point.Y-view.widget.Rect.Min.Y) - at.Y*zoom
+	view.camera.ZoomAt(point, factor)
 }
 
 // Pan moves the graph by pixels on the screen.
 func (view *View) Pan(byX float64, byY float64) {
-	view.offset.X += byX
-	view.offset.Y += byY
-}
-
-// middle is the middle of the widget, on the screen.
-func (view *View) middle() stdimage.Point {
-	rect := view.widget.Rect
-	return stdimage.Pt((rect.Min.X+rect.Max.X)/2, (rect.Min.Y+rect.Max.Y)/2)
+	view.camera.Pan(byX, byY)
 }
 
 // toLayout is where a point on the screen is in the layout.
 func (view *View) toLayout(point stdimage.Point) Point {
-	return Point{
-		X: (float64(point.X-view.widget.Rect.Min.X) - view.offset.X) / view.zoom,
-		Y: (float64(point.Y-view.widget.Rect.Min.Y) - view.offset.Y) / view.zoom,
-	}
+	return Point(view.camera.ToDrawing(point))
 }
 
 // toScreen is where a point of the layout is on the screen.
 func (view *View) toScreen(point Point) Point {
-	return Point{
-		X: float64(view.widget.Rect.Min.X) + view.offset.X + point.X*view.zoom,
-		Y: float64(view.widget.Rect.Min.Y) + view.offset.Y + point.Y*view.zoom,
-	}
+	return Point(view.camera.ToScreen(camera.Point(point)))
 }
 
 // screenOf is where a node's centre is on the screen, false for no such
@@ -309,7 +289,7 @@ func (view *View) NodeAt(point stdimage.Point) string {
 // graph, -1 for none. Near is within a few pixels of its route.
 func (view *View) EdgeAt(point stdimage.Point) int {
 	at := view.toLayout(point)
-	reach := 5 * view.kit.Factor() / view.zoom
+	reach := 5 * view.kit.Factor() / view.camera.Zoom
 	best, nearest := -1, reach
 	for place, route := range view.laid.Edges {
 		for step := 1; step < len(route.Points); step++ {
@@ -356,15 +336,15 @@ func (view *View) show(node string) {
 	margin := 8 * view.kit.Factor()
 	switch {
 	case topLeft.X < float64(rect.Min.X)+margin:
-		view.offset.X += float64(rect.Min.X) + margin - topLeft.X
+		view.camera.Pan(float64(rect.Min.X)+margin-topLeft.X, 0)
 	case bottomRight.X > float64(rect.Max.X)-margin:
-		view.offset.X -= bottomRight.X - (float64(rect.Max.X) - margin)
+		view.camera.Pan(-(bottomRight.X - (float64(rect.Max.X) - margin)), 0)
 	}
 	switch {
 	case topLeft.Y < float64(rect.Min.Y)+margin:
-		view.offset.Y += float64(rect.Min.Y) + margin - topLeft.Y
+		view.camera.Pan(0, float64(rect.Min.Y)+margin-topLeft.Y)
 	case bottomRight.Y > float64(rect.Max.Y)-margin:
-		view.offset.Y -= bottomRight.Y - (float64(rect.Max.Y) - margin)
+		view.camera.Pan(0, -(bottomRight.Y - (float64(rect.Max.Y) - margin)))
 	}
 }
 
@@ -382,14 +362,7 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 	}
 	inside := point.In(view.widget.Rect)
 	wheelX, wheelY := ebiten.Wheel()
-	if inside && (wheelX != 0 || wheelY != 0) {
-		if pixframe.HeldModifiers().Control {
-			view.ZoomAt(point, math.Pow(1.15, wheelY))
-		} else if !view.Embedded {
-			step := 40 * view.kit.Factor()
-			view.Pan(wheelX*step, wheelY*step)
-		}
-	}
+	view.camera.Wheel(point, wheelX, wheelY, pixframe.HeldModifiers().Control, view.Embedded, 40*view.kit.Factor())
 	view.Mouse(point, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && inside,
 		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft))
 	if !view.IgnoreKeys && !view.widget.Rect.Empty() {
@@ -400,30 +373,14 @@ func (view *View) Update(updateObject *widget.UpdateObject) {
 // Mouse acts on the mouse at a point: pressed this tick, held, or let go.
 // A drag pans; a press let go where it went down is a click.
 func (view *View) Mouse(point stdimage.Point, pressed bool, held bool, released bool) {
-	if pressed {
-		view.pressing, view.dragging, view.pressedAt, view.dragFrom = true, false, point, point
-	}
-	if view.pressing && held {
-		reach := int(3 * view.kit.Factor())
-		if !view.dragging && (abs(point.X-view.pressedAt.X) > reach || abs(point.Y-view.pressedAt.Y) > reach) {
-			view.dragging = true
-		}
-		if view.dragging {
-			view.Pan(float64(point.X-view.dragFrom.X), float64(point.Y-view.dragFrom.Y))
-			view.dragFrom = point
-		}
-	}
+	clicked := view.camera.Drag(point, pressed, held, released, int(3*view.kit.Factor()))
 	if !view.keyed || point != view.mouse {
 		view.keyed = false
 		view.hover(point)
 	}
 	view.mouse = point
-	if released && view.pressing {
-		clicked := !view.dragging
-		view.pressing, view.dragging = false, false
-		if clicked && point.In(view.widget.Rect) {
-			view.click(point)
-		}
+	if clicked {
+		view.click(point)
 	}
 }
 

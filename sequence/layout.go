@@ -40,25 +40,32 @@ type Spacing struct {
 	Row float64
 	// Pad is the room around a label in its box.
 	Pad float64
+	// Scale sizes the rest: bars, loops, frames' margins and actors'
+	// figures; 1 when zero.
+	Scale float64
 }
 
 // DefaultSpacing is the room left when a Spacing field is zero.
 var DefaultSpacing = Spacing{Column: 32, Row: 10, Pad: 6}
 
+// The sizes at scale 1.
 const (
-	// bar is an activation bar's width; nested ones step right by half.
-	bar = 10.0
-	// loop is how far a message to itself goes right, and down.
+	// barWidth is an activation bar's width; nested ones step right by
+	// half.
+	barWidth = 10.0
+	// loopWidth and loopHeight are how far a message to itself goes
+	// right, and down.
 	loopWidth  = 28.0
 	loopHeight = 18.0
 	// frameMargin is the room between a block's frame and what is in it.
 	frameMargin = 10.0
-	// figure is the height an actor's figure takes above its label.
-	figure = 30.0
-	// mirrorAfter is how many steps a diagram has before its
-	// participants show again at the bottom.
-	mirrorAfter = 10
+	// FigureHeight is the height an actor's figure takes above its label.
+	FigureHeight = 30.0
 )
+
+// mirrorAfter is how many steps a diagram has before its participants
+// show again at the bottom.
+const mirrorAfter = 10
 
 // Layout is a diagram laid out.
 type Layout struct {
@@ -124,7 +131,13 @@ func Lay(diagram Diagram, measure func(text string) Size, spacing Spacing) (Layo
 	if spacing.Pad == 0 {
 		spacing.Pad = DefaultSpacing.Pad
 	}
+	if spacing.Scale == 0 {
+		spacing.Scale = 1
+	}
 	pad := spacing.Pad
+	scale := spacing.Scale
+	bar, loopWidth, loopHeight := barWidth*scale, loopWidth*scale, loopHeight*scale
+	frameMargin, figure := frameMargin*scale, FigureHeight*scale
 	column := map[string]int{}
 	for place, participant := range diagram.Participants {
 		if _, ok := column[participant.ID]; ok {
@@ -398,7 +411,7 @@ func Lay(diagram Diagram, measure func(text string) Size, spacing Spacing) (Layo
 			placed.Bottom = Box{X: placed.Top.X, Y: bottom, Width: placed.Top.Width, Height: tall}
 		}
 	}
-	layout.fit()
+	layout.fit(loopWidth)
 	return layout, nil
 }
 
@@ -477,7 +490,7 @@ func check(diagram Diagram, column map[string]int) error {
 }
 
 // fit moves everything so the layout starts at 0, 0, and measures it.
-func (layout *Layout) fit() {
+func (layout *Layout) fit(loopWidth float64) {
 	left, top := math.Inf(1), math.Inf(1)
 	right, bottom := math.Inf(-1), math.Inf(-1)
 	take := func(box Box) {

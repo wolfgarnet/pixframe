@@ -1,0 +1,75 @@
+package camera
+
+import (
+	"image"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func placed() Camera {
+	camera := New(0.2, 3)
+	camera.Rect = image.Rect(100, 50, 500, 350)
+	return camera
+}
+
+func TestThereAndBack(t *testing.T) {
+	camera := placed()
+	camera.Look(Point{X: 10, Y: 20}, 2)
+	middle := camera.ToScreen(Point{X: 10, Y: 20})
+	assert.Equal(t, Point{X: 300, Y: 200}, middle, "the focus in the middle")
+	assert.Equal(t, Point{X: 10, Y: 20}, camera.ToDrawing(image.Pt(300, 200)))
+	assert.Equal(t, image.Pt(300, 200), camera.Middle())
+}
+
+func TestZoomKeepsThePointUnderTheMouse(t *testing.T) {
+	camera := placed()
+	under := camera.ToDrawing(image.Pt(200, 100))
+	camera.ZoomAt(image.Pt(200, 100), 2)
+	assert.InDelta(t, 2, camera.Zoom, 1e-9)
+	assert.Equal(t, under, camera.ToDrawing(image.Pt(200, 100)))
+	camera.ZoomAt(image.Pt(200, 100), 100)
+	assert.InDelta(t, 3, camera.Zoom, 1e-9, "bounded")
+	camera.ZoomAt(image.Pt(200, 100), 0.0001)
+	assert.InDelta(t, 0.2, camera.Zoom, 1e-9)
+}
+
+func TestWheel(t *testing.T) {
+	tests := []struct {
+		name     string
+		point    image.Point
+		control  bool
+		embedded bool
+		zoom     float64
+		offset   Point
+	}{
+		{name: "pans", point: image.Pt(200, 100), offset: Point{Y: 40}, zoom: 1},
+		{name: "embedded: left to the page", point: image.Pt(200, 100), embedded: true, zoom: 1},
+		{name: "control zooms, embedded too", point: image.Pt(100, 50), control: true, embedded: true, zoom: 1.15},
+		{name: "outside: nothing", point: image.Pt(10, 10), control: true, zoom: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			camera := placed()
+			camera.Wheel(test.point, 0, 1, test.control, test.embedded, 40)
+			assert.InDelta(t, test.zoom, camera.Zoom, 1e-9)
+			assert.Equal(t, test.offset, camera.Offset)
+		})
+	}
+}
+
+func TestDragPansAndAClickIsNot(t *testing.T) {
+	camera := placed()
+	assert.False(t, camera.Drag(image.Pt(200, 100), true, true, false, 3))
+	assert.False(t, camera.Drag(image.Pt(202, 101), false, true, false, 3), "within reach: no drag yet")
+	assert.False(t, camera.Dragging())
+	assert.False(t, camera.Drag(image.Pt(230, 120), false, true, false, 3))
+	assert.True(t, camera.Dragging())
+	assert.Equal(t, Point{X: 30, Y: 20}, camera.Offset, "panned by the whole move")
+	assert.False(t, camera.Drag(image.Pt(230, 120), false, false, true, 3), "a drag let go is no click")
+
+	assert.False(t, camera.Drag(image.Pt(200, 100), true, true, false, 3))
+	assert.True(t, camera.Drag(image.Pt(201, 100), false, false, true, 3), "let go where it went down: a click")
+	assert.False(t, camera.Drag(image.Pt(10, 10), true, true, false, 3), "pressed outside")
+	assert.False(t, camera.Drag(image.Pt(10, 10), false, false, true, 3))
+}

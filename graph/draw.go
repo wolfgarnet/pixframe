@@ -82,26 +82,9 @@ func (view *View) colours() []color.Color {
 	return chart.Palette(view.kit.Theme, view.kit.Theme.Background)
 }
 
-// faceAt is the text face at the zoom: the face's own size scaled, so
-// text stays sharp, where it is a face whose size can be changed.
+// faceAt is the text face at the zoom.
 func (view *View) faceAt(zoom float64) text.Face {
-	if zoom == 1 {
-		return *view.face
-	}
-	if face, ok := view.scaled[zoom]; ok {
-		return *face
-	}
-	var scaled text.Face = *view.face
-	if goFace, ok := scaled.(*text.GoTextFace); ok {
-		copied := *goFace
-		copied.Size *= zoom
-		scaled = &copied
-	}
-	if len(view.scaled) > 32 {
-		clear(view.scaled) // zoomed through many sizes: start again
-	}
-	view.scaled[zoom] = &scaled
-	return scaled
+	return view.faces.At(zoom)
 }
 
 // Render is part of ebitenui's widget interface: the edges, then the
@@ -198,7 +181,7 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 	edge := view.graph.Edges[place]
 	colour, strong := view.edgeColour(place, near)
 	scale := view.kit.Factor()
-	width := 1.5 * scale * min(1, max(0.6, view.zoom))
+	width := 1.5 * scale * min(1, max(0.6, view.camera.Zoom))
 	if strong {
 		width *= 1.6
 	}
@@ -227,7 +210,7 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 	if !edge.Bare {
 		end, from := points[len(points)-1], points[len(points)-2]
 		angle := math.Atan2(end.Y-from.Y, end.X-from.X)
-		size := 7 * scale * min(1, max(0.6, view.zoom))
+		size := 7 * scale * min(1, max(0.6, view.camera.Zoom))
 		if edge.Thick {
 			size *= 1.3
 		}
@@ -246,13 +229,13 @@ func (view *View) drawEdge(canvas *ebiten.Image, place int, near map[string]bool
 func (view *View) drawEdgeLabel(canvas *ebiten.Image, place int, near map[string]bool) {
 	route := view.laid.Edges[place]
 	edge := view.graph.Edges[place]
-	if edge.Label == "" || route.Self || len(route.Points) < 2 || view.zoom < fitLeast {
+	if edge.Label == "" || route.Self || len(route.Points) < 2 || view.camera.Zoom < fitLeast {
 		return
 	}
 	colour, _ := view.edgeColour(place, near)
 	scale := view.kit.Factor()
 	middle := view.toScreen(route.Label)
-	face := view.faceAt(view.zoom)
+	face := view.faceAt(view.camera.Zoom)
 	width := text.Advance(edge.Label, face)
 	height := lineHeight(face)
 	view.path.Reset()
@@ -315,7 +298,7 @@ func (view *View) drawLoop(canvas *ebiten.Image, node string, colour color.Color
 	}
 	box := view.laid.Nodes[place].Box
 	corner := view.toScreen(Point{X: box.X + box.Width*0.75, Y: box.Y})
-	size := 8 * view.kit.Factor() * view.zoom
+	size := 8 * view.kit.Factor() * view.camera.Zoom
 	view.path.Reset()
 	view.path.Arc(float32(corner.X), float32(corner.Y-size*0.6), float32(size), math.Pi*0.85, math.Pi*0.15, vector.Clockwise)
 	view.stroke(canvas, colour, width)
@@ -328,9 +311,9 @@ func (view *View) drawNode(canvas *ebiten.Image, place int, near map[string]bool
 	theme := view.kit.Theme
 	node := view.graph.Nodes[place]
 	laid := view.laid.Nodes[place]
-	scale := view.kit.Factor() * view.zoom
+	scale := view.kit.Factor() * view.camera.Zoom
 	topLeft := view.toScreen(Point{X: laid.Box.X, Y: laid.Box.Y})
-	box := Box{X: topLeft.X, Y: topLeft.Y, Width: laid.Box.Width * view.zoom, Height: laid.Box.Height * view.zoom}
+	box := Box{X: topLeft.X, Y: topLeft.Y, Width: laid.Box.Width * view.camera.Zoom, Height: laid.Box.Height * view.camera.Zoom}
 	group := palette[((node.Group%len(palette))+len(palette))%len(palette)]
 	share := 1.0
 	if near != nil && !near[node.ID] {
@@ -372,7 +355,7 @@ func (view *View) drawNode(canvas *ebiten.Image, place int, near map[string]bool
 	outline(&view.path, box, node.Shape, radius*scale)
 	view.stroke(canvas, border, width)
 
-	face := view.faceAt(view.zoom)
+	face := view.faceAt(view.camera.Zoom)
 	lines := textLines(node)
 	labelLines := len(lines)
 	if node.Detail != "" {
@@ -433,15 +416,15 @@ func outline(path *vector.Path, box Box, shape Shape, corner float64) {
 // their labels at their top.
 func (view *View) drawClusters(canvas *ebiten.Image) {
 	theme := view.kit.Theme
-	scale := view.kit.Factor() * view.zoom
-	face := view.faceAt(view.zoom)
+	scale := view.kit.Factor() * view.camera.Zoom
+	face := view.faceAt(view.camera.Zoom)
 	for _, place := range view.clusterOrder {
 		laid := view.laid.Clusters[place]
 		if laid.Box.Width == 0 {
 			continue
 		}
 		topLeft := view.toScreen(Point{X: laid.Box.X, Y: laid.Box.Y})
-		box := Box{X: topLeft.X, Y: topLeft.Y, Width: laid.Box.Width * view.zoom, Height: laid.Box.Height * view.zoom}
+		box := Box{X: topLeft.X, Y: topLeft.Y, Width: laid.Box.Width * view.camera.Zoom, Height: laid.Box.Height * view.camera.Zoom}
 		view.path.Reset()
 		rounded(&view.path, box, radius*scale)
 		view.fill(canvas, faded(theme.Dim, 0.08))

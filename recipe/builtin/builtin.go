@@ -9,6 +9,7 @@ import (
 	"github.com/wolfgarnet/pixframe/live"
 	"github.com/wolfgarnet/pixframe/markdown/page"
 	"github.com/wolfgarnet/pixframe/recipe"
+	sequence "github.com/wolfgarnet/pixframe/sequence/page"
 	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/source"
 	"github.com/wolfgarnet/pixframe/table/sourced"
@@ -24,6 +25,7 @@ func Kinds() []recipe.Kind {
 		graph.Recipe(),
 		live.Recipe(),
 		page.Recipe(),
+		sequence.Recipe(),
 		sheet.Recipe(),
 		source.Recipe(),
 		sourced.Recipe(),

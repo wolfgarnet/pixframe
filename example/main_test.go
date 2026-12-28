@@ -415,6 +415,13 @@ func TestSideTabsAndCard(t *testing.T) {
 	example.trade.Pick("Sorting")
 	example.trade.Key(ebiten.KeyEnter)
 	assert.Equal(t, "Trade: Sorting", example.status.Left)
+
+	// A morning at the market, as a sequence diagram.
+	example.sides.Pick("market-day")
+	require.NoError(t, example.window.Update())
+	require.Empty(t, example.marketDay.Problem())
+	assert.Len(t, example.marketDay.Diagram().Participants, 3)
+	assert.Len(t, example.marketDay.Layout().Bars, 1, "the stall busy with the buyer")
 }
 
 func TestStripOverTheLiveGraph(t *testing.T) {

@@ -1,6 +1,6 @@
 # Sequence diagrams
 
-Status: **phase 1 done**, waiting for confirmation. Phases wait for
+Status: **phase 2 done**, waiting for confirmation. Phases wait for
 confirmation.
 
 ## Goal
@@ -102,9 +102,9 @@ with the reason.
     the graph's view has them.
   - A diagram too wide to read whole fits its width and shows its top;
     the wheel (not embedded) scrolls it down.
-- A recipe kind, `github.com/wolfgarnet/pixframe/sequence`, its options
-  `{"text": "sequenceDiagram …"}` or `{"file": "~/flow.md"}`, listed in
-  `recipe/builtin`.
+- A recipe kind, `github.com/wolfgarnet/pixframe/sequence/page`, its
+  options `{"text": "sequenceDiagram …"}` or `{"file": "~/flow.mmd"}`,
+  listed in `recipe/builtin`.
 - Tests: drawing a diagram with each step kind; hovering; fitting;
   the recipe kind from JSON; the graph view's tests still passing.
 - GUIDE.md: a sequence diagram section; the example gains a tab with
@@ -165,6 +165,48 @@ Differed from the plan:
 - The bottom boxes follow the open question's proposal (past ten
   steps) until it is settled.
 
+## Built (phase 2)
+- `camera`: `Camera` (zoom, offset, the widget's rectangle, bounds):
+  `ToScreen`, `ToDrawing`, `ZoomAt`, `Pan`, `Look`, `Middle`, `Wheel`
+  (Ctrl zooms; embedded, the wheel alone is the page's) and `Drag` (a
+  move past a reach pans; let go where pressed, a click). `Faces`: a
+  face scaled per zoom, and `LineHeight`.
+- `graph.View` on the camera and the faces: its zoom, offset, wheel and
+  drag moved there. Its tests pass unchanged.
+- `sequence.View`: as the phase says. Frames under the rest, a tab with
+  their kind and their text beside it, sections dashed with their text
+  centred, `rect` tinted; lifelines dashed; bars; messages solid or
+  dashed, heads filled, open or crossed, at both ends for `Both`, loops
+  to the right; numbers in a circle at a message's start; notes in the
+  match colour, faded; boxes raised, actors as figures, labels of
+  several lines centred. Hover lights a participant (box or lifeline)
+  and its messages, or a message and its ends; the rest fades.
+- `Fit`: the whole, when it fits at 60% or more; else the width at its
+  size or smaller, no smaller than 60%, from the top.
+- `sequence.Spacing.Scale` sizes the bars, loops, frames' margins and
+  figures with the kit's factor, as the spacing is.
+- `sequence/page`: the recipe kind, `{"text"}` or `{"file"}`, the file
+  read again when it changes and by F5; a summary of participants and
+  messages, or the problem. Listed in `recipe/builtin`.
+- The example's Garden group has a Market day tab: a sequence diagram
+  written in Mermaid, a click on a participant in the status line.
+- GUIDE.md: a sequence diagram; pan and zoom of your own. CLAUDE.md:
+  the packages.
+- Tests: the camera (there and back, zoom about the mouse, the wheel
+  every way, a drag and a click); the view fitting a small, a long and
+  a wide diagram, hovering a box, a lifeline, a message and a loop, a
+  click, a drag; drawing each step kind, a long numbered one, nothing
+  and a wrong one; embedded refitting; the recipe kind from JSON, its
+  text, a file read again, and options missing; the example's tab.
+
+Differed from the plan:
+- The recipe kind is `sequence/page`, named
+  `github.com/wolfgarnet/pixframe/sequence/page`, as Markdown's page is:
+  in `sequence` it would import the parser, which imports `sequence`.
+- A file of the kind holds the diagram alone (`~/flow.mmd`), not
+  Markdown around it.
+- The faces moved to the camera package too, with the pan and zoom.
+
 ## Design notes
 - A package of its own, not the graph's: nothing of the layered layout
   applies. Columns and rows are found in one pass over the steps, then
@@ -196,3 +238,5 @@ Differed from the plan:
 - v1 (2026-12-27): spec written, for goreview's Markdown files and
   answers.
 - v2 (2026-12-27): phase 1 built: the model, the parser, the layout.
+- v3 (2026-12-27): phase 2 built: the camera, the view, its recipe
+  kind, the example's tab.

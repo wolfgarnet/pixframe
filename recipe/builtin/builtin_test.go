@@ -17,7 +17,7 @@ func TestKinds(t *testing.T) {
 		assert.NotNil(t, kind.Options())
 	}
 	assert.True(t, names[browser.Kind])
-	assert.Len(t, names, 10)
+	assert.Len(t, names, 11)
 	assert.True(t, Has(recipe.Recipe{Parts: []recipe.PartEntry{{Kind: browser.Kind}}}))
 	assert.False(t, Has(recipe.Recipe{Parts: []recipe.PartEntry{{Kind: browser.Kind}, {Kind: "example.com/parts/hello"}}}))
 }

@@ -1289,6 +1289,49 @@ names alone), by the first record that does.
 `graph.SourcedOf(part)`, and `graph.GraphOf(records, options)` for the
 same graph without a source.
 
+**A sequence diagram** (`sequence`): who talks to whom, in order:
+participants side by side, their lifelines down, messages between
+them, with notes, activations and blocks.
+- **The diagram:** `sequence.Diagram`: `Participants` (`ID`, `Label`,
+  `Actor` for a figure), `Steps` in order, `Numbered`. A step's `Kind`
+  is a `Message` (`From`, `To`, `Label`, `Line` solid or dotted, `Head`
+  none, arrow, cross or open, `Both`, `Activates` and `Deactivates`), a
+  `Note` (`Side` left of, right of or over, `From` and `To` for two), an
+  `Activate` or a `Deactivate` (`From`), or a block's `BlockStart`,
+  `BlockSection` and `BlockEnd` (`Block`: loop, alt, opt, par,
+  critical, break, rect).
+- **Mermaid** (`sequence/mermaid`): `mermaid.Parse(source)` reads
+  `sequenceDiagram`: `participant` and `actor` with `as`, every arrow
+  (`->`, `-->`, `->>`, `-->>`, `-x`, `--x`, `-)`, `--)`, `<<->>`), `+`
+  and `-`, `activate` and `deactivate`, `Note left of / right of /
+  over`, the blocks with `else`, `and` and `option`, `autonumber`. A
+  `box` keeps its participants; titles, colours and links are read and
+  left out. Another kind is `mermaid.ErrNotSequence`; a mistake names
+  its line.
+- **The layout:** `sequence.Lay(diagram, measure, spacing)` is pure:
+  the gaps between participants as wide as the labels between them
+  need, a row a step, bars where activated, frames around their steps,
+  the boxes again at the bottom past ten steps.
+- **The view:** `sequence.New(kit)`, then `SetDiagram(diagram)`. It
+  fits the width and shows the top; the whole when it fits at a size
+  that reads. A drag pans, the wheel scrolls, Ctrl+wheel zooms; with
+  the mouse over it, the arrows pan unless `IgnoreKeys`. `Embedded`
+  leaves the wheel to a page that scrolls. Hovering a participant (its
+  box or lifeline) lights it and its messages; a message, it and its
+  ends. `OnClick(participant)`; `Actions()` fit and zoom, their keys
+  the app's; `Problem()`.
+- **In a recipe** (`sequence/page`): the kind
+  `github.com/wolfgarnet/pixframe/sequence/page`, its options `{"text":
+  "sequenceDiagram …"}` or `{"file": "~/flow.mmd"}`, the file read
+  again when it changes and by F5; `page.Of(part)`.
+
+**Pan and zoom of your own** (`camera`): for a view that draws a layout
+of its own, as the graph and the sequence diagram do. `camera.New(least,
+most)`, its `Rect` set with the widget's; `ToScreen`, `ToDrawing`,
+`ZoomAt`, `Pan`, `Look(focus, zoom)`; `Wheel(...)` and `Drag(...)`
+take the mouse, the latter saying when a press was a click.
+`camera.NewFaces(face).At(zoom)` is the face, sharp at each zoom.
+
 **Tabs** (`widgets.Tabs`): a row of tab buttons over one page at a
 time. `kit.Tabs(onShow)`, then `Add(widgets.Tab{Label, Value, Group,
 Page})`; the first added is shown. Only the page shown is in the tree,

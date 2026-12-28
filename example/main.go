@@ -52,6 +52,8 @@ import (
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/menu"
 	"github.com/wolfgarnet/pixframe/panel"
+	"github.com/wolfgarnet/pixframe/sequence"
+	"github.com/wolfgarnet/pixframe/sequence/mermaid"
 	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/status"
 	"github.com/wolfgarnet/pixframe/table"
@@ -127,7 +129,9 @@ type example struct {
 	// trade is where the fruit goes, from the garden to the buyers, as a
 	// graph on its own tab beside the garden's.
 	trade *graph.View
-	kit   widgets.Kit
+	// marketDay is a morning at the market, as a sequence diagram.
+	marketDay *sequence.View
+	kit       widgets.Kit
 	// totals floats over the table with the sums of the sales shown;
 	// totalsText says them, and totalsOf what they were last made from.
 	totals     *panel.Panel
@@ -421,6 +425,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
 	result.trade.Register(result.window)
+	result.marketDay.Register(result.window)
 	result.shopHistory.OnChange = func() { result.menus.SetMenus(result.menuList()) }
 	result.shopHistory.Register(result.window)
 	result.sold.Register(result.window)
@@ -1301,6 +1306,13 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.trade.OnClick = func(node string) { example.status.Left = "Trade: " + node }
 	tabs.Add(widgets.Tab{Label: "Trade", Value: "trade", Group: "Garden", Page: example.trade})
 	tabs.SetTooltip("trade", "Where the fruit goes, as a graph")
+	example.marketDay = sequence.New(kit)
+	if day, err := mermaid.Parse(marketDay); err == nil {
+		example.marketDay.SetDiagram(day)
+	}
+	example.marketDay.OnClick = func(participant string) { example.status.Left = "Market day: " + participant }
+	tabs.Add(widgets.Tab{Label: "Market day", Value: "market-day", Group: "Garden", Page: example.marketDay})
+	tabs.SetTooltip("market-day", "A morning at the market, as a sequence diagram")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }
@@ -1337,6 +1349,29 @@ func tradeGraph() graph.Graph {
 		},
 	}
 }
+
+// marketDay is a morning at the market, written as a sequence diagram
+// is in Markdown.
+const marketDay = `sequenceDiagram
+    autonumber
+    actor Buyer
+    participant Stall
+    participant Van as The van
+    Buyer->>+Stall: A kilo of cherries?
+    alt in the crates
+        Stall-->>Buyer: Here you are
+    else sold out
+        Stall-)Van: Bring more cherries
+        Note right of Van: Back from the orchard<br>in an hour
+        Van-->>Stall: Two crates
+        Stall-->>Buyer: Come back at ten
+    end
+    loop every Saturday
+        Buyer->>Stall: The usual
+    end
+    Stall->>Stall: Count the takings
+    Stall-->>-Buyer: Receipt
+`
 
 // fruitColours are the colours of the fruit's chips.
 var fruitColours = map[string]color.Color{
