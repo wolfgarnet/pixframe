@@ -1142,6 +1142,19 @@ shows a series, its colour kept. Series colours suit the theme's
 background; an app with colours of its own sets `View.Colours`, and its
 theme can say them with `SeriesColours()` (see `chart.Palette`).
 
+**Mermaid charts** (`chart/mermaid`): `mermaid.Parse(source)` reads a
+`pie` (`showData`, `title` on its line or its own, `"label" : value`
+a slice each, none below zero) or an `xychart` / `xychart-beta`
+(`horizontal`; `title`; `x-axis` with a title, `[categories]` or `least
+--> most`; `y-axis` with a title and `least --> most` as `YRange`; `bar`
+and `line`, each `[values]` with an optional `"name"` before). Bars and
+lines together are bars with lines over them; lines alone, a lines
+chart. Unnamed series are Bar and Line, numbered among their kind when
+there are several. Comments, `%%{init}%%`, front matter, `accTitle` and
+`accDescr` are read and left out. Another kind is
+`mermaid.ErrNotChart`; a mistake names its line. A pie past six slices
+folds the rest into Other, as any pie does.
+
 **Show as chart:** `chart.NewDialog(kit, table, DialogOptions)`
 charts a table's rows over the window, the marked ones when there are
 some, else those shown. A `chart.Setup` says how, by column name: the

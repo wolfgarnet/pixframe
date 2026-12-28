@@ -1,6 +1,6 @@
 # Mermaid charts
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 Mermaid's `pie` and `xychart` drawn where flowcharts and sequence
@@ -77,6 +77,20 @@ blocks as code with the reason ("a pie: not a flowchart").
     left out. Another kind of diagram is `ErrNotChart`.
 - Tests: each statement and its forms, the left-out ones, the errors;
   a parsed chart laid out by the widget without a problem.
+- **Built:**
+  - `chart/mermaid.Parse`, as planned. It also skips front matter
+    (`---` … `---`) and `accDescr { … }` over several lines.
+  - Unnamed series are "Bar" and "Line", numbered among their kind
+    only when there are several ("Bar 1", "Bar 2", "Line"), counting
+    the named ones too.
+  - `showData` writes the value as Mermaid does: "Dogs [386]".
+  - A range that runs backwards (`10 --> 1`) is an error. So is an
+    unknown statement; nothing past the header is silently dropped
+    except what is listed as left out.
+  - A horizontal chart of lines alone draws upright: the chart lays
+    only bars and boxes along.
+  - Bars on a number axis show their places as categories, labelled by
+    the numbers, as the chart does with bars on numbers.
 
 ### Phase 3: in Markdown documents
 - `markdown/document`: a `mermaid` block that is neither a flowchart
@@ -111,10 +125,10 @@ blocks as code with the reason ("a pie: not a flowchart").
 - A chart's height in a document: fixed as proposed, or a share of the
   width, so a wide column gets a taller chart? Proposed: fixed, then
   see.
-- `showData`: values after the names in the legend, as Mermaid, or on
-  the slices? Proposed: in the legend.
 
 ## Settled questions
+- `showData` puts the values after the names in the legend, as Mermaid
+  does.
 - Lines over bars are a change to the chart, not two charts drawn over
   each other: the table view, the tooltip and the legend want one
   chart.
@@ -124,3 +138,4 @@ blocks as code with the reason ("a pie: not a flowchart").
   answers.
 - v2 (2026-12-28): phase 1 built. Lines over bars settled as a chart
   change.
+- v3 (2026-12-28): phase 2 built. `showData` settled: in the legend.
