@@ -76,6 +76,18 @@ type Cell struct {
 	Time   time.Time
 	LinkID string
 	Out    string
+	// Badge, when set, is drawn in front of Text in the theme's badge
+	// colour, as tags. It is only drawn: the cell sorts, groups, filters,
+	// copies and exports by its text alone.
+	Badge string
+}
+
+// shown is the cell as drawn: its badge, if any, then its text.
+func (cell Cell) shown() string {
+	if cell.Badge == "" {
+		return cell.Text
+	}
+	return cell.Badge + " " + cell.Text
 }
 
 // OutText is the text the cell is copied and exported as.
@@ -301,7 +313,7 @@ func (table *Table) SetRows(rows []Row) {
 				continue
 			}
 			value := row.Cells[index].Text
-			width = max(width, len([]rune(value)))
+			width = max(width, len([]rune(row.Cells[index].shown())))
 			if dot := strings.LastIndexAny(value, ".,"); dot >= 0 && column.Kind == Decimal {
 				decimals = max(decimals, len(value)-dot-1)
 			}
@@ -615,7 +627,7 @@ func (table *Table) addRow(index int) {
 	fields := table.expanded[index]
 	labels := table.labelColumns(fields)
 	for fieldIndex, field := range fields {
-		for at, piece := range table.fieldLines(field.Value, labels) {
+		for at, piece := range table.fieldLines(field.Shown(), labels) {
 			table.lines = append(table.lines, line{kind: detailLine, row: index, field: field, text: piece, first: at == 0, fieldIndex: fieldIndex, labels: labels, stripe: stripe})
 		}
 	}

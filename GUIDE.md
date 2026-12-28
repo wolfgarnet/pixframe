@@ -987,6 +987,13 @@ in full on screen and still leave masked. Filtering and sorting use what
 is on screen. Anything the app copies itself (`kit.Copy`) it masks
 itself.
 
+**Badges:** a cell's `Badge` and a detail field's `Badge` are drawn in
+front of its text, in the theme's `Badge` colour (`Accent` when the theme
+has none), as tags an app keeps on a value. A badge is only drawn: it
+widens the column, but the cell sorts, groups, filters, links, copies and
+exports by its text alone. A wrapped field shows its badge on its first
+line.
+
 **Copy icons:** a column with `Copy` shows a copy icon at the right end
 of the cell under the mouse, and a detail field with `Copy` shows one
 after its value. A click on the icon copies the cell or field, as Ctrl+C

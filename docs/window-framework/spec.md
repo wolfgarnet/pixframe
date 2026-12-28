@@ -139,6 +139,7 @@ listed in the app's spec under "Framework needs":
 | Text to copy and export that differs from the text shown, so personal data reads in full on screen and leaves masked | `Cell.Out`, `Field.Out` |
 | A form's title that wraps, for a confirmation's warnings and question | The form grows to hold its title |
 | A copy icon on an ID, in a table cell and a detail field | `Column.Copy`, `Field.Copy` |
+| A badge in front of a value, as an app's tags on it, in a colour of its own, that doesn't change how the value sorts, filters or copies | `Cell.Badge`, `Field.Badge`, `Theme.Badge` |
 | Every column of a wide table without scrolling sideways | `Table.SetWrap`: columns in bands, a row a line per band |
 | The wheel scrolling a table of thousands of rows | The cursor is followed only when it moves, not every frame |
 | A form field's purpose, as the tool's flag help gives it | `Field.Description`, under the fields while the field has focus |

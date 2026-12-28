@@ -63,6 +63,9 @@ type Theme struct {
 	Notice, Problem color.Color
 	// Link is a link in Markdown.
 	Link color.Color
+	// Badge is a badge in front of a table cell's text or a detail field's
+	// value, as tags. Unset, it is Accent.
+	Badge color.Color
 	// Highlight picks out words in text, as keys on a help page.
 	Highlight color.Color
 	// MatchText is the letters a query matched.
@@ -77,6 +80,15 @@ type Theme struct {
 	Palette map[string]color.Color
 	// Effect is a finish over the window.
 	Effect Effect
+}
+
+// BadgeColour is the colour badges are drawn in: Badge, or Accent when the
+// theme has none.
+func (theme *Theme) BadgeColour() color.Color {
+	if theme.Badge != nil {
+		return theme.Badge
+	}
+	return theme.Accent
 }
 
 // Chrome is the window's colours of a theme; through embedding, an app's

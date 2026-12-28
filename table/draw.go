@@ -362,7 +362,8 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 		if link {
 			colour = theme.Link
 		}
-		table.drawCell(columns, index, table.cellOf(current.row, index).Text, top, colour, link && index == hovered)
+		cell := table.cellOf(current.row, index)
+		table.drawBadgedCell(columns, index, cell.Badge, cell.Text, top, colour, link && index == hovered)
 	}
 }
 
@@ -393,9 +394,16 @@ func (table *Table) drawField(columns *ebiten.Image, current line, top float64, 
 		colour = theme.Link
 	}
 	valueLeft := origin + float64(current.labels)*table.character()
-	table.drawText(columns, current.text, valueLeft, top, colour, text.AlignStart)
+	value := current.text
+	if current.first && current.field.Badge != "" {
+		var badge string
+		badge, value = splitBadge(value, current.field.Badge)
+		table.drawText(columns, badge, valueLeft, top, theme.BadgeColour(), text.AlignStart)
+		valueLeft += text.Advance(badge, *table.face)
+	}
+	table.drawText(columns, value, valueLeft, top, colour, text.AlignStart)
 	if current.field.Link != nil && hovered {
-		table.underline(columns, valueLeft, top, text.Advance(current.text, *table.face))
+		table.underline(columns, valueLeft, top, text.Advance(value, *table.face))
 	}
 }
 
@@ -482,6 +490,41 @@ func (table *Table) drawCell(columns *ebiten.Image, column int, value string, to
 	if underlined {
 		table.underline(columns, x, top, width)
 	}
+}
+
+// drawBadgedCell draws a cell's badge in the badge colour, then its value as
+// drawCell does, the two cut together to the column; only the value is
+// underlined.
+func (table *Table) drawBadgedCell(columns *ebiten.Image, column int, badge string, value string, top float64, colour color.Color, underlined bool) {
+	if badge == "" {
+		table.drawCell(columns, column, value, top, colour, underlined)
+		return
+	}
+	band, start, end := table.columnPlace(column)
+	top += float64(band) * table.lineHeight()
+	origin := float64(table.widget.Rect.Min.X) + table.gutter() - table.left
+	characters := max(1, int((end-start-2*table.padding())/table.character()))
+	whole := cut(badge+" "+value, characters)
+	width := text.Advance(whole, *table.face)
+	x := origin + start + table.padding()
+	if table.columns[column].Kind.numeric() {
+		x = origin + end - table.padding() - width
+	}
+	badgeText, valueText := splitBadge(whole, badge)
+	table.drawText(columns, badgeText, x, top, table.kit.Theme.BadgeColour(), text.AlignStart)
+	valueLeft := x + text.Advance(badgeText, *table.face)
+	table.drawText(columns, valueText, valueLeft, top, colour, text.AlignStart)
+	if underlined && valueText != "" {
+		table.underline(columns, valueLeft, top, text.Advance(valueText, *table.face))
+	}
+}
+
+// splitBadge splits a line that starts with badge and a space, perhaps cut
+// short, into the badge's part, the space included, and the rest.
+func splitBadge(line string, badge string) (string, string) {
+	runes := []rune(line)
+	at := min(len(runes), len([]rune(badge))+1)
+	return string(runes[:at]), string(runes[at:])
 }
 
 // groupLabel says what a group is: GroupLabel's text when it gives one,

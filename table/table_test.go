@@ -1036,3 +1036,38 @@ func TestHiddenTableLeavesTheKeys(t *testing.T) {
 	assert.Equal(t, "red", table.Filter(), "the filter kept")
 	assert.Len(t, table.Shown(), 2)
 }
+
+// A cell's badge is drawn in front of its text and widens its column, but
+// the cell sorts, filters, links and copies by its text alone; an open
+// row's field badge is on its first line only.
+func TestBadges(t *testing.T) {
+	table, _, _ := testTable(t)
+	rows := table.Rows()
+	rows[2].Cells[0].Badge = "[suspect, resent]"
+	rows[2].Detail = func() []detail.Field {
+		return []detail.Field{{Label: "Full ID", Value: "e2-long", Badge: "[suspect]"}}
+	}
+	table.SetRows(rows)
+	assert.Equal(t, len([]rune("[suspect, resent] bea")), table.widths[0], "the badge widens the column")
+	table.SortBy(0, false)
+	assert.Equal(t, []string{"Ada", "bea", "carl", "Dan"}, names(table), "sorted by the text")
+	assert.Equal(t, "bea", table.Rows()[2].Cells[0].OutText(), "copied without the badge")
+
+	table.SetFilter("suspect")
+	assert.Empty(t, names(table), "the badge isn't filtered on")
+	table.SetFilter("")
+
+	table.Expand(2, true)
+	var first line
+	for _, current := range table.lines {
+		if current.kind == detailLine && current.row == 2 && current.first {
+			first = current
+		}
+	}
+	assert.Equal(t, "[suspect] e2-long", first.text)
+	badge, value := splitBadge(first.text, first.field.Badge)
+	assert.Equal(t, []string{"[suspect] ", "e2-long"}, []string{badge, value})
+	badge, value = splitBadge("[susp", "[suspect]")
+	assert.Equal(t, []string{"[susp", ""}, []string{badge, value}, "a badge cut short leaves no value")
+	table.Render(ebiten.NewImage(800, 400))
+}
