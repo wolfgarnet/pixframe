@@ -1,0 +1,108 @@
+# Mermaid charts
+
+Status: **spec**, waiting for confirmation. Phases wait for
+confirmation.
+
+## Goal
+Mermaid's `pie` and `xychart` drawn where flowcharts and sequence
+diagrams are drawn now: in a Markdown document, between paragraphs, by
+the chart widget, in the theme's colours, with its tooltips. A number
+in a doc or an AI's answer ("time by stage", "requests per month")
+shows as a chart, not as code.
+
+First user: goreview, whose Markdown files and answers show these
+blocks as code with the reason ("a pie: not a flowchart").
+
+## Non-goals
+- Mermaid's other diagrams: class, state, entity, Gantt, mind maps,
+  quadrant, Sankey, timelines.
+- Mermaid's styling and config: themes, `%%{init}%%` blocks, colours
+  per series. Read and left out, so a chart that has them still draws.
+- Charts the widget can't draw: a chart is what `chart.Chart` holds,
+  plus the two additions phase 1 makes.
+- Editing. The chart shows; the app edits elsewhere.
+
+## Phases
+
+### Phase 1: what the chart needs
+- Lines over bars: `Series.Line` in a bars chart draws that series as
+  a line through its categories' middles, over the bars, in its own
+  colour, with its points; the legend marks it as a line. Stacked
+  bars stack only the series that aren't lines. Other kinds ignore
+  it.
+- A fixed range: `Chart.YRange`, a least and a most, when given, is
+  the Y axis' extent, its ticks within it; values outside it are
+  clipped at its edge. Not given, the axis is worked out as now.
+- Both in the chart form and its settings only if cheap; otherwise
+  they are for code and parsers, said in GUIDE.md.
+- Tests: lines over bars laid out and drawn, hovered and in the table
+  view; stacked bars with a line; a fixed range's ticks, a value past
+  it clipped; every existing chart test still passing.
+
+### Phase 2: the parser
+- `chart/mermaid`: `Parse(source) (chart.Chart, error)`:
+  - `pie`, with `showData` and `title` on its line or its own:
+    `"label" : value` a slice each, in order. `showData` writes each
+    slice's value after its name. A value not a number, or below zero,
+    is an error naming its line; zero is a slice of nothing, kept.
+  - `xychart` or `xychart-beta`, with `horizontal` after it:
+    - `title "…"` or `title …`.
+    - `x-axis "title" [a, b, "c d"]` (categories), or `x-axis "title"
+      1 --> 10` (numbers: the series' values spread evenly across), the
+      title optional.
+    - `y-axis "title"`, and `y-axis "title" 0 --> 100`: the fixed
+      range.
+    - `bar [values]` and `line [values]`, each a series, with an
+      optional name in quotes before the list: `bar "2025" [1, 2, 3]`;
+      unnamed, they are "Bar 1", "Line 2", in order. All bars and no
+      lines is a bars chart; all lines, a lines chart; both, bars with
+      lines over them.
+    - Values of different lengths are an error naming the series; no
+      x-axis takes the categories 1, 2, 3 as many as the longest series.
+  - `%%` comments, blank lines, and `accTitle` / `accDescr` read and
+    left out. Another kind of diagram is `ErrNotChart`.
+- Tests: each statement and its forms, the left-out ones, the errors;
+  a parsed chart laid out by the widget without a problem.
+
+### Phase 3: in Markdown documents
+- `markdown/document`: a `mermaid` block that is neither a flowchart
+  nor a sequence diagram is tried as a chart; one of none of the kinds
+  still shows as code, with the reason.
+- A chart's box: a fixed height, a share of the document's height
+  between the least a diagram is given and a most (proposed: 280 pixels
+  at scale 1). Its marks grow in once, when first drawn; a chart kept
+  while its source is unchanged doesn't grow in again as text arrives.
+  The wheel stays the page's (the chart's zoom is off).
+- `Shown()` reads "[chart: pie, 4 slices]" or "[chart: bars, 3 series,
+  12 categories]"; `Charts()` gives the chart views.
+- The notes recipe's Markdown help gains a pie.
+- Tests: a document with a flowchart, a sequence diagram, a pie, an
+  xychart and a block of another kind, each as it should show; a chart
+  arriving shows as code until its fence closes, then is drawn and
+  kept.
+- goreview needs nothing but the pin.
+
+## Design notes
+- The parser lives beside the chart, as `graph/mermaid` and
+  `sequence/mermaid` do beside theirs; the document picks by trying
+  each, the flowchart's reason kept for a block of no kind.
+- A pie past six slices folds the smallest into Other, as the chart
+  does for any pie; Mermaid draws them all.
+- `x-axis` numbers (`1 --> 10`) make X a number axis: a series' n
+  values at n places spread evenly from the least to the most.
+- `horizontal` lays bars along, as `Chart.Horizontal` does; lines over
+  horizontal bars follow them.
+
+## Open questions
+- Lines over bars as a chart change (phase 1), or a lines chart and a
+  bars chart drawn one over the other by the document? Proposed: the
+  chart, since a table view, a tooltip and a legend want one chart.
+- A chart's height in a document: fixed as proposed, or a share of the
+  width, so a wide column gets a taller chart? Proposed: fixed, then
+  see.
+- `showData`: values after the names in the legend, as Mermaid, or on
+  the slices? Proposed: in the legend.
+
+## Revision history
+- v1 (2026-12-28): spec written, for goreview's Markdown files and
+  answers.
