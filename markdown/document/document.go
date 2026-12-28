@@ -1,6 +1,6 @@
 // Package document shows Markdown as blocks in a column, scrolled as one:
-// text and code as the renderer writes them, and Mermaid flowcharts drawn
-// by the graph widget between them. Links can be clicked, and the app
+// text and code as the renderer writes them, and Mermaid flowcharts and
+// sequence diagrams drawn between them. Links can be clicked, and the app
 // says what they open.
 package document
 
@@ -17,6 +17,8 @@ import (
 	"github.com/wolfgarnet/pixframe/graph/mermaid"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/sequence"
+	sequencemermaid "github.com/wolfgarnet/pixframe/sequence/mermaid"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
@@ -63,7 +65,9 @@ type shownBlock struct {
 	text    *widget.Text
 	targets []string
 	view    *graph.View
-	box     *widgets.FixedHeight
+	// sequence shows a sequence diagram, in place of view.
+	sequence *sequence.View
+	box      *widgets.FixedHeight
 	// problem says why a diagram is shown as code.
 	problem string
 }
@@ -97,7 +101,7 @@ func (document *Document) show(source string, keep bool) {
 	document.source = source
 	kept := map[string]*shownBlock{}
 	for _, shown := range document.shown {
-		if shown.view != nil {
+		if shown.box != nil {
 			kept[shown.block.Source] = shown
 		}
 	}
@@ -135,26 +139,18 @@ func (document *Document) Restyle() {
 func (document *Document) make(block markdown.Block) *shownBlock {
 	shown := &shownBlock{block: block}
 	if block.Kind == markdown.DiagramBlock {
-		read, err := mermaid.Parse(block.Source)
+		drawn, err := document.diagram(shown)
 		if err == nil {
-			view := graph.New(document.kit)
-			view.Embedded, view.IgnoreKeys = true, true
-			view.SetGraph(read)
-			if problem := view.Problem(); problem != "" {
-				err = errors.New(problem)
-			} else {
-				shown.view = view
-				holder := widget.NewContainer(
-					widget.ContainerOpts.Layout(widget.NewGridLayout(
-						widget.GridLayoutOpts.Columns(1),
-						widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-					)),
-					widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
-				)
-				holder.AddChild(view)
-				shown.box = &widgets.FixedHeight{Container: holder}
-				return shown
-			}
+			holder := widget.NewContainer(
+				widget.ContainerOpts.Layout(widget.NewGridLayout(
+					widget.GridLayoutOpts.Columns(1),
+					widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+				)),
+				widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
+			)
+			holder.AddChild(drawn)
+			shown.box = &widgets.FixedHeight{Container: holder}
+			return shown
 		}
 		shown.problem = "The diagram can't be drawn: " + err.Error()
 	}
@@ -171,6 +167,41 @@ func (document *Document) make(block markdown.Block) *shownBlock {
 		widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
 	return shown
+}
+
+// diagram makes a diagram block's view: a flowchart's graph, or a
+// sequence diagram's. One of neither kind, or with a mistake, is the
+// error.
+func (document *Document) diagram(shown *shownBlock) (widget.PreferredSizeLocateableWidget, error) {
+	flowchart, err := mermaid.Parse(shown.block.Source)
+	if err == nil {
+		view := graph.New(document.kit)
+		view.Embedded, view.IgnoreKeys = true, true
+		view.SetGraph(flowchart)
+		if problem := view.Problem(); problem != "" {
+			return nil, errors.New(problem)
+		}
+		shown.view = view
+		return view, nil
+	}
+	if !errors.Is(err, mermaid.ErrNotFlowchart) {
+		return nil, err
+	}
+	diagram, sequenceErr := sequencemermaid.Parse(shown.block.Source)
+	if errors.Is(sequenceErr, sequencemermaid.ErrNotSequence) {
+		return nil, err // neither kind: the flowchart's word for it
+	}
+	if sequenceErr != nil {
+		return nil, sequenceErr
+	}
+	view := sequence.New(document.kit)
+	view.Embedded, view.IgnoreKeys = true, true
+	view.SetDiagram(diagram)
+	if problem := view.Problem(); problem != "" {
+		return nil, errors.New(problem)
+	}
+	shown.sequence = view
+	return view, nil
 }
 
 // render is a text block's BBCode and its links' targets; a diagram that
@@ -232,7 +263,8 @@ func (document *Document) Click(place int) {
 }
 
 // Shown is the text shown, block after block, its colours' codes in it;
-// a diagram is "[diagram: N nodes]".
+// a flowchart is "[diagram: N nodes]", a sequence diagram "[sequence: N
+// participants, M messages]".
 func (document *Document) Shown() string {
 	var parts []string
 	for _, shown := range document.shown {
@@ -240,12 +272,34 @@ func (document *Document) Shown() string {
 			parts = append(parts, "[diagram: "+strconv.Itoa(len(shown.view.Graph().Nodes))+" nodes]")
 			continue
 		}
+		if shown.sequence != nil {
+			diagram := shown.sequence.Diagram()
+			messages := 0
+			for _, step := range diagram.Steps {
+				if step.Kind == sequence.Message {
+					messages++
+				}
+			}
+			parts = append(parts, "[sequence: "+strconv.Itoa(len(diagram.Participants))+" participants, "+strconv.Itoa(messages)+" messages]")
+			continue
+		}
 		parts = append(parts, shown.text.Label)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
-// Diagrams are the views of the diagrams shown, in order.
+// Sequences are the views of the sequence diagrams shown, in order.
+func (document *Document) Sequences() []*sequence.View {
+	var views []*sequence.View
+	for _, shown := range document.shown {
+		if shown.sequence != nil {
+			views = append(views, shown.sequence)
+		}
+	}
+	return views
+}
+
+// Diagrams are the views of the flowcharts shown, in order.
 func (document *Document) Diagrams() []*graph.View {
 	var views []*graph.View
 	for _, shown := range document.shown {
@@ -288,7 +342,18 @@ func (document *Document) size(always bool) {
 			shown.text.MaxWidth = max(0, width)
 			continue
 		}
-		wanted := shown.view.Layout().Height + 2*diagramRoom*factor
+		var wanted float64
+		if shown.view != nil {
+			wanted = shown.view.Layout().Height + 2*diagramRoom*factor
+		} else {
+			// Read down, at the size its width allows.
+			laid := shown.sequence.Layout()
+			zoom := 1.0
+			if laid.Width > 0 && width > 0 {
+				zoom = min(1, (width-2*diagramRoom*factor)/laid.Width)
+			}
+			wanted = laid.Height*zoom + 2*diagramRoom*factor
+		}
 		shown.box.Height = int(math.Ceil(max(least, min(most, wanted))))
 	}
 	document.column.RequestRelayout()

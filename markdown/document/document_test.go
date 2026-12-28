@@ -72,6 +72,17 @@ func main() {}
 ` + "```mermaid" + `
 sequenceDiagram
     A->>B: hi
+    B-->>A: hello
+` + "```" + `
+
+` + "```mermaid" + `
+pie title Fruit
+    "Apples" : 3
+` + "```" + `
+
+` + "```mermaid" + `
+sequenceDiagram
+    A=>B: wrong
 ` + "```"
 
 func TestBlocksInOrder(t *testing.T) {
@@ -81,13 +92,16 @@ func TestBlocksInOrder(t *testing.T) {
 	document.SetText(sample)
 	ui := placed(t, document)
 
-	require.Len(t, document.shown, 5)
+	require.Len(t, document.shown, 7)
 	shown := document.Shown()
 	assert.Contains(t, shown, "Flow")
 	assert.Contains(t, shown, "[diagram: 3 nodes]")
 	assert.Contains(t, shown, "main", "code shows as code")
-	assert.Contains(t, shown, "The diagram can't be drawn: line 1: a sequenceDiagram: not a flowchart", "with the reason")
-	assert.Contains(t, shown, "A->>B: hi", "and its code under it")
+	assert.Contains(t, shown, "[sequence: 2 participants, 2 messages]")
+	assert.Contains(t, shown, "The diagram can't be drawn: line 1: a pie: not a flowchart", "another kind, with the reason")
+	assert.Contains(t, shown, `"Apples" : 3`, "and its code under it")
+	assert.Contains(t, shown, "The diagram can't be drawn: line 2: a message", "a sequence diagram's mistake, with its line")
+	assert.Contains(t, shown, "A=>B: wrong")
 
 	// In order, down the column, each below the one before.
 	previous := -1
@@ -107,6 +121,13 @@ func TestBlocksInOrder(t *testing.T) {
 	assert.GreaterOrEqual(t, height, leastDiagram)
 	assert.LessOrEqual(t, float64(height), DefaultDiagramShare*500+1)
 	assert.True(t, diagram.Embedded)
+	require.Len(t, document.Sequences(), 1)
+	talk := document.Sequences()[0]
+	assert.True(t, talk.Embedded)
+	talkHeight := talk.GetWidget().Rect.Dy()
+	assert.GreaterOrEqual(t, talkHeight, leastDiagram)
+	assert.LessOrEqual(t, float64(talkHeight), DefaultDiagramShare*500+1)
+	assert.Greater(t, talk.GetWidget().Rect.Min.Y, diagram.GetWidget().Rect.Max.Y, "below the flowchart and the code")
 
 	assert.Equal(t, []string{"docs/guide.md"}, document.Links())
 	document.Click(0)
@@ -124,6 +145,21 @@ func TestBlocksInOrder(t *testing.T) {
 	text := document.shown[0].text.GetWidget().Rect
 	assert.LessOrEqual(t, text.Max.X, 700)
 	assert.Greater(t, text.Dy(), 40, "on several lines")
+}
+
+// A sequence diagram arriving shows as code until its fence closes, then
+// is drawn, and kept while its text stays as it was.
+func TestSequenceArriving(t *testing.T) {
+	document := New(testKit(t))
+	written := "Here:\n\n```mermaid\nsequenceDiagram\n    A->>B: hi"
+	document.SetText(written)
+	assert.Empty(t, document.Sequences())
+	assert.Contains(t, document.Shown(), "A->>B: hi", "code while it arrives")
+	document.SetText(written + "\n```")
+	require.Len(t, document.Sequences(), 1)
+	view := document.Sequences()[0]
+	document.SetText(written + "\n```\n\nAnd after.")
+	assert.Same(t, view, document.Sequences()[0], "kept as more text arrives")
 }
 
 func TestTextArrivingKeepsTheScrollAndTheDiagram(t *testing.T) {

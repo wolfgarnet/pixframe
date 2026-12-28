@@ -1833,9 +1833,10 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
 - **Blocks:** `markdown.Blocks(source)` cuts it into text, code and
   diagrams, a fenced block in `mermaid` being a diagram. Text and code
   show as `markdown.Render` writes them, wrapped to the column.
-- **Diagrams:** a flowchart is drawn by a graph view, as tall as it
-  needs up to `DiagramShare` of the document's height (0.6); a larger
-  one fits inside. The wheel scrolls the document; Ctrl+wheel zooms
+- **Diagrams:** a flowchart is drawn by a graph view, a sequence diagram
+  by a sequence view, as tall as it needs up to `DiagramShare` of the
+  document's height (0.6); a larger one fits inside. A sequence
+  diagram's height is the one its width allows. The wheel scrolls the document; Ctrl+wheel zooms
   the diagram under the mouse, a drag pans it. One that can't be read
   shows as its code, the reason above it.
 - **Links:** `OnLink(target)` is given a clicked link's target as
@@ -1848,7 +1849,8 @@ column, scrolled as one. `document.New(kit)`, then `SetText(source)`.
   shows as code. `Restyle()` after a theme switch.
 - **Colours:** `Style`, when set, gives the renderer's colours each time
   the text is shown; the theme's otherwise.
-- **For tests:** `Shown()`, `Links()`, `Click(place)`, `Diagrams()`.
+- **For tests:** `Shown()`, `Links()`, `Click(place)`, `Diagrams()`
+  (the flowcharts), `Sequences()`.
 
 **A page of Markdown** (`markdown/page`): `page.New(kit, text, path)`
 shows Markdown as a document, in the theme's colours: the text, or the

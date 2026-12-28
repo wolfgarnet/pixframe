@@ -1,6 +1,6 @@
 # Sequence diagrams
 
-Status: **phase 2 done**, waiting for confirmation. Phases wait for
+Status: **phase 3 done**, waiting for confirmation. All phases built. Phases wait for
 confirmation.
 
 ## Goal
@@ -207,6 +207,28 @@ Differed from the plan:
   Markdown around it.
 - The faces moved to the camera package too, with the pan and zoom.
 
+## Built (phase 3)
+- `markdown/document`: a diagram block is read as a flowchart; one of
+  another kind as a sequence diagram; one of neither shows as code with
+  the flowchart parser's reason ("a pie: not a flowchart"), and a
+  sequence diagram's mistake with its line. Its view is embedded, keys
+  left to the page, in a box as tall as its layout at the zoom its
+  width allows, between the least and `DiagramShare`. Views are kept
+  while their source is unchanged, as flowcharts' are.
+- `Shown()` reads "[sequence: N participants, M messages]";
+  `Sequences()` gives the sequence views.
+- The notes recipe's Markdown help has a sequence diagram.
+- GUIDE.md: the document's diagrams. CLAUDE.md: the document's line.
+- Tests: a document with a flowchart, code, a sequence diagram, a pie
+  chart and a sequence diagram with a mistake, in order, each as it
+  should show; a sequence diagram arriving shows as code, then is
+  drawn and kept; the notes recipe's help.
+
+Differed from the plan:
+- `Diagrams()` keeps giving the flowcharts' views, as before, and
+  `Sequences()` the new kind's: one list of both would need a type for
+  either, for tests only.
+
 ## Design notes
 - A package of its own, not the graph's: nothing of the layered layout
   applies. Columns and rows are found in one pass over the steps, then
@@ -240,3 +262,5 @@ Differed from the plan:
 - v2 (2026-12-27): phase 1 built: the model, the parser, the layout.
 - v3 (2026-12-27): phase 2 built: the camera, the view, its recipe
   kind, the example's tab.
+- v4 (2026-12-28): phase 3 built: sequence diagrams in Markdown
+  documents.

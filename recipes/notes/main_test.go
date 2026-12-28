@@ -44,6 +44,7 @@ func TestTheAppIsMadeFromItsRecipe(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, guide.Shown(), "Writing notes")
 	assert.Contains(t, guide.Shown(), "[diagram: 4 nodes]", "its flowchart drawn")
+	assert.Contains(t, guide.Shown(), "[sequence: 2 participants, 2 messages]", "and its sequence diagram")
 	require.NoError(t, app.Window.Update())
 	assert.Equal(t, "notes.md", app.Status.Left)
 	require.NoError(t, app.Close())

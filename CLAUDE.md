@@ -29,7 +29,7 @@ clip/          clipboard
 palette/       fuzzy matching for a command line
 command/       the command line: a box that finds an action and runs it
 markdown/      Markdown as coloured text (BBCode), and as blocks;
-               document/ shows the blocks, flowcharts drawn; page/, a
+               document/ shows the blocks, diagrams drawn; page/, a
                document of a text or a file
 look/          window colours: theme, names, expressions, picker, effects
 notice/        the window's notice and problem, and how long a notice shows
