@@ -135,7 +135,12 @@ type example struct {
 	// harvest is the season's harvest as a Markdown report, its numbers
 	// drawn as charts from Mermaid.
 	harvest *document.Document
-	kit     widgets.Kit
+	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
+	// each alone, by Ctrl+wheel and Ctrl+= − 0 over it; notesPage is
+	// the Notes tab's page, for where the mouse is.
+	notesZoom, harvestZoom *widgets.Zoom
+	notesPage              *widget.Container
+	kit                    widgets.Kit
 	// totals floats over the table with the sums of the sales shown;
 	// totalsText says them, and totalsOf what they were last made from.
 	totals     *panel.Panel
@@ -545,6 +550,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	undock.Handle(result.undocks, "sales", result.answerSales)
 	undock.HandleLinks(result.undocks, answerLink)
 	result.window.AddPoll(result.turnApple)
+	result.window.AddPoll(result.zoomTabs)
 	undock.Handle(result.undocks, "apple.pause", result.pauseApple)
 	undock.Handle(result.undocks, "apple.reverse", result.reverseApple)
 	result.makeTotals(kit)
@@ -761,6 +767,7 @@ var keySections = []help.Section{
 		{Key: "esc esc", Does: "quit"},
 		{Key: "ctrl+q", Does: "quit; with unsaved notes, it asks first"},
 		{Key: "ctrl+s", Does: "save the notes"},
+		{Key: "ctrl+wheel; ctrl+= ctrl+− ctrl+0", Does: "over the Notes or the Harvest tab: its text larger, smaller, or as it was; the rest stays"},
 	}},
 	{Name: "Fruit", Keys: []help.Key{
 		{Key: "click", Does: "show a fruit's details; links open more, on top"},
@@ -1313,7 +1320,10 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	)
 	page.AddChild(kit.Scroll(plants))
 	tabs.Add(widgets.Tab{Label: "Plants", Value: "plants", Group: "Garden", Page: page})
-	tabs.Add(widgets.Tab{Label: "Notes", Value: "notes", Group: "Garden", Page: example.makeNotes(kit)})
+	example.notesZoom = example.newZoom(kit, "Notes")
+	example.notesPage = example.makeNotes(example.notesZoom.Kit())
+	example.notesZoom.Part(example.notesPage)
+	tabs.Add(widgets.Tab{Label: "Notes", Value: "notes", Group: "Garden", Page: example.notesPage})
 	example.trade = graph.New(kit)
 	example.trade.SetGraph(tradeGraph())
 	example.trade.OnClick = func(node string) { example.status.Left = "Trade: " + node }
@@ -1326,7 +1336,9 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.marketDay.OnClick = func(participant string) { example.status.Left = "Market day: " + participant }
 	tabs.Add(widgets.Tab{Label: "Market day", Value: "market-day", Group: "Garden", Page: example.marketDay})
 	tabs.SetTooltip("market-day", "A morning at the market, as a sequence diagram")
-	example.harvest = document.New(kit)
+	example.harvestZoom = example.newZoom(kit, "Harvest")
+	example.harvest = document.New(example.harvestZoom.Kit())
+	example.harvestZoom.Part(example.harvest)
 	example.harvest.SetText(harvestReport)
 	tabs.Add(widgets.Tab{Label: "Harvest", Value: "harvest", Group: "Garden", Page: example.harvest})
 	tabs.SetTooltip("harvest", "The season's harvest, a report with charts in Mermaid")
@@ -1369,6 +1381,32 @@ func tradeGraph() graph.Graph {
 
 // marketDay is a morning at the market, written as a sequence diagram
 // is in Markdown.
+// newZoom is a tab's own zoom, which says its size as it changes.
+func (example *example) newZoom(kit widgets.Kit, name string) *widgets.Zoom {
+	zoom := widgets.NewZoom(kit)
+	zoom.OnChange = func(factor float64) {
+		example.window.Notices.Notify(fmt.Sprintf("%s %.0f%%", name, factor*100))
+	}
+	return zoom
+}
+
+// zoomTabs zooms the tab under the mouse: Notes or Harvest, the other
+// tabs staying as they are. Over a diagram in the harvest, Ctrl+wheel
+// is the diagram's.
+func (example *example) zoomTabs() {
+	point := stdimage.Pt(ebiten.CursorPosition())
+	switch {
+	case example.sides.Value() == "notes" && point.In(example.notesPage.GetWidget().Rect):
+		example.notesZoom.Keys()
+		example.notesZoom.Wheel()
+	case example.sides.Value() == "harvest" && point.In(example.harvest.GetWidget().Rect):
+		example.harvestZoom.Keys()
+		if !example.harvest.DiagramAt(point) {
+			example.harvestZoom.Wheel()
+		}
+	}
+}
+
 // harvestReport is the season's harvest in Markdown: a pie, bars with a
 // line over them on an axis fixed to a range, and bars laid along.
 const harvestReport = "# Harvest\n\n" +

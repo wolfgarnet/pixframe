@@ -222,7 +222,9 @@ func (editor *Editor) updateMouse() {
 			editor.dragging = false
 		}
 	}
-	if _, wheel := ebiten.Wheel(); wheel != 0 && point.In(editor.widget.Rect) {
+	// Ctrl+wheel is a zoom, left to the app, as a scroll leaves it.
+	zooming := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
+	if _, wheel := ebiten.Wheel(); wheel != 0 && point.In(editor.widget.Rect) && !zooming {
 		editor.Scroll(-int(math.Copysign(math.Ceil(math.Abs(wheel)), wheel)))
 	}
 }

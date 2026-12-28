@@ -6,12 +6,14 @@ package document
 
 import (
 	"errors"
+	stdimage "image"
 	"image/color"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/wolfgarnet/pixframe/chart"
 	chartmermaid "github.com/wolfgarnet/pixframe/chart/mermaid"
@@ -66,6 +68,9 @@ type Document struct {
 	Style  func() markdown.Style
 	source string
 	shown  []*shownBlock
+	// anchor is the block at the top before a change of scale, to scroll
+	// back to once laid out at the new.
+	anchor *anchor
 	// width and height are the room the blocks were last sized for.
 	width  int
 	height int
@@ -96,7 +101,70 @@ func New(kit widgets.Kit) *Document {
 		widget.RowLayoutOpts.Padding(kit.Insets(padAcross, padAcross, padDown, padDown)),
 	)))
 	document.Scroll = kit.Scroll(document.column)
+	widgets.Keep(kit, document, func(target *Document, _ float64) { target.rescaled() })
 	return document
+}
+
+// anchor is a block, and how far down it the top of the view was, as a
+// share of its height; laid says the blocks were laid out since.
+type anchor struct {
+	block  int
+	within float64
+	laid   bool
+}
+
+// rescaled follows a change of the kit's scale, as a zoom's: the text is
+// measured and wrapped again, the diagrams sized again, and the block at
+// the top kept there.
+func (document *Document) rescaled() {
+	document.anchor = document.topBlock()
+	widgets.Relayout(document.column)
+	document.size(true)
+}
+
+// topBlock is the block at the top of the view; nil for none.
+func (document *Document) topBlock() *anchor {
+	top := document.GetWidget().Rect.Min.Y
+	for index, shown := range document.shown {
+		rect := shown.widget().GetWidget().Rect
+		if rect.Max.Y > top && rect.Dy() > 0 {
+			return &anchor{block: index, within: max(0, float64(top-rect.Min.Y)/float64(rect.Dy()))}
+		}
+	}
+	return nil
+}
+
+// widget is what shows a block: its diagram's box, or its text.
+func (shown *shownBlock) widget() widget.PreferredSizeLocateableWidget {
+	if shown.box != nil {
+		return shown.box
+	}
+	return shown.text
+}
+
+// Render draws the document; after it, blocks moved by a change of scale
+// are where they now are, for the anchor.
+func (document *Document) Render(screen *ebiten.Image) {
+	document.Scroll.Render(screen)
+	if document.anchor != nil {
+		document.anchor.laid = true
+	}
+}
+
+// keepAnchor scrolls the block that was at the top back there, once the
+// blocks are laid out at the new scale.
+func (document *Document) keepAnchor() {
+	kept := document.anchor
+	if kept == nil || !kept.laid {
+		return
+	}
+	document.anchor = nil
+	if kept.block >= len(document.shown) {
+		return
+	}
+	rect := document.shown[kept.block].widget().GetWidget().Rect
+	at := rect.Min.Y + int(math.Round(kept.within*float64(rect.Dy())))
+	document.ScrollBy(at - document.GetWidget().Rect.Min.Y)
 }
 
 // Source is the Markdown shown.
@@ -340,6 +408,18 @@ func chartShown(shown chart.Chart) string {
 	return "[chart: " + shown.Kind.String() + ", " + strconv.Itoa(len(shown.Series)) + " series, " + strconv.Itoa(len(places)) + along
 }
 
+// DiagramAt says a flowchart or a sequence diagram is under a point:
+// there Ctrl+wheel zooms the diagram, so an app zooming the text leaves
+// it be. A chart doesn't zoom, so it isn't one.
+func (document *Document) DiagramAt(point stdimage.Point) bool {
+	for _, shown := range document.shown {
+		if (shown.view != nil || shown.sequence != nil) && point.In(shown.box.GetWidget().Rect) {
+			return true
+		}
+	}
+	return false
+}
+
 // Charts are the views of the charts shown, in order.
 func (document *Document) Charts() []*chart.View {
 	var views []*chart.View
@@ -377,6 +457,7 @@ func (document *Document) Diagrams() []*graph.View {
 // laid out, and lets them follow the mouse.
 func (document *Document) Update(update *widget.UpdateObject) {
 	document.size(false)
+	document.keepAnchor()
 	document.Scroll.Update(update)
 	document.follow()
 }

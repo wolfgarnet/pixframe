@@ -1,7 +1,6 @@
 # Text zoom
 
-Status: **spec**, waiting for confirmation. Phases wait for
-confirmation.
+Status: **phase 1 done**. All phases done.
 
 ## Goal
 A part of a window can be zoomed on its own: its text larger or
@@ -40,6 +39,23 @@ leans in to one page of several.
   again and its scroll kept.
 - GUIDE.md: a Zoom section under Scale. The example: its Notes and
   Harvest tabs zoom with Ctrl+wheel, Ctrl+= and Ctrl+−, Ctrl+0 resets.
+- **Built:**
+  - `widgets.Zoom`, as planned. Its faces are the kit's own resized by
+    the factor; a face that isn't a Go face falls back to Go Mono.
+  - Not planned: `Keys()` and `Wheel()` on the zoom, so apps share one
+    binding. The keys are physical (=, −, 0 and the number pad's), as
+    Control turns off typed characters; on layouts with + elsewhere,
+    the number pad and Ctrl+wheel work. `Wheel()` adds up a touchpad's
+    small turns into steps.
+  - Not planned: the text editor leaves Ctrl+wheel alone, as scrolls
+    already do, so zooming doesn't also scroll it.
+  - Not planned: `document.DiagramAt(point)`, where Ctrl+wheel is a
+    diagram's, for an app zooming the document's text.
+  - The document finds the block at its top before the change and
+    scrolls back to it once it has been laid out again, at its next
+    draw.
+  - The example's Notes and Harvest tabs each zoom alone, with a notice
+    of the size; its help lists the keys.
 
 ## Design notes
 - A zoom is a `Scaling` of the part's own, so everything that follows a
@@ -52,10 +68,14 @@ leans in to one page of several.
   so a part zoomed to 120% stays 120% on a HiDPI monitor.
 
 ## Open questions
-- Steps of 10%, or the steps browsers use (67, 75, 80, 90, 100, 110,
-  125, 150, 175, 200, 250, 300)? Proposed: 10%, as text sizes in points
-  then step by about one point.
+None.
+
+## Settled questions
+- Steps of 10%, not a browser's uneven steps: text sizes in points then
+  step by about one point.
 
 ## Revision history
 - v1 (2026-12-28): spec written, for an app zooming the pane under the
   mouse.
+- v2 (2026-12-28): phase 1 built, with keys and the wheel on the zoom,
+  `DiagramAt`, and the editor leaving Ctrl+wheel alone. Steps settled.

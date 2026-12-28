@@ -440,6 +440,15 @@ func TestSideTabsAndCard(t *testing.T) {
 	assert.True(t, monthly.Series[2].Line, "the average over the bars")
 	assert.True(t, charts[2].Chart().Horizontal)
 	assert.Contains(t, example.harvest.Shown(), "a gantt: not a flowchart, sequence diagram, pie or xychart", "a kind not known, as code")
+
+	// Each tab zooms alone, and says its size.
+	example.harvestZoom.Step(2)
+	assert.Equal(t, "Harvest 120%", example.window.Notices.Notice())
+	assert.InDelta(t, 1.2, example.harvestZoom.Kit().Factor()/example.kit.Factor(), 1e-9)
+	assert.Equal(t, 1.0, example.notesZoom.Factor(), "the notes stay")
+	require.NoError(t, example.window.Update())
+	example.notesZoom.Step(-1)
+	assert.Equal(t, "Notes 90%", example.window.Notices.Notice())
 }
 
 func TestStripOverTheLiveGraph(t *testing.T) {

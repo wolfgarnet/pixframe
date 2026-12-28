@@ -1,7 +1,9 @@
 package document
 
 import (
+	"fmt"
 	stdimage "image"
+	"strings"
 	"testing"
 
 	"github.com/ebitenui/ebitenui"
@@ -161,6 +163,11 @@ func TestBlocksInOrder(t *testing.T) {
 	}
 	assert.Greater(t, charts[0].GetWidget().Rect.Min.Y, talk.GetWidget().Rect.Max.Y)
 	assert.True(t, charts[1].Chart().Series[1].Line, "the line over the bars")
+	middle := func(rect stdimage.Rectangle) stdimage.Point { return rect.Min.Add(rect.Size().Div(2)) }
+	assert.True(t, document.DiagramAt(middle(diagram.GetWidget().Rect)), "over a flowchart")
+	assert.True(t, document.DiagramAt(middle(talk.GetWidget().Rect)), "over a sequence diagram")
+	assert.False(t, document.DiagramAt(middle(charts[0].GetWidget().Rect)), "a chart doesn't zoom")
+	assert.False(t, document.DiagramAt(middle(document.shown[0].text.GetWidget().Rect)), "nor text")
 
 	assert.Equal(t, []string{"docs/guide.md"}, document.Links())
 	document.Click(0)
@@ -283,4 +290,34 @@ func TestZoomedDiagramMovesTheText(t *testing.T) {
 	settle(ui)
 	assert.Equal(t, height, box.GetWidget().Rect.Dy(), "fitted again: as it was")
 	assert.Equal(t, under, below.GetWidget().Rect.Min.Y)
+}
+
+// A document built with a zoom's kit follows the zoom: its text wraps
+// again at the new size, and the block at the top stays there.
+func TestZoomedDocument(t *testing.T) {
+	zoom := widgets.NewZoom(testKit(t))
+	document := New(zoom.Kit())
+	zoom.Part(document)
+	var paragraphs []string
+	for index := range 30 {
+		// A fence between each, so each is a block of its own.
+		paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %d with words enough to wrap once the text is larger: one two three four five six seven eight.", index), "```\ncode\n```")
+	}
+	document.SetText(strings.Join(paragraphs, "\n\n"))
+	ui := placed(t, document)
+
+	paragraph := document.shown[20] // the eleventh
+	document.ScrollBy(paragraph.text.GetWidget().Rect.Min.Y - document.GetWidget().Rect.Min.Y)
+	settle(ui)
+	top := document.GetWidget().Rect.Min.Y
+	require.InDelta(t, top, paragraph.text.GetWidget().Rect.Min.Y, 2, "paragraph 10 at the top")
+	lineHeight := paragraph.text.GetWidget().Rect.Dy()
+
+	zoom.Set(2)
+	settle(ui)
+	settle(ui)
+	grown := paragraph.text.GetWidget().Rect
+	assert.Greater(t, grown.Dy(), lineHeight*3/2, "larger, and wrapped onto more lines")
+	assert.LessOrEqual(t, grown.Max.X, 700, "within the column")
+	assert.InDelta(t, top, grown.Min.Y, 4, "still at the top")
 }

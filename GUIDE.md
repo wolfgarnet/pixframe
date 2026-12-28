@@ -462,6 +462,24 @@ nothing more: its package's path is its name.
   `textedit/editor` are given the scale with their `Rescale`, from a
   `Keep`: the pane keeps the size it was dragged to, in points; the
   editor takes its face again, as it measures it once.
+- **A part's own zoom** (`widgets.Zoom`): `widgets.NewZoom(kit)` is a
+  scale of the part's own, the kit's times a factor, so one pane's text,
+  rows and padding grow or shrink while the rest of the window stays.
+  Build the part with `zoom.Kit()` and give it to `zoom.Part(part)`, to
+  be laid out again at each change; everything that follows a window's
+  scale follows the zoom. Its faces are the kit's own resized by the
+  factor (Go Mono for a face that isn't a Go face), and it follows the
+  kit's scale, so 120% stays 120% on another monitor. `Set(factor)`,
+  between `LeastZoom` (0.5) and `MostZoom` (3); `Step(steps)`, by 10%
+  steps, rounded to them; `Reset()`; `Factor()`; `OnChange(factor)`
+  after each change, to say the size. Which part zooms is the app's: ask
+  the zoom of the part under the mouse `Keys()` (Ctrl+= or the number
+  pad's +, Ctrl+−, Ctrl+0, by physical key) and `Wheel()` (Ctrl+wheel, a
+  step a notch, a touchpad's turns added up); each says whether it was
+  used. Scrolls and the text editor leave Ctrl+wheel alone. A Markdown
+  document follows its kit's scale: its text wraps again and the block
+  at the top stays there; over its diagrams, `DiagramAt(point)`,
+  Ctrl+wheel is theirs.
 - **Faces** (`Kit.Text`, `Kit.Mono`): the parts draw with `Text`, which
   may be proportional. What lines up by counting characters draws with
   `Mono`: the table, a form's typed fields, the help page's keys and the
