@@ -1427,6 +1427,20 @@ to what is under the mouse, so a map or image in the column can zoom
 and pan sideways by them while the wheel alone scrolls. A scroll asks for little height, so put it where a grid or a
 pane stretches it.
 
+**Something that comes in** (`widgets.Entering`): a message or a card
+that is new, faded and a little under its place at first and there a
+moment later, so the eye finds it.
+`kit.Entering(child, began, length)` takes the child's place in its
+container, with its layout data. Its room is its own from the start:
+nothing around it moves, and it can be pressed at once. Give it when it
+began, so an app that makes its widgets again meanwhile gives the same
+time and it goes on; keep that time with what is shown, and wrap only
+what is new. A length under a fifth of a second shows without making
+anyone wait, and 0 shows it as it is: let the user choose that. While
+it comes in it is drawn to an image as large as the window, and after
+that straight to the window. As with a `Scroll`, Tab doesn't reach what
+is in it.
+
 **Scrollbars drawn by hand** (`widgets.Bar`): for a widget that draws
 and scrolls itself. `kit.Bar(vertical)` keeps only whether its thumb is
 held; give it a `widgets.Span{Track, Total, Shown, At}` each time,

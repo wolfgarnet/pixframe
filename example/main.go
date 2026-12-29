@@ -1516,7 +1516,7 @@ func (example *example) showCard(picked string) {
 	facts := fruitFacts[picked]
 	card.AddChild(kit.CardTitle(picked, open), kit.Chips(nil, kit.Chip(facts[0], fruitColours[picked]), kit.Chip(facts[1], nil)))
 	example.card.RemoveChildren()
-	example.card.AddChild(card)
+	example.card.AddChild(kit.Entering(card, time.Now(), 180*time.Millisecond))
 }
 
 // makeTotals makes the panel of totals over the table: what the sales

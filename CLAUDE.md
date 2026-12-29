@@ -76,7 +76,7 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                segmented switch, colour picker, tabs, cards and chips,
                a flow layout, strips over a canvas, a question,
                side panes of sections and property rows, a scroll,
-               scrollbars drawn by hand
+               scrollbars drawn by hand, a widget that comes in
 syntax/        source code coloured: each line's spans of kinds, Go and JSON
                by our own, the rest through chroma; units/, the function,
                type or block around a line, and a file's outline
