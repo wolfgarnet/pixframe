@@ -1067,3 +1067,23 @@ func TestTags(t *testing.T) {
 	assert.Equal(t, "[suspect] e2-long", first.text)
 	table.Render(ebiten.NewImage(800, 400))
 }
+
+// A warned cell is drawn in the warning colour, over a link's colour too;
+// the theme's Problem stands in when it has no warning colour.
+func TestWarn(t *testing.T) {
+	table, _, _ := testTable(t)
+	theme := table.kit.Theme
+	assert.Equal(t, theme.Warning, table.cellColour(Cell{Text: "yes", Warn: true}, false))
+	assert.Equal(t, theme.Warning, table.cellColour(Cell{Text: "yes", Warn: true}, true), "over a link's colour")
+	assert.Equal(t, theme.Link, table.cellColour(Cell{Text: "yes"}, true))
+	assert.Equal(t, theme.Text, table.cellColour(Cell{Text: "no"}, false))
+
+	bare := look.Dark
+	bare.Warning = nil
+	assert.Equal(t, bare.Problem, bare.WarningColour())
+
+	rows := table.Rows()
+	rows[1].Cells[0].Warn = true
+	table.SetRows(rows)
+	table.Render(ebiten.NewImage(800, 400))
+}

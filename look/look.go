@@ -67,6 +67,9 @@ type Theme struct {
 	// detail field's value; their brackets and commas are in the text's own
 	// colour. Unset, it is Accent.
 	Tag color.Color
+	// Warning is the text of a table cell that wants a look, as a value in a
+	// bad state. Unset, it is Problem.
+	Warning color.Color
 	// Highlight picks out words in text, as keys on a help page.
 	Highlight color.Color
 	// MatchText is the letters a query matched.
@@ -88,6 +91,18 @@ type Theme struct {
 func (theme *Theme) TagColour() color.Color {
 	if theme.Tag != nil {
 		return theme.Tag
+	}
+	return theme.Accent
+}
+
+// WarningColour is the colour a warned cell's text is drawn in: Warning, or
+// Problem when the theme has none, or Accent when it has neither.
+func (theme *Theme) WarningColour() color.Color {
+	if theme.Warning != nil {
+		return theme.Warning
+	}
+	if theme.Problem != nil {
+		return theme.Problem
 	}
 	return theme.Accent
 }

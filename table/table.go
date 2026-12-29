@@ -80,6 +80,9 @@ type Cell struct {
 	// names in the theme's tag colour. They are only drawn: the cell sorts,
 	// groups, filters, copies and exports by its text alone.
 	Tags []string
+	// Warn draws the text in the theme's warning colour, link or not, to pick
+	// out a value that wants a look. It changes nothing else.
+	Warn bool
 }
 
 // shown is the cell as drawn: its tags, if any, then its text.

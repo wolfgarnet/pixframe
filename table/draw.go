@@ -357,14 +357,23 @@ func (table *Table) drawRow(canvas *ebiten.Image, columns *ebiten.Image, current
 		table.drawText(canvas, map[bool]string{false: "►", true: "▼"}[open], left+2*table.character(), top, theme.Dim, text.AlignStart)
 	}
 	for index := range table.columns {
-		colour := theme.Text
 		link := table.link(current.row, index) != nil
-		if link {
-			colour = theme.Link
-		}
 		cell := table.cellOf(current.row, index)
-		table.drawTaggedCell(columns, index, cell.Tags, cell.Text, top, colour, link && index == hovered)
+		table.drawTaggedCell(columns, index, cell.Tags, cell.Text, top, table.cellColour(cell, link), link && index == hovered)
 	}
+}
+
+// cellColour is the colour a cell's text is drawn in: the warning colour
+// for a warned cell, else the link colour for a link, else the text's.
+func (table *Table) cellColour(cell Cell, link bool) color.Color {
+	theme := table.kit.Theme
+	switch {
+	case cell.Warn:
+		return theme.WarningColour()
+	case link:
+		return theme.Link
+	}
+	return theme.Text
 }
 
 // drawGroup draws a group's header: whether it is open, the column and
