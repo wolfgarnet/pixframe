@@ -1977,6 +1977,9 @@ one picked beside it. `browser.New(kit, browser.Layout{})`, place its
   `Reload` from another source. `Files.Restyle` after a switch of theme.
 - **Around the code,** `Layout.Above` and `Below` are the app's own. `Leave`
   when the app puts something else in the browser's place.
+- **In an overlay** of the app's own, `RegisterOver(window)` it instead: one
+  registered as usual leaves the keys and the mouse to any overlay open. The
+  overlay asks `Escape` before it closes, and gives `CursorAt` as its `Cursor`.
 - **State:** the tree's, the file shown and where in it; `SetState` waits until
   the files are listed.
 - **The tree alone** is `browser.NewFiles(kit)`, for an app with a place of its

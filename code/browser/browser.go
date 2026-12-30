@@ -149,6 +149,20 @@ func (browser *Browser) Register(window *pixframe.Window) {
 	window.AddPoll(browser.poll)
 }
 
+// RegisterOver is Register for a browser in an overlay of the app's. What the
+// window has under its overlays gives them its keys and mouse; a browser in
+// the top one is to have them. The overlay asks Escape before it closes, and
+// gives CursorAt as its cursor.
+func (browser *Browser) RegisterOver(window *pixframe.Window) { window.AddPoll(browser.poll) }
+
+// Escape clears the tree's filter, and says whether there was one.
+func (browser *Browser) Escape() bool { return browser.Files.Tree.Escape() }
+
+// CursorAt is the mouse cursor over the tree.
+func (browser *Browser) CursorAt(point stdimage.Point) pixframe.Cursor {
+	return browser.Files.Tree.CursorAt(point)
+}
+
 // Open shows the files of a source, and forgets those before; nil for none.
 func (browser *Browser) Open(source Source) {
 	browser.source, browser.listing, browser.listed, browser.problem, browser.pending = source, nil, false, nil, nil

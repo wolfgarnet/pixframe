@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 8 done. Phase 9 planned.
+**Status:** done, all nine phases.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -231,7 +231,7 @@ the example, the guide. See "As built" below.
   place when on show.
 - `recipes/code` becomes a folder to browse.
 
-### [ ] Phase 9: productmanager explains and shows
+### [x] Phase 9: productmanager explains and shows
 - **What was changed:** the "What changed" window shows the changed files and
   their diffs in the browser. The spread over folders stays above.
   - Each is made with `diff.Between`, from the text when the build began and
@@ -279,12 +279,13 @@ the example, the guide. See "As built" below.
   tests. Porting its tests first, in phases 3 to 6, is the guard.
 
 ## Open questions
-None block phase 8.
+None left. As they were settled:
 - **Phase 8:** should codegrasp's list of changed files be the browser's tree
-  too, or stay as it is? Suggested: stay. It groups by package and by what
+  too, or stay as it is? It stays. It groups by package and by what
   changes do, which is about reviewing.
 - **Phase 9:** where does an explanation show in productmanager: on the Code
-  page, or in a window over the plan? To settle when it can be tried.
+  page, or in a window over the plan? On the Code page: there it can be read
+  around, asked about and searched.
 
 ## As built: phase 1
 - `syntax` and `syntax/units` came from codegrasp, without what was about
@@ -342,6 +343,22 @@ None block phase 8.
   and not in the header, and the mouse's back and forward go between files.
 - `recipes/code` asks for a folder the first time, and keeps it.
 
+## As built: phase 9
+- **In No Rocks alone,** but for one thing: a browser in an overlay of the app's
+  is registered with `RegisterOver`, or it leaves its keys to that overlay.
+- **"What changed"** is the browser over a build's changes, each from two whole
+  texts. What can't be shown says why in its place.
+- **An explanation** is places in the code, gone through on the Code page, each
+  with one open note under its lines. What the lines would become shows as a
+  change to the file.
+- **Different from the plan:**
+  - answers to questions name places too, not only steps and proposals;
+  - lines that differ only in blanks are found, as an agent doesn't always copy
+    them exactly;
+  - what is found in a review names none: it is about a copy of the code, and
+    the Code page shows the application's own.
+- **Not tried with a real agent yet:** how often the lines it gives are found.
+
 ## Revision history
 - v1: phase 1, `code` as a small view beside codegrasp's own.
 - v2 (2026-12-30): the component is to replace codegrasp's view and to serve
@@ -354,3 +371,4 @@ None block phase 8.
   by parts of a row; side by side a phase of its own, before notes; codegrasp's
   annotation is the note; `OnMenuAt` beside `OnMenu`; the browser's list and
   reader are the app's. Nine phases.
+- v5 (2026-12-30): phase 9 built, the last.

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/diff"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/tree"
@@ -338,4 +339,31 @@ func TestGoingBackPastNothing(t *testing.T) {
 	browser.Show("b.go")
 	assert.True(t, browser.Back())
 	assert.Equal(t, "a.go", browser.Shown())
+}
+
+func TestInAnOverlay(t *testing.T) {
+	for name, over := range map[string]bool{"in the overlay": true, "under it": false} {
+		t.Run(name, func(t *testing.T) {
+			theme := look.Dark
+			window := &pixframe.Window{}
+			window.AddOverlay(pixframe.Overlay{Open: func() bool { return true }, Update: func() {}, Draw: func(*ebiten.Image) {}})
+			made := New(widgets.Kit{Theme: &theme, Scale: 1}, Layout{})
+			made.View.Keys = func() bool { return true }
+			if over {
+				made.RegisterOver(window)
+			} else {
+				made.Register(window)
+			}
+			made.Open(Folder{FS: fstest.MapFS{"farm.go": {Data: []byte(farm)}}})
+			require.Eventually(t, func() bool {
+				require.NoError(t, window.Update())
+				return !made.Listing()
+			}, time.Second, time.Millisecond, "the files are taken either way")
+			assert.Equal(t, over, made.View.HasKeys())
+			made.Files.Tree.SetLocation(stdimage.Rect(0, 0, 300, 600))
+			made.Files.Tree.SetFilter("x")
+			assert.True(t, made.Escape())
+			assert.False(t, made.Escape(), "nothing left to clear")
+		})
+	}
 }
