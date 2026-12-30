@@ -100,6 +100,11 @@ type View struct {
 	minFold int
 	opened  map[int]bool
 	rows    []row
+	// inRow is the row each line is in.
+	inRow []int
+	// split says side by side was chosen, and paired that the rows are so.
+	split  bool
+	paired bool
 
 	// top is the row at the top, and goal where it glides to, in rows; left
 	// is how far it is scrolled across, in columns.
@@ -126,6 +131,10 @@ type View struct {
 	// asked about, and lead what of it leads somewhere, when leads.
 	under   Piece
 	isUnder bool
+	// hoverIn is the side whose pane the mouse is in, and markIn the one the
+	// mark is in: they matter side by side.
+	hoverIn diff.Side
+	markIn  diff.Side
 	asked   Name
 	lead    Piece
 	leads   bool
@@ -411,7 +420,10 @@ func (view *View) GetWidget() *widget.Widget { return view.widget }
 func (view *View) Validate() {}
 
 // SetLocation places the view.
-func (view *View) SetLocation(rect stdimage.Rectangle) { view.widget.Rect = rect }
+func (view *View) SetLocation(rect stdimage.Rectangle) {
+	view.widget.Rect = rect
+	view.fit()
+}
 
 // PreferredSize is small: the place given says how much shows.
 func (view *View) PreferredSize() (int, int) {
@@ -434,9 +446,12 @@ func (view *View) digits() int {
 	return max(3, len(itoa(max(len(view.sides[diff.New]), len(view.sides[diff.Old])))))
 }
 
-// gutter is the width of what is left of the code: the margin, the line
-// numbers, and of a change both sides' and a sign.
+// gutter is the width of what is left of the code in a pane: the margin, the
+// line numbers, and of a change both sides' and a sign.
 func (view *View) gutter() float64 {
+	if view.paired {
+		return view.paneGutter() * view.letter()
+	}
 	if view.changed {
 		return view.marginWidth() + float64(2*view.digits()+6)*view.letter()
 	}
@@ -449,10 +464,15 @@ func (view *View) shownRows() int {
 }
 
 func (view *View) shownColumns() float64 {
-	return max(1, (float64(view.widget.Rect.Dx()-view.barSize())-view.gutter())/view.letter())
+	width := float64(view.widget.Rect.Dx() - view.barSize())
+	if view.paired {
+		width = view.paneWidth()
+	}
+	return max(1, (width-view.gutter())/view.letter())
 }
 
 func (view *View) keepInRange() {
+	view.fit()
 	view.shownBefore = view.shownRows()
 	most := float64(max(0, len(view.rows)-view.shownBefore))
 	view.goal = min(max(view.goal, 0), most)
@@ -503,23 +523,21 @@ func (view *View) rowAt(height int) int {
 // LineAt is the line at a point; false past the last, on a fold, on a line
 // that is no more, or outside.
 func (view *View) LineAt(point stdimage.Point) (int, bool) {
-	side, line, ok := view.LineOn(point)
-	if side != diff.New {
+	index, _, ok := view.placeAt(point)
+	if !ok || view.places[diff.New][index] < 0 {
 		return 0, false
 	}
-	return line, ok
+	return view.places[diff.New][index], true
 }
 
-// LineOn is the line at a point and its side, the new for a line on both;
-// false past the last, on a fold, or outside.
+// LineOn is the line at a point and its side: for a line on both the new, but
+// side by side the one it is shown on. False past the last, on a fold, on an
+// empty half of a row, or outside.
 func (view *View) LineOn(point stdimage.Point) (side diff.Side, line int, ok bool) {
-	if !point.In(view.widget.Rect) {
+	index, pane, ok := view.placeAt(point)
+	if !ok {
 		return diff.New, 0, false
 	}
-	at := view.rowAt(point.Y)
-	if at < 0 || at >= len(view.rows) || view.rows[at].fold {
-		return diff.New, 0, false
-	}
-	side, line = view.sideOf(view.rows[at].line())
+	side, line = view.told(index, pane)
 	return side, line, true
 }

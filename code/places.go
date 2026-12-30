@@ -1,5 +1,7 @@
 package code
 
+import "github.com/wolfgarnet/pixframe/diff"
+
 // Place is where a reader is in a file, to come back to.
 type Place struct {
 	// Name is the file's, as it was given to the view.
@@ -10,25 +12,29 @@ type Place struct {
 	// Mark is the piece highlighted, when Marked.
 	Mark   Piece
 	Marked bool
+	markIn diff.Side
 }
 
 // Place is where the reader is now.
 func (view *View) Place() Place {
-	return Place{Name: view.name, State: view.State(), Change: view.focus, Mark: view.mark, Marked: view.marked}
+	return Place{Name: view.name, State: view.State(), Change: view.focus, Mark: view.mark, Marked: view.marked, markIn: view.markIn}
 }
 
-// Restore goes back to a place, at once. The view shows one file: for a
+// Restore goes back to a place, at once; side by side or not stays as the
+// reader has it now. The view shows one file: for a
 // place in another it does nothing and says false, and the app is to show
 // that file first.
 func (view *View) Restore(place Place) bool {
 	if place.Name != view.name {
 		return false
 	}
-	view.SetState(place.State)
+	state := place.State
+	state.Split = view.split
+	view.SetState(state)
 	if place.Change < len(view.changes) {
 		view.focus = max(place.Change, -1)
 	}
-	view.mark, view.marked = place.Mark, place.Marked && view.has(place.Mark)
+	view.mark, view.marked, view.markIn = place.Mark, place.Marked && view.has(place.Mark), place.markIn
 	return true
 }
 

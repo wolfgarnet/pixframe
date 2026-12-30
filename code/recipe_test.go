@@ -84,9 +84,10 @@ func TestTheKind(t *testing.T) {
 		})
 	}
 
-	made, err := partOf(t, `{"file": "~/a.go", "before": "~/was.go"}`)
+	made, err := partOf(t, `{"file": "~/a.go", "before": "~/was.go", "split": true}`)
 	require.NoError(t, err)
 	shown := made.(*part)
+	assert.True(t, shown.Split())
 	shown.PickOn(1, 2, 2)
 	assert.Equal(t, "a.go — lines 3 to 3 as it was", shown.Summary())
 	data, err := json.Marshal(shown.State())

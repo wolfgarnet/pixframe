@@ -14,13 +14,14 @@ import (
 	"github.com/wolfgarnet/pixframe/syntax"
 )
 
-// drawing is what one drawing of the view uses for each of its rows.
+// drawing is what one drawing of the view uses for each of its rows, in a
+// pane.
 type drawing struct {
+	pane
 	canvas *ebiten.Image
 	// inside is where the code is, right of the gutter.
 	inside  *ebiten.Image
 	palette Palette
-	left    float64
 	height  float64
 	letter  float64
 	// matches are the places found, by their line's place.
@@ -38,24 +39,25 @@ func (view *View) Render(screen *ebiten.Image) {
 	theme := view.kit.Theme
 	canvas := screen.SubImage(rect).(*ebiten.Image)
 	canvas.Fill(theme.Background)
-	height, letter, gutter := view.lineHeight(), view.letter(), view.gutter()
-	left := float64(rect.Min.X) + gutter
+	height, letter := view.lineHeight(), view.letter()
 	if len(view.rows) == 0 {
 		view.draw(canvas, view.notice, float64(rect.Min.X)+2*letter, float64(rect.Min.Y)+height, theme.Dim)
 		return
 	}
-	drawing := &drawing{
-		canvas: canvas, palette: view.palette(), left: left, height: height, letter: letter,
-		inside:  canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image),
-		matches: map[int][]int{},
-	}
 	first := int(view.top)
 	last := min(first+view.shownRows()+3, len(view.rows)-1)
-	from, to := view.rows[first].line(), max(view.rows[last].line(), view.rows[last].last)
+	matches := map[int][]int{}
 	for index, each := range view.matches {
-		if place := view.place(each); place >= from && place <= to {
-			drawing.matches[place] = append(drawing.matches[place], index)
+		place := view.place(each)
+		if row := view.rowOf(place); row >= first && row <= last {
+			matches[place] = append(matches[place], index)
 		}
+	}
+	palette := view.palette()
+	var drawings []*drawing
+	for _, pane := range view.panes() {
+		inside := canvas.SubImage(stdimage.Rect(int(pane.left), rect.Min.Y, max(int(pane.to), int(pane.left)), rect.Max.Y)).(*ebiten.Image)
+		drawings = append(drawings, &drawing{pane: pane, canvas: canvas, inside: inside, palette: palette, height: height, letter: letter, matches: matches})
 	}
 	run := ""
 	for at := first; at <= last; at++ {
@@ -63,13 +65,27 @@ func (view *View) Render(screen *ebiten.Image) {
 		if y >= float64(rect.Max.Y) {
 			break
 		}
-		if view.rows[at].fold {
-			view.drawFold(drawing, view.rows[at], y)
+		row := view.rows[at]
+		if row.fold {
+			view.drawFold(drawings[0], row, y)
 			run = ""
-		} else {
-			view.drawRow(drawing, view.rows[at].line(), y)
-			run = view.drawMargin(drawing, view.rows[at].line(), y, run)
+			continue
 		}
+		for _, drawing := range drawings {
+			if index := view.lineIn(row, drawing.pane); index >= 0 {
+				view.drawRow(drawing, index, y)
+			} else {
+				fill(canvas, drawing.from, y, drawing.to-drawing.from, height, palette.Fold)
+			}
+		}
+		if view.focus >= 0 && view.changeAt(row.line()) == view.focus {
+			fill(canvas, float64(rect.Min.X), y, math.Max(2, math.Round(4*view.kit.Factor())), height, theme.Accent)
+		}
+		run = view.drawMargin(drawings[0], row.line(), y, run)
+	}
+	if view.paired {
+		middle := drawings[1].from
+		fill(canvas, middle, float64(rect.Min.Y), math.Max(1, math.Round(view.kit.Factor())), float64(rect.Dy()), mix(theme.Background, theme.Text, 0.25))
 	}
 	view.downBar.Draw(screen, view.downSpan())
 	view.acrossBar.Draw(screen, view.acrossSpan())
@@ -82,10 +98,12 @@ func (view *View) drawFold(drawing *drawing, row row, y float64) {
 	view.draw(drawing.canvas, label, drawing.left, y, view.kit.Theme.Dim)
 }
 
-// drawRow draws a line, given its place, in one column.
+// drawRow draws a line, given its place, in a pane.
 func (view *View) drawRow(drawing *drawing, index int, y float64) {
-	theme, rect, line := view.kit.Theme, view.widget.Rect, view.lines[index]
-	x, width := float64(rect.Min.X), float64(rect.Dx())
+	theme, line := view.kit.Theme, view.lines[index]
+	x, width := drawing.from, drawing.to-drawing.from
+	// in says whether something of a side's pane is in this one.
+	in := func(side diff.Side) bool { return !view.paired || side == drawing.side }
 	ground, word, mark, sign := color.Color(nil), color.Color(nil), color.Color(nil), ""
 	switch line.Kind {
 	case diff.Added:
@@ -101,7 +119,7 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 		fill(drawing.inside, drawing.left+(float64(from)-view.left)*drawing.letter, y+drawing.height-height, float64(to-from)*drawing.letter, height, colour)
 	}
 	ink := theme.Dim
-	picked := view.pickedAt(index)
+	picked := view.pickedAt(index) && in(view.pickSide)
 	if picked {
 		ink = theme.Text
 		if !view.letters {
@@ -129,17 +147,17 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 	}
 	side, told := view.sideOf(index)
 	on := func(piece Piece, some bool) bool { return some && piece.Side == side && piece.Line == told }
-	if on(view.mark, view.marked) {
+	if on(view.mark, view.marked && in(view.markIn)) {
 		if view.mark.Start == view.mark.End {
 			fill(drawing.inside, drawing.left, y, width, drawing.height, drawing.palette.Mark)
 		} else {
 			marked(view.mark.Start, view.mark.End, drawing.height, drawing.palette.Mark)
 		}
 	}
-	if on(view.under, view.isUnder) {
+	if on(view.under, view.isUnder && in(view.hoverIn)) {
 		marked(view.under.Start, view.under.End, drawing.height, drawing.palette.Name)
 	}
-	if on(view.lead, view.leads) {
+	if on(view.lead, view.leads && in(view.hoverIn)) {
 		marked(view.lead.Start, view.lead.End, math.Max(1, math.Round(view.kit.Factor())), theme.Accent)
 	}
 	for _, which := range drawing.matches[index] {
@@ -156,17 +174,17 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 		}
 	}
 	digits := float64(view.digits())
-	if view.changed {
+	switch {
+	case view.paired:
+		number(line.Number(drawing.side), digits+1.5)
+	case view.changed:
 		number(line.Old, digits+1.5)
 		number(line.New, 2*digits+2.5)
-		if sign != "" {
-			view.draw(drawing.canvas, sign, drawing.left-1.75*drawing.letter, y, mark)
-		}
-		if view.focus >= 0 && view.changeAt(index) == view.focus {
-			fill(drawing.canvas, x, y, math.Max(2, math.Round(4*view.kit.Factor())), drawing.height, theme.Accent)
-		}
-	} else {
+	default:
 		number(line.New, digits+1.5)
+	}
+	if sign != "" {
+		view.draw(drawing.canvas, sign, drawing.left-1.75*drawing.letter, y, mark)
 	}
 	view.drawLine(drawing.inside, index, drawing.left-view.left*drawing.letter, y)
 }

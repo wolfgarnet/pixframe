@@ -21,7 +21,7 @@ import (
 
 // on is a point at a row and a column, a part of one counting from its left.
 func on(view *View, row int, column float64) stdimage.Point {
-	return stdimage.Pt(int(view.codeLeft()+(column-view.left)*view.letter()+0.5), at(view, row).Y)
+	return stdimage.Pt(int(view.panes()[0].left+(column-view.left)*view.letter()+0.5), at(view, row).Y)
 }
 
 func TestSelectingByLetter(t *testing.T) {

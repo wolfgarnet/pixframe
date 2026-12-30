@@ -33,16 +33,13 @@ type Name struct {
 
 // nameAt is the name at a point, and whether there is one.
 func (view *View) nameAt(point stdimage.Point, shift bool) (Name, bool) {
-	rect := view.widget.Rect
-	if point.X < int(view.codeLeft()) || point.X >= rect.Max.X-view.barSize() || point.Y >= rect.Max.Y-view.barSize() {
+	index, pane, ok := view.placeAt(point)
+	if !ok || point.X < int(pane.left) || float64(point.X) >= view.end(pane) || point.Y >= view.widget.Rect.Max.Y-view.barSize() {
 		return Name{}, false
 	}
-	side, line, ok := view.LineOn(point)
-	if !ok {
-		return Name{}, false
-	}
-	text := view.lines[view.sides[side][line]].Text
-	start, end, ok := nameAround(text, view.letterAt(text, view.columnAt(point)))
+	side, line := view.sideOf(index)
+	text := view.lines[index].Text
+	start, end, ok := nameAround(text, view.letterAt(text, view.columnAt(point, pane)))
 	if !ok {
 		return Name{}, false
 	}
@@ -109,7 +106,7 @@ func (view *View) Hover(point stdimage.Point, control bool, shift bool) bool {
 			run = line.Key
 		}
 	}
-	view.under, view.isUnder = name.Piece, ok
+	view.under, view.isUnder, view.hoverIn = name.Piece, ok, view.paneAt(point).side
 	if run != view.marginRun {
 		view.marginRun = run
 		if view.OnMarginHover != nil {
@@ -148,7 +145,7 @@ func (view *View) Follow(point stdimage.Point, shift bool) bool {
 		return false
 	}
 	if view.Hover(point, true, shift) {
-		view.mark, view.marked = view.lead, true
+		view.mark, view.marked, view.markIn = view.lead, true, view.hoverIn
 	}
 	view.OnNavigate(name)
 	return true
@@ -160,7 +157,7 @@ func (view *View) Mark(piece Piece) {
 	if !view.has(piece) {
 		return
 	}
-	view.mark, view.marked = piece, true
+	view.mark, view.marked, view.markIn = piece, true, piece.Side
 	at := view.sides[piece.Side][piece.Line]
 	view.reveal(at)
 	view.revealAcross(at, piece.Start, piece.End)

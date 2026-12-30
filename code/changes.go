@@ -138,6 +138,7 @@ func (view *View) Actions() []pixframe.Action {
 	return []pixframe.Action{
 		{Name: "Next change", Run: func() { view.NextChange(1) }, Applies: changes},
 		{Name: "Previous change", Run: func() { view.NextChange(-1) }, Applies: changes},
+		{Name: "Side by side, or one column", Run: func() { view.SetSplit(!view.split) }, Applies: changes},
 		{Name: "Open all folds", Run: func() { view.OpenFolds(true) }, Applies: view.Folded},
 		{Name: "Fold again", Run: func() { view.OpenFolds(false) }, Applies: func() bool { return len(view.opened) > 0 }},
 	}
@@ -155,16 +156,18 @@ type State struct {
 	Column float64 `json:"column,omitempty"`
 	// Opened are the folds opened, by their first line on the new side.
 	Opened []int `json:"opened,omitempty"`
+	// Split says side by side was chosen.
+	Split bool `json:"split,omitempty"`
 }
 
 // State is where the reader is now.
 func (view *View) State() State {
 	if len(view.rows) == 0 {
-		return State{}
+		return State{Split: view.split}
 	}
 	at := min(max(int(math.Round(view.goal)), 0), len(view.rows)-1)
 	side, line := view.sideOf(view.rows[at].line())
-	state := State{Line: line, Old: side == diff.Old, Column: view.left}
+	state := State{Line: line, Old: side == diff.Old, Column: view.left, Split: view.split}
 	for first := range view.opened {
 		state.Opened = append(state.Opened, view.places[diff.New][first])
 	}
@@ -174,6 +177,7 @@ func (view *View) State() State {
 
 // SetState puts the reader where they were, once the text is set.
 func (view *View) SetState(state State) {
+	view.split = state.Split
 	if len(view.rows) == 0 {
 		return
 	}

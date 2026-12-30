@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 4 done. Phases 5 to 9 planned.
+**Status:** phases 1 to 5 done. Phases 6 to 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -149,10 +149,22 @@ the example, the guide. See "As built" below.
   - Not planned: a tab under the mouse is no name, over all its width;
     codegrasp takes the name after it.
 
-### [ ] Phase 5: side by side
+### [x] Phase 5: side by side
 - The two sides in panes, falling back to one column where the width or the
   file doesn't suit it. The layout chosen is part of the `State`.
 - Selection, names, marks and finding work in both panes.
+- **Built:**
+  - `SetSplit`, `Split` (what was chosen) and `SplitShown` (what shows). A pane
+    needs room for 60 columns, as in codegrasp. A file with one side, or with
+    no line changed, is in one column.
+  - `code/panes.go`: drawing, the mouse and scrolling all ask `panes()`, one
+    or two, so nothing is written twice.
+  - A press in a pane tells of the line by that pane's side, unchanged lines
+    too. Names of those are told by the new side in either pane, as that is
+    where they lead from; `LineAt` and `OnMenu` too.
+  - Keys stay in the pane, and go past its empty halves.
+  - Going back to a `Place` leaves the layout as the reader has it now.
+  - The margin shows in one column only, as in codegrasp.
 
 ### [ ] Phase 6: notes, and room for the app's own
 - **Notes** are codegrasp's `Annotation`, moved here: text under a line, or at

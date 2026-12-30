@@ -1934,7 +1934,7 @@ nothing.
   there, and the one picked in sight.
 - **Scrolling** glides, by parts of a row. A text just set is at its place at
   once.
-- **State:** `State()` is where the reader is and the folds they opened, plain
+- **State:** `State()` is where the reader is, the folds they opened and the layout, plain
   data; `SetState` puts them back once the text is set.
 - In a recipe: the kind `github.com/wolfgarnet/pixframe/code`; `code.Of(part)`.
   Its options are one of these, each with `"tabWidth": 4`, `"select": "text"`
@@ -1943,6 +1943,9 @@ nothing.
   - `{"file": "~/main.go", "before": "~/main.old.go"}`, what changed in it;
   - `{"diff": "~/work.diff", "show": "cmd/main.go"}`, a file of a diff, the
     first without `show`.
+
+  A change can begin side by side with `"split": true`; the reader's own
+  choice is kept in the state.
 
   `recipes/code` is an app of it alone.
 
@@ -1963,6 +1966,12 @@ changed in them stronger, both sides' numbers, and unchanged code folded.
   lines. `DiffOptions.Keep` gives the lines to keep instead, on either side,
   and `MinFold` the fewest worth folding. A press opens a fold; `OpenFolds`
   opens or folds all; a line revealed, picked or found opens its own.
+- **Side by side:** `SetSplit(true)` shows the old text left and the new one
+  right, where the file has both and each has room for 60 columns; else one
+  column. `Split` is what was chosen, `SplitShown` what shows. A pane's lines
+  are of its side, unchanged ones too: picking in the left one is
+  `OnPickOld`'s. A name of an unchanged line is told by the new side in
+  either. The margin doesn't show then.
 - **Going through them:** `NextChange(1)` and `NextChange(-1)` say which they
   went to; `Changes`, `Change` and `GoToChange`. `Actions()` has these and the
   folds, for a menu.

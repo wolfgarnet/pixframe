@@ -29,7 +29,7 @@ type MarginLine struct {
 }
 
 // SetMargin shows a margin beside the text shown, until another is; nil
-// hides it.
+// hides it. Side by side it doesn't show.
 func (view *View) SetMargin(margin *Margin) {
 	view.margin, view.marginLetters = margin, 0
 	if margin == nil {
@@ -43,9 +43,13 @@ func (view *View) SetMargin(margin *Margin) {
 	}
 }
 
+// marginShown says whether the margin shows: not side by side, where there is
+// no room to spare.
+func (view *View) marginShown() bool { return view.margin != nil && !view.paired }
+
 // marginWidth is the room the margin takes.
 func (view *View) marginWidth() float64 {
-	if view.margin == nil {
+	if !view.marginShown() {
 		return 0
 	}
 	return float64(view.marginLetters+2) * view.letter()
@@ -54,7 +58,7 @@ func (view *View) marginWidth() float64 {
 // marginOf is what is beside a line, given its place.
 func (view *View) marginOf(index int) (int, MarginLine, bool) {
 	number := view.places[diff.New][index]
-	if view.margin == nil || number < 0 || number >= len(view.margin.Lines) || view.margin.Lines[number].Key == "" {
+	if !view.marginShown() || number < 0 || number >= len(view.margin.Lines) || view.margin.Lines[number].Key == "" {
 		return 0, MarginLine{}, false
 	}
 	return number, view.margin.Lines[number], true
@@ -63,7 +67,7 @@ func (view *View) marginOf(index int) (int, MarginLine, bool) {
 // marginAt is the line whose margin is at a point.
 func (view *View) marginAt(point stdimage.Point) (int, MarginLine, bool) {
 	rect := view.widget.Rect
-	if view.margin == nil || point.Y >= rect.Max.Y-view.barSize() || float64(point.X-rect.Min.X) >= view.marginWidth() {
+	if !view.marginShown() || point.Y >= rect.Max.Y-view.barSize() || float64(point.X-rect.Min.X) >= view.marginWidth() {
 		return 0, MarginLine{}, false
 	}
 	side, line, ok := view.LineOn(point)

@@ -1,8 +1,6 @@
 package code
 
 import (
-	"math"
-
 	"github.com/wolfgarnet/pixframe/diff"
 	"github.com/wolfgarnet/pixframe/syntax/units"
 )
@@ -26,6 +24,14 @@ func (row row) line() int {
 	return row.old
 }
 
+// on is the line a row shows of a side, -1 for none.
+func (row row) on(side diff.Side) int {
+	if side == diff.Old {
+		return row.old
+	}
+	return row.new
+}
+
 const (
 	// leastFold is the fewest lines folded: a fold takes a row of its own.
 	leastFold = 4
@@ -37,9 +43,12 @@ const (
 )
 
 // layRows makes the rows of the lines: every one kept or changed, and a fold
-// for each run of others that is long enough and not opened.
+// for each run of others that is long enough and not opened. Side by side, a
+// change's removed lines are beside its added ones, in order.
 func (view *View) layRows() {
 	view.rows = make([]row, 0, len(view.lines))
+	view.paired = view.wantsPairs()
+	defer view.indexRows()
 	add := func(index int) {
 		made := row{old: -1, new: -1}
 		if view.lines[index].On(diff.Old) {
@@ -51,6 +60,11 @@ func (view *View) layRows() {
 		view.rows = append(view.rows, made)
 	}
 	for index := 0; index < len(view.lines); {
+		if change := view.changeAt(index); view.paired && change >= 0 {
+			view.rows = append(view.rows, view.pairs(view.changes[change])...)
+			index = view.changes[change].Last + 1
+			continue
+		}
 		if view.kept == nil || view.kept[index] {
 			add(index)
 			index++
@@ -70,19 +84,50 @@ func (view *View) layRows() {
 	}
 }
 
-// rowOf is the row that shows a line, given its place, or the fold it is in.
-func (view *View) rowOf(index int) int {
-	first, last := 0, len(view.rows)-1
-	for first < last {
-		middle := (first + last + 1) / 2
-		if view.rows[middle].line() <= index {
-			first = middle
-		} else {
-			last = middle - 1
+// pairs are the rows of a change side by side: the shorter side has none on
+// the last.
+func (view *View) pairs(change diff.Change) []row {
+	var sides [2][]int
+	for index := change.First; index <= change.Last; index++ {
+		side := diff.New
+		if view.lines[index].Kind == diff.Removed {
+			side = diff.Old
+		}
+		sides[side] = append(sides[side], index)
+	}
+	made := make([]row, max(len(sides[diff.Old]), len(sides[diff.New])))
+	for index := range made {
+		made[index] = row{old: -1, new: -1}
+		if index < len(sides[diff.Old]) {
+			made[index].old = sides[diff.Old][index]
+		}
+		if index < len(sides[diff.New]) {
+			made[index].new = sides[diff.New][index]
 		}
 	}
-	return first
+	return made
 }
+
+// indexRows notes which row each line is in.
+func (view *View) indexRows() {
+	view.inRow = make([]int, len(view.lines))
+	for at, each := range view.rows {
+		if each.fold {
+			for index := each.old; index <= each.last; index++ {
+				view.inRow[index] = at
+			}
+			continue
+		}
+		for _, index := range []int{each.old, each.new} {
+			if index >= 0 {
+				view.inRow[index] = at
+			}
+		}
+	}
+}
+
+// rowOf is the row that shows a line, given its place, or the fold it is in.
+func (view *View) rowOf(index int) int { return view.inRow[index] }
 
 // reveal scrolls to a line, given its place, when it is out of sight.
 func (view *View) reveal(index int) {
@@ -116,11 +161,6 @@ func (view *View) Folded() bool {
 // OpenFolds opens every fold, or folds all again. What is at the top stays
 // there.
 func (view *View) OpenFolds(open bool) {
-	if len(view.rows) == 0 {
-		return
-	}
-	at := min(max(int(math.Round(view.top)), 0), len(view.rows)-1)
-	line := view.rows[at].line()
 	if open {
 		for _, each := range view.rows {
 			if each.fold {
@@ -130,8 +170,7 @@ func (view *View) OpenFolds(open bool) {
 	} else {
 		view.opened = map[int]bool{}
 	}
-	view.layRows()
-	view.scrollTo(float64(view.rowOf(line)), true)
+	view.keepingTop(view.layRows)
 }
 
 // keepAround are the lines worth keeping around each change: the unit it is

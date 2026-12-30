@@ -133,7 +133,7 @@ func (view *View) Press(point stdimage.Point, extend bool) {
 	view.marked = false
 	side, line, ok := view.LineOn(point)
 	if !ok {
-		if at := view.rowAt(point.Y); point.In(view.widget.Rect) && at >= 0 && at < len(view.rows) {
+		if at := view.rowAt(point.Y); point.In(view.widget.Rect) && at >= 0 && at < len(view.rows) && view.rows[at].fold {
 			view.openFold(at)
 			view.keepInRange()
 		}
@@ -148,9 +148,9 @@ func (view *View) Press(point stdimage.Point, extend bool) {
 		line = view.places[view.pickSide][view.sides[side][line]]
 	}
 	view.cursor, view.letters = line, false
-	view.byLetter = view.Selecting == ByText && !extend && point.X >= int(view.codeLeft())
+	view.byLetter = view.Selecting == ByText && !extend && point.X >= int(view.paneAt(point).left)
 	if view.byLetter {
-		view.anchorAt = view.caretAt(view.lines[view.sides[side][line]].Text, view.columnAt(point))
+		view.anchorAt = view.caretAt(view.lines[view.sides[side][line]].Text, view.columnAt(point, view.paneAt(point)))
 	}
 	view.dragging = true
 	view.scrollTo(view.top, true) // else the lines glide on under the mouse
@@ -181,8 +181,8 @@ func (view *View) pickTo(at int) int {
 	at = min(max(at, 0), len(view.rows)-1)
 	for _, step := range []int{-1, 1} {
 		for row := at; row >= 0 && row < len(view.rows); row += step {
-			if each := view.rows[row]; !each.fold && view.lines[each.line()].On(view.pickSide) {
-				view.cursor = view.places[view.pickSide][each.line()]
+			if each := view.rows[row]; !each.fold && each.on(view.pickSide) >= 0 {
+				view.cursor = view.places[view.pickSide][each.on(view.pickSide)]
 				if row == at {
 					return 0
 				}
@@ -203,7 +203,7 @@ func (view *View) Menu(point stdimage.Point) {
 		view.pickSide, view.anchor, view.cursor, view.letters = side, line, line, false
 		view.picked()
 	}
-	if side == diff.New {
+	if line, ok := view.LineAt(point); ok {
 		view.OnMenu(line, point)
 	}
 }
@@ -224,11 +224,11 @@ func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 		return false
 	}
 	// move goes to a row, or on past folds, and past lines of the other
-	// side while picking on.
+	// side while picking on, or side by side.
 	move := func(to int, step int) {
 		to = min(max(to, 0), len(view.rows)-1)
 		fits := func(each row) bool {
-			return !each.fold && (!shift || view.anchor < 0 || view.lines[each.line()].On(view.pickSide))
+			return !each.fold && (each.on(view.pickSide) >= 0 || !view.paired && (!shift || view.anchor < 0))
 		}
 		found := false
 		for _, way := range []int{step, -step} { // back, with nothing further on
@@ -241,9 +241,9 @@ func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 		if !found {
 			return
 		}
-		at := view.rows[to].line()
+		at := view.lineIn(view.rows[to], view.paneOf(view.pickSide))
 		if !shift || view.anchor < 0 {
-			view.pickSide, view.cursor = view.sideOf(at)
+			view.pickSide, view.cursor = view.told(at, view.paneOf(view.pickSide))
 			view.anchor = view.cursor
 			if change := view.changeAt(at); change >= 0 {
 				view.focus = change
@@ -263,8 +263,11 @@ func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 			view.kit.Copy(picked, nil)
 		}
 	case control && key == ebiten.KeyA:
-		if count := view.Lines(); count > 0 {
-			view.pickSide, view.anchor, view.cursor, view.letters = diff.New, 0, count-1, false
+		if !view.paired {
+			view.pickSide = diff.New
+		}
+		if count := len(view.sides[view.pickSide]); count > 0 {
+			view.anchor, view.cursor, view.letters = 0, count-1, false
 			view.picked()
 		}
 	case key == ebiten.KeyA || key == ebiten.KeyC:

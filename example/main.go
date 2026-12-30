@@ -1369,6 +1369,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	tabs.Add(widgets.Tab{Label: "Script", Value: "script", Group: "Garden", Page: example.script})
 	tabs.SetTooltip("script", "How the harvest is counted, as code: click a line to see what it is in, Ctrl+click a name to go to it")
 	example.changed = code.New(kit)
+	example.changed.SetSplit(true)
 	example.changed.SetDiff(diff.Between("harvest.go", harvestBefore, harvestScript), code.DiffOptions{MinFold: 3})
 	example.changed.OnPick = func(first int, last int) {
 		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d", first+1, last+1)
@@ -1377,7 +1378,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d as they were", first+1, last+1)
 	}
 	tabs.Add(widgets.Tab{Label: "Script changes", Value: "script-changes", Group: "Garden", Page: example.changed})
-	tabs.SetTooltip("script-changes", "What was last changed in the script: click a fold to open it")
+	tabs.SetTooltip("script-changes", "What was last changed in the script: click a fold to open it; side by side when the window is wide enough")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }

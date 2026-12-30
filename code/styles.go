@@ -43,6 +43,7 @@ func (view *View) style(kind syntax.Kind, base syntax.Kind) look.Style {
 // the top stays there, and the line picked in sight, if it was.
 func (view *View) rescaled() {
 	shown := view.shownBefore
+	view.fit()
 	if view.cursor >= 0 && len(view.rows) > 0 {
 		row := view.rowOf(view.sides[view.pickSide][view.cursor])
 		if at := float64(row); at >= view.goal && at < view.goal+float64(shown) && !view.rows[row].fold {

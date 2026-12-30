@@ -236,7 +236,7 @@ func TestGoingThroughChanges(t *testing.T) {
 			names = append(names, action.Name)
 		}
 	}
-	assert.Equal(t, []string{"Next change", "Previous change"}, names, "with nothing folded")
+	assert.Equal(t, []string{"Next change", "Previous change", "Side by side, or one column"}, names, "with nothing folded")
 }
 
 func TestGliding(t *testing.T) {

@@ -454,6 +454,7 @@ func TestSideTabsAndCard(t *testing.T) {
 	example.sides.Pick("script-changes")
 	require.NoError(t, example.window.Update())
 	assert.True(t, example.changed.Folded())
+	assert.True(t, example.changed.Split())
 	assert.Equal(t, 1, example.changed.NextChange(1))
 	example.changed.PickOn(diff.Old, 10, 10)
 	assert.Equal(t, "\tsum := 0.0", example.changed.PickedText())

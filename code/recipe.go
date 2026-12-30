@@ -37,6 +37,8 @@ type Options struct {
 	// Select is what a drag selects: "lines", the default, or "text", by
 	// letter.
 	Select Selecting `json:"select,omitempty"`
+	// Split shows a change side by side to begin with, where there is room.
+	Split bool `json:"split,omitempty"`
 	// Styles are kinds of code to show "bold", "italic" or "bold italic", by
 	// name: keyword, string, number, comment, builtin, function, type,
 	// constant, operator, punctuation, tag, attribute, decorator.
@@ -58,7 +60,7 @@ func Recipe() recipe.Kind {
 				return nil, errors.New("show: it is of a diff, which is missing")
 			}
 			shown := &part{View: New(app.Kit), options: options}
-			shown.TabWidth = options.TabWidth
+			shown.TabWidth, shown.split = options.TabWidth, options.Split
 			switch options.Select {
 			case "", ByLine, ByText:
 				shown.Selecting = options.Select

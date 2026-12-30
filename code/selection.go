@@ -75,12 +75,9 @@ func (view *View) textOf(selection Selection) string {
 	return strings.Join(texts, "\n")
 }
 
-// codeLeft is where the code's first column is, scrolled or not.
-func (view *View) codeLeft() float64 { return float64(view.widget.Rect.Min.X) + view.gutter() }
-
-// columnAt is the column at a point, with a part of one.
-func (view *View) columnAt(point stdimage.Point) float64 {
-	return (float64(point.X)-view.codeLeft())/view.letter() + view.left
+// columnAt is the column of a pane at a point, with a part of one.
+func (view *View) columnAt(point stdimage.Point, pane pane) float64 {
+	return (float64(point.X)-pane.left)/view.letter() + view.left
 }
 
 // caretAt is the byte of a text nearest to a column, between two letters.
@@ -112,11 +109,11 @@ func (view *View) byteAt(value string, column float64, part float64) int {
 
 // dragLetters moves the end of the text selected to a point, at a row.
 func (view *View) dragLetters(point stdimage.Point, row int) {
-	rect := view.widget.Rect
+	pane := view.paneOf(view.pickSide)
 	switch {
-	case point.X < int(view.codeLeft()):
+	case point.X < int(pane.left):
 		view.left -= 2
-	case point.X >= rect.Max.X-view.barSize():
+	case float64(point.X) >= view.end(pane):
 		view.left += 2
 	}
 	view.keepInRange()
@@ -129,7 +126,7 @@ func (view *View) dragLetters(point stdimage.Point, row int) {
 	case step > 0 || row < 0:
 		view.cursorAt = 0
 	default:
-		view.cursorAt = view.caretAt(text, view.columnAt(point))
+		view.cursorAt = view.caretAt(text, view.columnAt(point, pane))
 	}
 	view.letters = view.cursor != view.anchor || view.cursorAt != view.anchorAt
 }
