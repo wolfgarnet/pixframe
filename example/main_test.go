@@ -16,6 +16,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/code"
 	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/detail"
@@ -435,6 +436,19 @@ func TestSideTabsAndCard(t *testing.T) {
 	require.NoError(t, example.window.Update())
 	example.script.Pick(12, 12)
 	assert.Equal(t, "Script: func Total", example.status.Left)
+	to, ok := declared("Basket")
+	require.True(t, ok)
+	example.script.OnNavigate(code.Name{Text: "Basket"})
+	mark, _ := example.script.Marked()
+	assert.Equal(t, to, mark, "a name leads to where it is declared")
+	example.scriptBack()
+	_, marked := example.script.Marked()
+	assert.False(t, marked)
+	example.scriptForward()
+	_, marked = example.script.Marked()
+	assert.True(t, marked)
+	example.script.OnMarginClick("scales", 10)
+	assert.Equal(t, "Script: line 11 is from the scales", example.status.Left)
 
 	// Its last change: what is unchanged folded, each side's lines picked.
 	example.sides.Pick("script-changes")

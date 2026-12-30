@@ -46,7 +46,7 @@ func Colours(theme *look.Theme) func(kind syntax.Kind, base syntax.Kind) color.C
 	}
 }
 
-// Palette is the colours of changes and of folds.
+// Palette is the colours of changes, of folds and of names.
 type Palette struct {
 	// Added and Removed are behind lines added and removed, AddedWord and
 	// RemovedWord behind the words changed in them, and AddedSign and
@@ -59,6 +59,10 @@ type Palette struct {
 	RemovedSign color.Color
 	// Fold is behind the row that stands for lines folded.
 	Fold color.Color
+	// Name is over the name the mouse is on, and Mark over the piece marked:
+	// both see-through, as they lie over other colours.
+	Name color.Color
+	Mark color.Color
 }
 
 // PaletteOf is the palette for a theme: green and red mixed into its
@@ -72,6 +76,7 @@ func PaletteOf(theme *look.Theme) Palette {
 		Added: mix(theme.Background, green, line), AddedWord: mix(theme.Background, green, word), AddedSign: green,
 		Removed: mix(theme.Background, red, line), RemovedWord: mix(theme.Background, red, word), RemovedSign: red,
 		Fold: mix(theme.Background, theme.Text, 0.05),
+		Name: through(theme.Text, 0.10), Mark: through(theme.Accent, 0.28),
 	}
 }
 
@@ -84,7 +89,7 @@ func (view *View) palette() Palette {
 	for _, each := range []struct{ to, from *color.Color }{
 		{&palette.Added, &own.Added}, {&palette.AddedWord, &own.AddedWord}, {&palette.AddedSign, &own.AddedSign},
 		{&palette.Removed, &own.Removed}, {&palette.RemovedWord, &own.RemovedWord}, {&palette.RemovedSign, &own.RemovedSign},
-		{&palette.Fold, &own.Fold},
+		{&palette.Fold, &own.Fold}, {&palette.Name, &own.Name}, {&palette.Mark, &own.Mark},
 	} {
 		if *each.from != nil {
 			*each.to = *each.from
@@ -100,6 +105,13 @@ func mix(from color.Color, to color.Color, amount float64) color.Color {
 		return uint8(float64(first)*(1-amount) + float64(second)*amount + 0.5)
 	}
 	return color.NRGBA{R: between(one.R, other.R), G: between(one.G, other.G), B: between(one.B, other.B), A: 0xff}
+}
+
+// through is a colour seen through, by how much of it there is.
+func through(of color.Color, amount float64) color.Color {
+	made := color.NRGBAModel.Convert(of).(color.NRGBA)
+	made.A = uint8(amount*255 + 0.5)
+	return made
 }
 
 func isLight(theme *look.Theme) bool {

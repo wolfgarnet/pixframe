@@ -57,6 +57,7 @@ func (view *View) Render(screen *ebiten.Image) {
 			drawing.matches[place] = append(drawing.matches[place], index)
 		}
 	}
+	run := ""
 	for at := first; at <= last; at++ {
 		y := math.Round(float64(rect.Min.Y) + (float64(at)-view.top)*height)
 		if y >= float64(rect.Max.Y) {
@@ -64,8 +65,10 @@ func (view *View) Render(screen *ebiten.Image) {
 		}
 		if view.rows[at].fold {
 			view.drawFold(drawing, view.rows[at], y)
+			run = ""
 		} else {
 			view.drawRow(drawing, view.rows[at].line(), y)
+			run = view.drawMargin(drawing, view.rows[at].line(), y, run)
 		}
 	}
 	view.downBar.Draw(screen, view.downSpan())
@@ -98,14 +101,46 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 		fill(drawing.inside, drawing.left+(float64(from)-view.left)*drawing.letter, y+drawing.height-height, float64(to-from)*drawing.letter, height, colour)
 	}
 	ink := theme.Dim
-	if view.pickedAt(index) {
-		fill(drawing.canvas, x, y, width, drawing.height, theme.Selection)
+	picked := view.pickedAt(index)
+	if picked {
 		ink = theme.Text
+		if !view.letters {
+			fill(drawing.canvas, x, y, width, drawing.height, theme.Selection)
+		}
 	}
 	if index < len(view.words) {
 		for _, each := range view.words[index] {
 			marked(each.Start, each.End, drawing.height, word)
 		}
+	}
+	if selection, ok := view.Selection(); ok && picked {
+		number := view.places[selection.Side][index]
+		start, end := 0, len(line.Text)
+		if number == selection.First {
+			start = selection.Start
+		}
+		if number == selection.Last {
+			end = selection.End
+		} else { // the line's end is selected too
+			past := float64(view.columns(line.Text)) - view.left
+			fill(drawing.inside, drawing.left+past*drawing.letter, y, drawing.letter, drawing.height, theme.Selection)
+		}
+		marked(start, end, drawing.height, theme.Selection)
+	}
+	side, told := view.sideOf(index)
+	on := func(piece Piece, some bool) bool { return some && piece.Side == side && piece.Line == told }
+	if on(view.mark, view.marked) {
+		if view.mark.Start == view.mark.End {
+			fill(drawing.inside, drawing.left, y, width, drawing.height, drawing.palette.Mark)
+		} else {
+			marked(view.mark.Start, view.mark.End, drawing.height, drawing.palette.Mark)
+		}
+	}
+	if on(view.under, view.isUnder) {
+		marked(view.under.Start, view.under.End, drawing.height, drawing.palette.Name)
+	}
+	if on(view.lead, view.leads) {
+		marked(view.lead.Start, view.lead.End, math.Max(1, math.Round(view.kit.Factor())), theme.Accent)
 	}
 	for _, which := range drawing.matches[index] {
 		found := view.matches[which]
@@ -117,7 +152,7 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 	number := func(value int, end float64) {
 		if value > 0 {
 			written := itoa(value)
-			view.draw(drawing.canvas, written, x+(end-float64(len(written)))*drawing.letter, y, ink)
+			view.draw(drawing.canvas, written, x+view.marginWidth()+(end-float64(len(written)))*drawing.letter, y, ink)
 		}
 	}
 	digits := float64(view.digits())
@@ -147,12 +182,12 @@ func (view *View) pickedAt(index int) bool {
 func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64) {
 	value, letter := view.lines[line].Text, view.letter()
 	column, done := 0, 0
-	piece := func(end int, colour color.Color) {
+	piece := func(end int, kind syntax.Kind, base syntax.Kind) {
 		if end <= done {
 			return
 		}
 		shown, width := expand(value[done:end], column, view.tab())
-		view.draw(target, shown, x+float64(column)*letter, y, colour)
+		view.drawIn(target, view.styledFace(view.style(kind, base)), shown, x+float64(column)*letter, y, view.colour(kind, base))
 		column, done = column+width, end
 	}
 	if line < len(view.spans) {
@@ -160,11 +195,11 @@ func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64)
 			if span.End > len(value) {
 				break
 			}
-			piece(span.Start, view.colour(syntax.Plain, syntax.Plain))
-			piece(span.End, view.colour(span.Kind, span.Base))
+			piece(span.Start, syntax.Plain, syntax.Plain)
+			piece(span.End, span.Kind, span.Base)
 		}
 	}
-	piece(len(value), view.colour(syntax.Plain, syntax.Plain))
+	piece(len(value), syntax.Plain, syntax.Plain)
 }
 
 // expand is a text with its tabs as spaces, begun at a column, and its
@@ -199,6 +234,10 @@ func (view *View) colour(kind syntax.Kind, base syntax.Kind) color.Color {
 }
 
 func (view *View) draw(target *ebiten.Image, value string, x float64, y float64, colour color.Color) {
+	view.drawIn(target, view.face(), value, x, y, colour)
+}
+
+func (view *View) drawIn(target *ebiten.Image, face text.Face, value string, x float64, y float64, colour color.Color) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
@@ -206,5 +245,5 @@ func (view *View) draw(target *ebiten.Image, value string, x float64, y float64,
 	options := &text.DrawOptions{}
 	options.GeoM.Translate(x, y+math.Floor((view.lineHeight()-metrics.HAscent-metrics.HDescent)/2))
 	options.ColorScale.ScaleWithColor(colour)
-	text.Draw(target, value, view.face(), options)
+	text.Draw(target, value, face, options)
 }

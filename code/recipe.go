@@ -11,7 +11,9 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/diff"
+	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/recipe"
+	"github.com/wolfgarnet/pixframe/syntax"
 )
 
 // Kind is the view's kind's name in a recipe.
@@ -32,6 +34,13 @@ type Options struct {
 	Show string `json:"show,omitempty"`
 	// TabWidth is the columns between tab stops; 4 by default.
 	TabWidth int `json:"tabWidth,omitempty"`
+	// Select is what a drag selects: "lines", the default, or "text", by
+	// letter.
+	Select Selecting `json:"select,omitempty"`
+	// Styles are kinds of code to show "bold", "italic" or "bold italic", by
+	// name: keyword, string, number, comment, builtin, function, type,
+	// constant, operator, punctuation, tag, attribute, decorator.
+	Styles map[string]string `json:"styles,omitempty"`
 }
 
 // Recipe is the view's kind: its options are Options, as JSON. It keeps its
@@ -50,6 +59,15 @@ func Recipe() recipe.Kind {
 			}
 			shown := &part{View: New(app.Kit), options: options}
 			shown.TabWidth = options.TabWidth
+			switch options.Select {
+			case "", ByLine, ByText:
+				shown.Selecting = options.Select
+			default:
+				return nil, fmt.Errorf("select: %q is neither lines nor text", options.Select)
+			}
+			if err := shown.setStyles(options.Styles); err != nil {
+				return nil, err
+			}
 			if err := shown.read(); err != nil {
 				return nil, err
 			}
@@ -61,6 +79,39 @@ func Recipe() recipe.Kind {
 type part struct {
 	*View
 	options Options
+}
+
+// kindNames are the kinds of code as options name them.
+var kindNames = map[string]syntax.Kind{
+	"keyword": syntax.Keyword, "string": syntax.String, "number": syntax.Number, "comment": syntax.Comment,
+	"builtin": syntax.Builtin, "function": syntax.Function, "type": syntax.Type, "constant": syntax.Constant,
+	"operator": syntax.Operator, "punctuation": syntax.Punctuation, "tag": syntax.Tag,
+	"attribute": syntax.Attribute, "decorator": syntax.Decorator,
+}
+
+func (shown *part) setStyles(written map[string]string) error {
+	if len(written) == 0 {
+		return nil
+	}
+	styles := map[syntax.Kind]look.Style{}
+	for name, value := range written {
+		kind, ok := kindNames[name]
+		if !ok {
+			return fmt.Errorf("styles: %q is no kind of code", name)
+		}
+		style, err := look.ParseStyle(value)
+		if err != nil {
+			return fmt.Errorf("styles: %s: %w", name, err)
+		}
+		styles[kind] = style
+	}
+	shown.Style = func(kind syntax.Kind, base syntax.Kind) look.Style {
+		if style, ok := styles[kind]; ok {
+			return style
+		}
+		return styles[base]
+	}
+	return nil
 }
 
 func (shown *part) Widget() widget.PreferredSizeLocateableWidget { return shown.View }

@@ -1899,6 +1899,11 @@ nothing.
 - **Lines** are picked by a press and a drag, shift going on from where it
   began, or by `Pick(first, last)`; `Picked`, `PickedText` and `OnPick`
   tell which, 0-based, the last included. `Reveal` scrolls to one.
+- **Text by letter:** with `Selecting = code.ByText` a drag selects letters,
+  and `Selection` tells which; `SelectText` selects some. A press alone still
+  picks its line, and shift, or a drag along the numbers, whole lines.
+  `Picked` and `OnPick` tell of the lines touched, `PickedText` and Ctrl+C
+  give the text.
 - **A right press** picks its line and calls `OnMenu(line, point)`, for the
   app's own menu.
 - **Finding:** `Find(text)` marks and counts, `Next(1)` and `Next(-1)` go to
@@ -1909,12 +1914,31 @@ nothing.
   what floats over it.
 - **Colours** are a set for light pages or for dark, told by the theme's
   background; `Colour` sets an app's own.
+- **Names:** the one under the mouse is tinted. With `OnNavigate(name)` set,
+  Ctrl+click tells of it: its text, line, bytes and side, and whether shift is
+  held. `OnHover(name)` is asked first, once for each, whether it leads
+  somewhere, and from which byte to which: that is underlined. `Mark(piece)`
+  scrolls to where one leads and highlights it until the next press.
+- **Back and forward:** `Place()` is where the reader is and `Restore(place)`
+  goes back there; it says false for a place in another file, which the app
+  shows first. `code.Trail[code.Place]` keeps them as a browser does: `Push`
+  before a jump, then `Back` and `Forward`. `OnBack` and `OnForward` are the
+  mouse's buttons.
+- **A margin** left of the numbers, as for who changed what:
+  `SetMargin(&code.Margin{Lines: …})`, once the text is set. Lines after each
+  other with the same `Key` are a run, whose text shows once. `OnMarginHover`
+  and `OnMarginClick` tell of a run.
+- **Bold and italic:** `Style` gives a kind of code's `look.Style`. They are Go
+  Mono's, so letters of another width stay plain.
+- **Zoom:** build it with a `widgets.Zoom`'s kit. The line at the top stays
+  there, and the one picked in sight.
 - **Scrolling** glides, by parts of a row. A text just set is at its place at
   once.
 - **State:** `State()` is where the reader is and the folds they opened, plain
   data; `SetState` puts them back once the text is set.
 - In a recipe: the kind `github.com/wolfgarnet/pixframe/code`; `code.Of(part)`.
-  Its options are one of these, each with `"tabWidth": 4` if wanted:
+  Its options are one of these, each with `"tabWidth": 4`, `"select": "text"`
+  and `"styles": {"keyword": "bold", "comment": "italic"}` if wanted:
   - `{"file": "~/main.go"}`, a file;
   - `{"file": "~/main.go", "before": "~/main.old.go"}`, what changed in it;
   - `{"diff": "~/work.diff", "show": "cmd/main.go"}`, a file of a diff, the
@@ -1942,7 +1966,8 @@ changed in them stronger, both sides' numbers, and unchanged code folded.
 - **Going through them:** `NextChange(1)` and `NextChange(-1)` say which they
   went to; `Changes`, `Change` and `GoToChange`. `Actions()` has these and the
   folds, for a menu.
-- **Colours** are mixed from the theme; `Palette` gives an app's own, those
+- **Colours,** and those of names and marks, are mixed from the theme;
+  `Palette` gives an app's own, those
   left out staying the theme's.
 
 **Code coloured, and its units** (`syntax`, `syntax/units`), without a

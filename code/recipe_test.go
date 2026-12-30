@@ -100,3 +100,5 @@ func TestTheKind(t *testing.T) {
 	assert.NotPanics(t, func() { shown.Actions()[0].Run() }, "what is shown stays")
 	assert.Equal(t, 3, shown.Lines())
 }
+
+func writeFile(path string, text string) error { return os.WriteFile(path, []byte(text), 0o600) }

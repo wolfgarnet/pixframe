@@ -4,6 +4,7 @@ import (
 	stdimage "image"
 	"math"
 
+	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -33,13 +34,26 @@ func (view *View) Update(update *widget.UpdateObject) {
 	view.widget.Update(update)
 	point := stdimage.Pt(ebiten.CursorPosition())
 	pressed := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
-	view.pointer(point, pressed, ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), ebiten.IsKeyPressed(ebiten.KeyShift))
+	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
+	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
+	if pressed && control && view.Follow(point, shift) {
+		view.active, pressed = true, false
+	}
+	view.pointer(point, pressed, ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), shift)
+	if view.Hover(point, control, shift) {
+		input.SetCursorShape(input.CURSOR_POINTER) // each tick: the window puts it back
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) && view.OnBack != nil && view.over(point) {
+		view.OnBack()
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButton4) && view.OnForward != nil && view.over(point) {
+		view.OnForward()
+	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
 		view.Menu(point)
 	}
-	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
 	if across, down := ebiten.Wheel(); (across != 0 || down != 0) && view.over(point) && !control {
-		if ebiten.IsKeyPressed(ebiten.KeyShift) {
+		if shift {
 			across, down = down, 0
 		}
 		view.scrollBy(-3*down, -4*across)
@@ -51,7 +65,7 @@ func (view *View) Update(update *widget.UpdateObject) {
 	for _, key := range keys {
 		held := inpututil.KeyPressDuration(key)
 		if held == 1 || held >= repeatDelay && (held-repeatDelay)%repeatEvery == 0 {
-			view.Key(key, ebiten.IsKeyPressed(ebiten.KeyShift), control)
+			view.Key(key, shift, control)
 		}
 	}
 }
@@ -112,6 +126,11 @@ func (view *View) Press(point stdimage.Point, extend bool) {
 		view.keepInRange()
 		return
 	}
+	if line, beside, ok := view.marginAt(point); ok && view.OnMarginClick != nil {
+		view.OnMarginClick(beside.Key, line)
+		return
+	}
+	view.marked = false
 	side, line, ok := view.LineOn(point)
 	if !ok {
 		if at := view.rowAt(point.Y); point.In(view.widget.Rect) && at >= 0 && at < len(view.rows) {
@@ -128,7 +147,11 @@ func (view *View) Press(point stdimage.Point, extend bool) {
 	} else {
 		line = view.places[view.pickSide][view.sides[side][line]]
 	}
-	view.cursor = line
+	view.cursor, view.letters = line, false
+	view.byLetter = view.Selecting == ByText && !extend && point.X >= int(view.codeLeft())
+	if view.byLetter {
+		view.anchorAt = view.caretAt(view.lines[view.sides[side][line]].Text, view.columnAt(point))
+	}
 	view.dragging = true
 	view.scrollTo(view.top, true) // else the lines glide on under the mouse
 }
@@ -144,21 +167,30 @@ func (view *View) Drag(point stdimage.Point) {
 		view.scrollTo(view.top+1, true)
 	}
 	inside := min(max(point.Y, rect.Min.Y), rect.Max.Y-view.barSize()-1)
+	if view.byLetter {
+		view.dragLetters(point, view.rowAt(inside))
+		return
+	}
 	view.pickTo(view.rowAt(inside))
 }
 
 // pickTo moves the end of what is picked to a row, or the nearest before it,
-// else after, that has a line of the side picked.
-func (view *View) pickTo(at int) {
+// else after, that has a line of the side picked. It says which way that was:
+// -1, 1, or 0 for the row itself.
+func (view *View) pickTo(at int) int {
 	at = min(max(at, 0), len(view.rows)-1)
 	for _, step := range []int{-1, 1} {
 		for row := at; row >= 0 && row < len(view.rows); row += step {
 			if each := view.rows[row]; !each.fold && view.lines[each.line()].On(view.pickSide) {
 				view.cursor = view.places[view.pickSide][each.line()]
-				return
+				if row == at {
+					return 0
+				}
+				return step
 			}
 		}
 	}
+	return 0
 }
 
 // Menu is a right press at a point.
@@ -168,7 +200,7 @@ func (view *View) Menu(point stdimage.Point) {
 		return
 	}
 	if on, first, last, some := view.PickedOn(); !some || on != side || line < first || line > last {
-		view.pickSide, view.anchor, view.cursor = side, line, line
+		view.pickSide, view.anchor, view.cursor, view.letters = side, line, line, false
 		view.picked()
 	}
 	if side == diff.New {
@@ -186,7 +218,7 @@ func (view *View) scrollBy(rows float64, columns float64) {
 
 // Key acts on a key: the arrows, Page Up and Down, Home and End move the line
 // picked, or with shift pick on; ← → scroll across; Control with C copies
-// the lines picked, with A picks all. It says whether the key was one.
+// what is selected or picked, with A picks all. It says whether the key was one.
 func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 	if len(view.rows) == 0 {
 		return false
@@ -217,7 +249,7 @@ func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 				view.focus = change
 			}
 		}
-		view.cursor = view.places[view.pickSide][at]
+		view.cursor, view.letters = view.places[view.pickSide][at], false
 		view.scrollTo(max(min(view.goal, float64(to)), float64(to-view.shownRows()+1)), false)
 		view.picked()
 	}
@@ -232,7 +264,7 @@ func (view *View) Key(key ebiten.Key, shift bool, control bool) bool {
 		}
 	case control && key == ebiten.KeyA:
 		if count := view.Lines(); count > 0 {
-			view.pickSide, view.anchor, view.cursor = diff.New, 0, count-1
+			view.pickSide, view.anchor, view.cursor, view.letters = diff.New, 0, count-1, false
 			view.picked()
 		}
 	case key == ebiten.KeyA || key == ebiten.KeyC:

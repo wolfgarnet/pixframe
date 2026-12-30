@@ -19,21 +19,13 @@ import (
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/diff"
+	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/syntax"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // DefaultTabWidth is the columns between tab stops unless told otherwise.
 const DefaultTabWidth = 4
-
-// Match is a place where what is looked for was found: bytes of a line of a
-// side. A line on both is told by the new one.
-type Match struct {
-	Side  diff.Side
-	Line  int
-	Start int
-	End   int
-}
 
 // View shows a source. Make it with New, place it, and register it.
 type View struct {
@@ -51,6 +43,25 @@ type View struct {
 	// unless it is among those picked already. It isn't told of a line that
 	// is no more.
 	OnMenu func(line int, point stdimage.Point)
+	// OnNavigate is told of a press with Control on a name. OnHover is asked
+	// first, while Control is held over one, whether it leads somewhere, and
+	// from which byte to before which: it is underlined then. When nil every
+	// name does.
+	OnNavigate func(name Name)
+	OnHover    func(name Name) (start int, end int, leads bool)
+	// OnBack and OnForward are told of the mouse's buttons for them.
+	OnBack    func()
+	OnForward func()
+	// OnMarginHover is told of the run of the margin the mouse is on, by its
+	// key, and of "" when it leaves; OnMarginClick of a press on one, and
+	// the line it was on.
+	OnMarginHover func(key string)
+	OnMarginClick func(key string, line int)
+	// Style is a kind of code's style, bold or italic, asked when drawn;
+	// plain when nil.
+	Style func(kind syntax.Kind, base syntax.Kind) look.Style
+	// Selecting is what a drag selects: ByLine when empty.
+	Selecting Selecting
 	// Keys says whether the keys are the view's now; when nil they are
 	// after a press in it, until one elsewhere.
 	Keys func() bool
@@ -103,6 +114,35 @@ type View struct {
 	pickSide diff.Side
 	anchor   int
 	cursor   int
+	// letters says text is selected by letter, from byte anchorAt of the
+	// anchor's line to cursorAt of the cursor's; byLetter that the drag
+	// going on selects so.
+	letters  bool
+	byLetter bool
+	anchorAt int
+	cursorAt int
+
+	// under is the name the mouse is on, when isUnder. asked is the one last
+	// asked about, and lead what of it leads somewhere, when leads.
+	under   Piece
+	isUnder bool
+	asked   Name
+	lead    Piece
+	leads   bool
+	// mark is the piece highlighted, when marked.
+	mark   Piece
+	marked bool
+
+	margin        *Margin
+	marginLetters int
+	// marginRun is the run of the margin the mouse is on.
+	marginRun string
+
+	// styled are the faces of the styles, at styledSize.
+	styled     map[look.Style]text.Face
+	styledSize float64
+	// shownBefore is the rows that fitted when last laid out.
+	shownBefore int
 
 	query   string
 	matches []Match
@@ -117,8 +157,10 @@ type View struct {
 
 // New makes an empty view.
 func New(kit widgets.Kit) *View {
-	return &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1,
+	view := &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1,
 		downBar: kit.Bar(true), acrossBar: kit.Bar(false)}
+	widgets.Keep(kit, view, func(view *View, _ float64) { view.rescaled() })
+	return view
 }
 
 // SetText shows a source, from its top. name is the file's, which says how
@@ -160,7 +202,9 @@ func (view *View) show(lines []diff.Line) {
 	view.layRows()
 	view.top, view.goal, view.left, view.fresh = 0, 0, 0, true
 	view.anchor, view.cursor, view.pickSide = -1, -1, diff.New
-	view.dragging = false
+	view.dragging, view.letters = false, false
+	view.isUnder, view.leads, view.asked, view.marked = false, false, Name{}, false
+	view.SetMargin(nil)
 	view.Find(view.query)
 }
 
@@ -200,8 +244,11 @@ func (view *View) PickedOn() (side diff.Side, first int, last int, ok bool) {
 	return view.pickSide, min(view.anchor, view.cursor), max(view.anchor, view.cursor), true
 }
 
-// PickedText is the lines picked, as written.
+// PickedText is the text selected, or the lines picked, as written.
 func (view *View) PickedText() string {
+	if selection, ok := view.Selection(); ok {
+		return view.textOf(selection)
+	}
 	side, first, last, ok := view.PickedOn()
 	if !ok {
 		return ""
@@ -223,13 +270,13 @@ func (view *View) PickOn(side diff.Side, first int, last int) {
 		return
 	}
 	view.pickSide = side
-	view.anchor, view.cursor = view.within(first), view.within(last)
+	view.anchor, view.cursor, view.letters = view.within(first), view.within(last), false
 	view.RevealOn(side, view.anchor)
 	view.picked()
 }
 
 // Unpick picks none.
-func (view *View) Unpick() { view.anchor, view.cursor = -1, -1 }
+func (view *View) Unpick() { view.anchor, view.cursor, view.letters = -1, -1, false }
 
 // within is the line nearest to one asked for, on the side picked.
 func (view *View) within(line int) int {
@@ -316,11 +363,7 @@ func (view *View) Next(direction int) int {
 	found := view.matches[view.match]
 	at := view.place(found)
 	view.reveal(at)
-	start, end := view.column(at, found.Start), view.column(at, found.End)
-	if room := view.shownColumns(); float64(start) < view.left || float64(end) > view.left+room {
-		view.left = float64(start) - room/3
-		view.keepInRange()
-	}
+	view.revealAcross(at, found.Start, found.End)
 	return view.match + 1
 }
 
@@ -391,13 +434,13 @@ func (view *View) digits() int {
 	return max(3, len(itoa(max(len(view.sides[diff.New]), len(view.sides[diff.Old])))))
 }
 
-// gutter is the width of what is left of the code: the line numbers, and of
-// a change both sides' and a sign.
+// gutter is the width of what is left of the code: the margin, the line
+// numbers, and of a change both sides' and a sign.
 func (view *View) gutter() float64 {
 	if view.changed {
-		return float64(2*view.digits()+6) * view.letter()
+		return view.marginWidth() + float64(2*view.digits()+6)*view.letter()
 	}
-	return float64(view.digits()+3) * view.letter()
+	return view.marginWidth() + float64(view.digits()+3)*view.letter()
 }
 
 // shownRows is how many whole rows fit, shownColumns how many columns.
@@ -410,7 +453,8 @@ func (view *View) shownColumns() float64 {
 }
 
 func (view *View) keepInRange() {
-	most := float64(max(0, len(view.rows)-view.shownRows()))
+	view.shownBefore = view.shownRows()
+	most := float64(max(0, len(view.rows)-view.shownBefore))
 	view.goal = min(max(view.goal, 0), most)
 	view.top = min(max(view.top, 0), most)
 	view.left = min(max(view.left, 0), max(0, float64(view.widest)+2-view.shownColumns()))

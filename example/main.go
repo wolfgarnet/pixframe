@@ -59,6 +59,7 @@ import (
 	"github.com/wolfgarnet/pixframe/sequence/mermaid"
 	"github.com/wolfgarnet/pixframe/sheet"
 	"github.com/wolfgarnet/pixframe/status"
+	"github.com/wolfgarnet/pixframe/syntax"
 	"github.com/wolfgarnet/pixframe/syntax/units"
 	"github.com/wolfgarnet/pixframe/table"
 	"github.com/wolfgarnet/pixframe/textedit/editor"
@@ -140,6 +141,9 @@ type example struct {
 	harvest *document.Document
 	// script is how the garden counts its harvest, as code to read.
 	script *code.View
+	// scriptZoom zooms it, and trail is where its reader has been.
+	scriptZoom *widgets.Zoom
+	trail      code.Trail[code.Place]
 	// changed is what the script's last change did.
 	changed *code.View
 	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
@@ -923,6 +927,10 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
 			menu.Action(pixframe.Action{Name: "Browse an image", Run: example.browseImage}),
 			{Name: "Image", Items: imageItems(example.images.Actions())},
+			{Name: "Script", Items: imageItems([]pixframe.Action{
+				{Name: "Back", Run: example.scriptBack, Applies: func() bool { back, _ := example.trail.Ways(); return back }},
+				{Name: "Forward", Run: example.scriptForward, Applies: func() bool { _, forward := example.trail.Ways(); return forward }},
+			})},
 			{Name: "Script changes", Items: imageItems(example.changed.Actions())},
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
@@ -1352,15 +1360,14 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.harvest.SetText(harvestReport)
 	tabs.Add(widgets.Tab{Label: "Harvest", Value: "harvest", Group: "Garden", Page: example.harvest})
 	tabs.SetTooltip("harvest", "The season's harvest, a report with charts in Mermaid")
-	example.script = code.New(kit)
-	example.script.SetText("harvest.go", harvestScript)
+	example.makeScript(kit)
 	example.script.OnPick = func(first int, _ int) {
 		if unit, ok := units.Enclosing("harvest.go", harvestScript, first, code.DefaultTabWidth); ok {
 			example.status.Left = "Script: " + unit.Name
 		}
 	}
 	tabs.Add(widgets.Tab{Label: "Script", Value: "script", Group: "Garden", Page: example.script})
-	tabs.SetTooltip("script", "How the harvest is counted, as code: click a line to see what it is in")
+	tabs.SetTooltip("script", "How the harvest is counted, as code: click a line to see what it is in, Ctrl+click a name to go to it")
 	example.changed = code.New(kit)
 	example.changed.SetDiff(diff.Between("harvest.go", harvestBefore, harvestScript), code.DiffOptions{MinFold: 3})
 	example.changed.OnPick = func(first int, last int) {
@@ -1419,7 +1426,78 @@ func (example *example) newZoom(kit widgets.Kit, name string) *widgets.Zoom {
 	return zoom
 }
 
-// zoomTabs zooms the tab under the mouse: Notes or Harvest, the other
+// makeScript is the script to read: text selected by letter, who wrote what
+// beside it, and names that lead to where they are declared.
+func (example *example) makeScript(kit widgets.Kit) {
+	example.scriptZoom = example.newZoom(kit, "Script")
+	script := code.New(example.scriptZoom.Kit())
+	example.script = script
+	example.scriptZoom.Part(script)
+	script.SetText("harvest.go", harvestScript)
+	script.Selecting = code.ByText
+	script.Style = func(kind syntax.Kind, _ syntax.Kind) look.Style {
+		switch kind {
+		case syntax.Keyword:
+			return look.Bold
+		case syntax.Comment:
+			return look.Italic
+		}
+		return 0
+	}
+	beside := make([]code.MarginLine, script.Lines())
+	for line := range beside {
+		beside[line] = code.MarginLine{Text: "May, the orchard", Key: "orchard", Dim: true}
+		if line >= 9 {
+			beside[line] = code.MarginLine{Text: "June, the scales", Key: "scales"}
+		}
+	}
+	script.SetMargin(&code.Margin{Lines: beside})
+	script.OnMarginClick = func(key string, line int) {
+		example.status.Left = fmt.Sprintf("Script: line %d is from the %s", line+1, key)
+	}
+	script.OnHover = func(name code.Name) (int, int, bool) {
+		_, ok := declared(name.Text)
+		return name.Start, name.End, ok
+	}
+	script.OnNavigate = func(name code.Name) {
+		if to, ok := declared(name.Text); ok {
+			example.trail.Push(script.Place())
+			script.Mark(to)
+		}
+	}
+	script.OnBack, script.OnForward = example.scriptBack, example.scriptForward
+}
+
+func (example *example) scriptBack() {
+	if place, ok := example.trail.Back(example.script.Place()); ok {
+		example.script.Restore(place)
+	}
+}
+
+func (example *example) scriptForward() {
+	if place, ok := example.trail.Forward(example.script.Place()); ok {
+		example.script.Restore(place)
+	}
+}
+
+// declared is where the script declares a name.
+func declared(name string) (code.Piece, bool) {
+	unit, ok := units.FindGoSymbol(harvestScript, name)
+	if !ok {
+		return code.Piece{}, false
+	}
+	lines := strings.Split(harvestScript, "\n")
+	for line := unit.First; line <= unit.Last; line++ {
+		for _, word := range []string{"func ", "type "} {
+			if strings.HasPrefix(lines[line], word+name) {
+				return code.Piece{Line: line, Start: len(word), End: len(word) + len(name)}, true
+			}
+		}
+	}
+	return code.Piece{}, false
+}
+
+// zoomTabs zooms the tab under the mouse: Notes, Script or Harvest, the other
 // tabs staying as they are. Over a diagram in the harvest, Ctrl+wheel
 // is the diagram's.
 func (example *example) zoomTabs() {
@@ -1428,6 +1506,9 @@ func (example *example) zoomTabs() {
 	case example.sides.Value() == "notes" && point.In(example.notesPage.GetWidget().Rect):
 		example.notesZoom.Keys()
 		example.notesZoom.Wheel()
+	case example.sides.Value() == "script" && point.In(example.script.GetWidget().Rect):
+		example.scriptZoom.Keys()
+		example.scriptZoom.Wheel()
 	case example.sides.Value() == "harvest" && point.In(example.harvest.GetWidget().Rect):
 		example.harvestZoom.Keys()
 		if !example.harvest.DiagramAt(point) {

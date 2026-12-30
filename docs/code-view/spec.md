@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 3 done. Phases 4 to 9 planned.
+**Status:** phases 1 to 4 done. Phases 5 to 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -122,7 +122,7 @@ the example, the guide. See "As built" below.
     for the kinds of code, as productmanager may use it.
   - Not planned: a line picked, found or revealed opens the fold it is in.
 
-### [ ] Phase 4: reading and finding one's way
+### [x] Phase 4: reading and finding one's way
 - **Text selected by letter**, beside lines picked: `select` is `lines`, the
   default, or `text`. A selection keeps to one side.
 - **Names:** the one under the mouse tinted; `OnHover` asks the app whether it
@@ -132,6 +132,22 @@ the example, the guide. See "As built" below.
   across files.
 - **A margin** beside the code, its lines in runs, as for blame.
 - **Bold and italic** kinds, and a size that follows `widgets.Zoom`.
+- **Built:**
+  - `Selecting` is `ByLine` or `ByText`. By text, a press alone picks its line
+    and shift+click whole lines from it, as codegrasp does; so does a drag
+    along the numbers. `Picked` is the lines touched. Folded lines in a
+    selection are copied too, and lines of the other side are not: codegrasp's
+    one column copies both sides and leaves folds out.
+  - `OnHover` is asked once for each name, not each column, and may answer
+    with a wider or narrower piece. Names of removed lines are told of too,
+    with their side: the app says that they lead nowhere.
+  - `Place` has the file's name; `Trail` is generic, so codegrasp's stops can
+    hold its review too. The mouse's buttons are `OnBack` and `OnForward`.
+  - The margin goes when another text is shown, so codegrasp sets it after.
+  - `Style` is a func; recipes have `styles`, plain data, for it. A margin has
+    no recipe option yet: it would need a source, and nothing asks for it.
+  - Not planned: a tab under the mouse is no name, over all its width;
+    codegrasp takes the name after it.
 
 ### [ ] Phase 5: side by side
 - The two sides in panes, falling back to one column where the width or the
