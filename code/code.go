@@ -205,6 +205,14 @@ func New(kit widgets.Kit) *View {
 	return view
 }
 
+// SetNotice shows no text of a file but why there is none, in its place, as
+// for one that is too large.
+func (view *View) SetNotice(name string, notice string) {
+	view.name, view.source, view.changed, view.notice = name, "", false, notice
+	view.spans = nil
+	view.show(nil)
+}
+
 // SetText shows a source, from its top. name is the file's, which says how
 // it is coloured; one too large, or of no language known, is plain.
 func (view *View) SetText(name string, source string) {

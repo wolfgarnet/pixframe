@@ -85,7 +85,8 @@ diff/          changes to text as data: a unified diff read, or worked out
 code/          source code to read, and changes to it: coloured, numbered,
                lines or letters picked, text found, names followed, a
                margin, what is unchanged folded, side by side,
-               notes under lines, room for an app's own drawing
+               notes under lines, room for an app's own drawing;
+               browser/, a tree of files beside it, or that alone
 textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the
@@ -99,7 +100,7 @@ recipe/        apps made from parts by a JSON recipe: the format, kinds,
                builtin/ lists pixframe's own kinds
 cmd/pixframe/  the tool: runs, checks, builds and describes recipes
 recipes/       apps made from recipes alone: images/, the image browser;
-               code/, one file to read;
+               code/, the code in a folder;
                notes/, notes beside their preview; plan/, a job's steps
                as a graph; system/, processes, disks and load from the
                machine's commands

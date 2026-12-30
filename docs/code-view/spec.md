@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 7 done. Phases 8 and 9 planned.
+**Status:** phases 1 to 8 done. Phase 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -217,7 +217,7 @@ the example, the guide. See "As built" below.
   pass; any dropped is listed in the report with why. The user compares the
   two by eye: unified, split, browsing, blame, threads, every built-in theme.
 
-### [ ] Phase 8: files beside the code
+### [x] Phase 8: files beside the code
 - **`code/browser/`**, a part with a recipe kind: a tree of files beside the
   view. Changed files carry a sign: added, changed, gone.
   - **The app gives the list and the reader,** so what is ignored, too many or
@@ -225,7 +225,8 @@ the example, the guide. See "As built" below.
     file's place. A folder or an `fs.FS` is for recipes and simple apps.
   - Files open into their functions and types, as productmanager's do.
   - The file shown and the folders open are its `State`, with the view's.
-- codegrasp's browse tree and productmanager's Code page move to it.
+- codegrasp's browse tree and No Rocks' (productmanager's, until it was
+  renamed on 2026-12-30) Code page move to it.
   codegrasp's history, marks and outline panes stay its own, in the tree's
   place when on show.
 - `recipes/code` becomes a folder to browse.
@@ -320,6 +321,26 @@ None block phase 8.
   - a file only read has no room for checkboxes, so it begins further left;
   - a scrollbar across is at the bottom;
   - a file with no changes, as one browsed, has one column of numbers.
+
+## As built: phase 8
+- **Two parts in `code/browser`:** `Files`, the tree alone, and `Browser`, that
+  with the view beside it. codegrasp takes the first, as its view is a layer in
+  a place of its own; No Rocks takes both.
+- **A diff is a source too,** beside a folder: phase 9 needs it, and the signs
+  of what changed can be tried in a recipe.
+- **Back and forward** between files are the browser's.
+- **The tree gained** `PressOpens` and `Settle`, and takes the mouse while a
+  text box has the keys, as the code view does. The view gained `SetNotice`,
+  and `units` `Outlines`.
+- **codegrasp's list of changed files stays,** as decided: it groups by package
+  and by what the changes do.
+- **Different in codegrasp:** the tree has its own head and foot, and
+  "generated" stands beside a name in full. A file doesn't open into its
+  functions there: its outline pane does that.
+- **Different in No Rocks:** a folder that only holds another is one row with
+  it, names sort with case aside, why a file can't be shown is in its place
+  and not in the header, and the mouse's back and forward go between files.
+- `recipes/code` asks for a folder the first time, and keeps it.
 
 ## Revision history
 - v1: phase 1, `code` as a small view beside codegrasp's own.

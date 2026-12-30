@@ -386,3 +386,19 @@ func TestSetColumnsKeepsWhatIsByName(t *testing.T) {
 	assert.Equal(t, 12, width)
 	assert.Len(t, shown.Columns(), 3)
 }
+
+func TestAPressOpensAFolder(t *testing.T) {
+	tree := testTree(t)
+	name := stdimage.Pt(150, int(1.5*tree.lineHeight()))
+	tree.Pointer(name, true, false)
+	assert.False(t, tree.Opened(tree.Rows()[0]), "only its arrow, unless told")
+	tree.PressOpens = true
+	tree.Rows()[0].Folder = true
+	tree.Pointer(name, true, false)
+	assert.True(t, tree.Opened(tree.Rows()[0]))
+	tree.Pointer(name, true, false)
+	assert.False(t, tree.Opened(tree.Rows()[0]), "and again, however soon")
+	tree.Rows()[0].Folder = false
+	tree.Pointer(name, true, false)
+	assert.False(t, tree.Opened(tree.Rows()[0]), "what opens but is no folder keeps to its arrow")
+}

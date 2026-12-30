@@ -1076,13 +1076,14 @@ depth after an arrow.
   added, changed or deleted.
 - **Folding:** `Open(row, open)` (it opens what the row is under too),
   `Opened`, `OpenAll(row)` (nil for all, making lazy rows), `FoldAll`.
+  `PressOpens` has a press anywhere on a `Folder` do it.
 - **Sort and filter:** `SortBy(column, descending)` sorts siblings among
   themselves; `FoldersFirst` puts rows that open first. `SetFilter`
   keeps the rows whose cells contain the text (`*` matches any) and the
   rows above them, shown open without changing what the user opened.
   Only rows made are looked in.
 - **The cursor:** `Cursor()`, `SetCursor(row)` (opening what it is
-  under), `OnCursor(row)` when it moves, `OnActivate(row)` on Enter or a
+  under), `OnCursor(row)` when it moves, but not to where `Settle()` left it, `OnActivate(row)` on Enter or a
   double click; unset, they open and fold. `Path(row)` is its keys from
   the root (`Row.Key`, else its first cell), `Find(path)` the row at one.
 - **Context:** `OnContext(row, point)` is called on a right press on a
@@ -1896,6 +1897,7 @@ is empty, and made when saved) into an editor that fills its place
 `SetText(name, source)` shows a file, coloured by its name, its lines
 numbered; `SetDiff(file, options)` a change to one, see below. It changes
 nothing.
+- **None to show:** `SetNotice(name, why)` puts why in the text's place.
 - **Lines** are picked by a press and a drag, shift going on from where it
   began, or by `Pick(first, last)`; `Picked`, `PickedText` and `OnPick`
   tell which, 0-based, the last included. `Reveal` scrolls to one.
@@ -1949,7 +1951,42 @@ nothing.
   A change can begin side by side with `"split": true`; the reader's own
   choice is kept in the state.
 
-  `recipes/code` is an app of it alone.
+**Files beside code** (`code/browser`): a tree of files, and the code of the
+one picked beside it. `browser.New(kit, browser.Layout{})`, place its
+`Container`, `Register(window)` it, then `Open(source)`.
+- **A `Source`** lists the files (`List`, on a goroutine of its own, as it can
+  take a while) and reads one (`Read`). What is left out, too large or kept
+  from being read is its own to say: an error of `Read` is shown in the file's
+  place, and `Unread` and `Problem` tell of one. `browser.Folder{FS:
+  os.DirFS(path)}` is the files of a folder and `browser.Diff(files)` those a
+  diff changes.
+- **A `File`** has a path, a `Change` (`Added`, `Changed`, `Gone`), which signs
+  and colours it, and a `Note` beside it. Its `Content` is a text, or a
+  `Change` with its `DiffOptions`. `List.Top` names a row over them all.
+- **A file opens** into its functions and types where its language has them
+  (`units.Outlines`); picking one picks its lines. A folder that only holds
+  another is one row with it. With `Files.Tree.PressOpens` a press anywhere on
+  a folder opens it, not only one on its arrow.
+- **Going about:** `Show(path)` shows a file and picks it in the tree, `Clear`
+  none; `Shown` is which. `Back` and `Forward`, and the mouse's buttons, go
+  through those shown. `OnPick` tells of what the user picks, `OnShow` of each
+  file shown, `OnList` when they are listed. `View` is the code's, for all of
+  its own.
+- **As files change:** `Reload` lists again and reads the one on show, keeping
+  the reader's place; `Refresh` reads that one only; `Renew(source)` is
+  `Reload` from another source. `Files.Restyle` after a switch of theme.
+- **Around the code,** `Layout.Above` and `Below` are the app's own. `Leave`
+  when the app puts something else in the browser's place.
+- **State:** the tree's, the file shown and where in it; `SetState` waits until
+  the files are listed.
+- **The tree alone** is `browser.NewFiles(kit)`, for an app with a place of its
+  own for the code: place and register its `Tree`, then `SetFiles`, `Show`,
+  `Picked`, `First` and `OnPick`.
+- In a recipe: the kind `github.com/wolfgarnet/pixframe/code/browser`;
+  `browser.Of(part)`. Its options are `{"folder": "~/code", "hidden": true,
+  "ignore": ["node_modules"]}` or `{"diff": "~/work.diff", "split": true}`,
+  and `"width": 300` and `"tabWidth": 4`. With neither folder nor diff the
+  user opens a folder, which is kept. `recipes/code` is an app of it alone.
 
 **Changes to code** (`code`, `diff`): `view.SetDiff(file, code.DiffOptions{})`
 shows a changed file whole, added and removed lines coloured, the words
@@ -2023,7 +2060,7 @@ view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's
 spans of kinds. `units.Enclosing(name, source, line, tabWidth)` is the
 function, type, object, rule or block around a line, with its name;
 `units.Outline(name, source)` a file's named units, for Go, TypeScript,
-JavaScript and CSS. All read the text alone, so no build is needed.
+JavaScript and CSS; `units.Outlines(name)` says whether it can have any. All read the text alone, so no build is needed.
 - **What to show around some lines**, as around a change:
   `units.NewFinder(way, source, units.Limits{}).Around(first, last)` is the
   unit they are in, wider while it keeps to the limits, and whether it is

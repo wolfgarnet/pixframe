@@ -229,3 +229,14 @@ func TestCuttingAtWords(t *testing.T) {
 		})
 	}
 }
+
+func TestANoticeInPlaceOfAText(t *testing.T) {
+	view, _ := shown(t, "a\nb")
+	view.SetNotice("picture.png", "It isn't text")
+	assert.Equal(t, "picture.png", view.Name())
+	assert.Empty(t, view.Text())
+	assert.Zero(t, view.Lines())
+	assert.NotPanics(t, func() { view.Render(ebiten.NewImage(500, 300)); view.Press(at(view, 0), false) })
+	_, _, ok := view.Picked()
+	assert.False(t, ok)
+}

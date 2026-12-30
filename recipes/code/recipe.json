@@ -2,15 +2,15 @@
   "recipe": 1,
   "id": "com.github.wolfgarnet.pixframe.code",
   "name": "Code",
-  "description": "A source file to read, coloured",
-  "version": "1.0.0",
+  "description": "The code in a folder to read, coloured",
+  "version": "2.0.0",
   "window": { "width": 1000, "height": 800 },
   "parts": [
     {
       "id": "code",
-      "kind": "github.com/wolfgarnet/pixframe/code",
+      "kind": "github.com/wolfgarnet/pixframe/code/browser",
       "name": "Code",
-      "options": { "file": "~/main.go" }
+      "options": { "ignore": ["node_modules", "vendor"] }
     }
   ],
   "layout": { "part": "code" },

@@ -34,6 +34,7 @@ import (
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/clip"
 	"github.com/wolfgarnet/pixframe/code"
+	codebrowser "github.com/wolfgarnet/pixframe/code/browser"
 	"github.com/wolfgarnet/pixframe/columns"
 	"github.com/wolfgarnet/pixframe/command"
 	"github.com/wolfgarnet/pixframe/crash"
@@ -147,6 +148,8 @@ type example struct {
 	trail      code.Trail[code.Place]
 	// changed is what the script's last change did.
 	changed *code.View
+	// scripts are all the scripts and what was last changed in them, as files.
+	scripts *codebrowser.Browser
 	// ticked are the changes ticked off in it.
 	ticked map[int]bool
 	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
@@ -446,6 +449,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.menuTree.Register(result.window)
 	result.script.Register(result.window)
 	result.changed.Register(result.window)
+	result.scripts.Register(result.window)
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
@@ -1381,6 +1385,16 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d as they were", first+1, last+1)
 	}
 	example.explainChanges()
+	example.scripts = codebrowser.New(kit, codebrowser.Layout{Width: 240})
+	example.scripts.Files.Tree.PressOpens = true
+	example.scripts.OnShow = func(path string) { example.status.Left = "All scripts: " + path }
+	example.scripts.Open(codebrowser.Diff{
+		diff.Between("scripts/count/harvest.go", harvestBefore, harvestScript),
+		diff.Between("scripts/count/baskets.go", "", "package harvest\n\n// Basket is what is carried in from the rows.\ntype Basket struct {\n\tKilos float64\n}\n"),
+		diff.Between("scripts/old.go", "package old\n", ""),
+	})
+	tabs.Add(widgets.Tab{Label: "All scripts", Value: "all-scripts", Group: "Garden", Page: example.scripts.Container})
+	tabs.SetTooltip("all-scripts", "Every script last changed, as files: open one to its functions, click to read what changed")
 	tabs.Add(widgets.Tab{Label: "Script changes", Value: "script-changes", Group: "Garden", Page: example.changed})
 	tabs.SetTooltip("script-changes", "What was last changed in the script: click a fold to open it; side by side when the window is wide enough")
 	tabs.SetTooltip("card", "The fruit picked, as a card")

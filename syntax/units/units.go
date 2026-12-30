@@ -103,6 +103,16 @@ func Outline(name string, source string) []Unit {
 	return nil
 }
 
+// Outlines says whether a file of this name can have an Outline, without
+// reading it.
+func Outlines(name string) bool {
+	switch WayOf(name, "") {
+	case Go, Script, ScriptJSX, CSS, SCSS:
+		return true
+	}
+	return false
+}
+
 // span is an inclusive range of lines.
 type span struct {
 	first int

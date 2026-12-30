@@ -1234,3 +1234,15 @@ func TestViewAFileOfTheImage(t *testing.T) {
 	example.images.Close()
 	example.put("table")
 }
+
+func TestScriptsAsFiles(t *testing.T) {
+	example, err := newExample(look.Dark, 1, &recorder{})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		require.NoError(t, example.window.Update())
+		return example.scripts.Files.Has("scripts/old.go")
+	}, 5*time.Second, time.Millisecond)
+	assert.True(t, example.scripts.Show("scripts/count/harvest.go"))
+	assert.Positive(t, example.scripts.View.Changes())
+	assert.Equal(t, "All scripts: scripts/count/harvest.go", example.status.Left)
+}

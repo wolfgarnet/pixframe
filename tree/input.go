@@ -112,14 +112,16 @@ func (tree *Tree) PreferredSize() (int, int) { return 0, 0 }
 func (tree *Tree) Validate() {}
 
 // Update is part of ebitenui's widget interface. The keys go to the tree
-// unless a text box or an overlay has them.
+// unless a text box or an overlay has them, and the mouse unless an overlay
+// does.
 func (tree *Tree) Update(updateObject *widget.UpdateObject) {
 	tree.widget.Update(updateObject)
 	tree.tick()
-	if tree.window != nil && tree.window.TakesKeys() && !tree.filtering {
+	if tree.window != nil && tree.window.TopOverlay() != nil && !tree.filtering {
 		return
 	}
-	if tree.Keys == nil || tree.Keys() {
+	taken := tree.window != nil && tree.window.TakesKeys() && !tree.filtering
+	if !taken && (tree.Keys == nil || tree.Keys()) {
 		tree.watchKeys()
 	}
 	tree.watchMouse()
@@ -494,7 +496,7 @@ func (tree *Tree) press(point stdimage.Point) {
 	}
 	row := tree.lines[at]
 	tree.cursor = at
-	if tree.onArrow(at, point) {
+	if tree.onArrow(at, point) || tree.PressOpens && row.Folder && row.Opens() {
 		tree.Open(row, !tree.showsOpen(row))
 		tree.pointer.lastLine = -1
 		return

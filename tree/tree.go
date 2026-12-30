@@ -98,6 +98,9 @@ type Tree struct {
 	// FoldersFirst puts rows that open before those that don't, among
 	// their siblings, however they are sorted.
 	FoldersFirst bool
+	// PressOpens has a press anywhere on a Folder open or fold it, not only
+	// one on its arrow.
+	PressOpens bool
 	// Covered says whether a point is under something lying over the
 	// tree that isn't the window's (Window.AddCover).
 	Covered func(point stdimage.Point) bool
@@ -460,6 +463,10 @@ func (tree *Tree) SetCursor(row *Row) {
 		tree.revealCursor = true
 	}
 }
+
+// Settle has the row the cursor is on now be no news to OnCursor: for an app
+// that put it there itself.
+func (tree *Tree) Settle() { tree.told = tree.Cursor() }
 
 // Path is a row's keys from its root down to it.
 func (tree *Tree) Path(row *Row) []string {

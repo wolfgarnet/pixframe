@@ -174,3 +174,9 @@ func TestOutline(t *testing.T) {
 	assert.Empty(t, names("a.py", pythonSource))
 	assert.Empty(t, names("a.go", ""))
 }
+
+func TestOutlines(t *testing.T) {
+	for name, want := range map[string]bool{"a.go": true, "a.ts": true, "a.tsx": true, "a.mjs": true, "a.scss": true, "a.less": false, "a.md": false, "a.py": false, "Makefile": false, "a.json": false} {
+		assert.Equal(t, want, Outlines(name), name)
+	}
+}
