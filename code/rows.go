@@ -171,6 +171,13 @@ func (view *View) reveal(index int) {
 func (view *View) openFold(at int) {
 	view.opened[view.rows[at].old] = true
 	view.layRows()
+	view.folds()
+}
+
+func (view *View) folds() {
+	if view.OnFolds != nil {
+		view.OnFolds()
+	}
 }
 
 // Folded says whether any lines are folded.
@@ -196,6 +203,7 @@ func (view *View) OpenFolds(open bool) {
 		view.opened = map[int]bool{}
 	}
 	view.keepingTop(view.layRows)
+	view.folds()
 }
 
 // keepAround are the lines worth keeping around each change: the unit it is

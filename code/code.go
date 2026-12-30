@@ -12,7 +12,10 @@ import (
 	stdimage "image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -61,6 +64,9 @@ type View struct {
 	// OnNote is told of a press on a note, which is opened or closed first if
 	// it can be.
 	OnNote func(note Note)
+	// OnFolds is told that the reader opened folds, or folded all again: the
+	// State has which are open.
+	OnFolds func()
 	// OnMenuAt is told of a right press anywhere on the text, and what is
 	// there. As for OnMenu a line is picked first.
 	OnMenuAt func(spot Spot, point stdimage.Point)
@@ -95,7 +101,7 @@ type View struct {
 	sides  [2][]int
 	places [2][]int
 	spans  [][]syntax.Span
-	// changed says a change is shown, though it may change no line.
+	// changed says a change is shown, so lines have two numbers.
 	changed bool
 	changes []diff.Change
 	// words are the words changed, by line.
@@ -147,10 +153,12 @@ type View struct {
 	// hoverIn is the side whose pane the mouse is in, and markIn the one the
 	// mark is in: they matter side by side.
 	hoverIn diff.Side
-	markIn  diff.Side
-	asked   Name
-	lead    Piece
-	leads   bool
+	// hoverRow is the row of code the mouse is on, -1 for none.
+	hoverRow int
+	markIn   diff.Side
+	asked    Name
+	lead     Piece
+	leads    bool
 	// mark is the piece highlighted, when marked.
 	mark   Piece
 	marked bool
@@ -191,7 +199,7 @@ type View struct {
 
 // New makes an empty view.
 func New(kit widgets.Kit) *View {
-	view := &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1, noteOn: -1,
+	view := &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1, noteOn: -1, hoverRow: -1,
 		downBar: kit.Bar(true), acrossBar: kit.Bar(false)}
 	widgets.Keep(kit, view, func(view *View, _ float64) { view.rescaled() })
 	return view
@@ -238,6 +246,7 @@ func (view *View) show(lines []diff.Line) {
 	view.top, view.goal, view.left, view.fresh = 0, 0, 0, true
 	view.anchor, view.cursor, view.pickSide = -1, -1, diff.New
 	view.dragging, view.letters = false, false
+	view.hoverRow = -1
 	view.isUnder, view.leads, view.asked, view.marked = false, false, Name{}, false
 	view.SetMargin(nil)
 	view.Find(view.query)
@@ -340,36 +349,51 @@ func (view *View) RevealOn(side diff.Side, line int) {
 	}
 }
 
-// Find marks every place a text is in, whatever its case, and says how many;
-// Next goes to them. Empty marks none.
+// Find marks every place a text is in, and says how many; Next goes to them.
+// Its case counts when it has a capital. Empty marks none.
 func (view *View) Find(query string) int {
 	view.query, view.matches, view.match = query, nil, -1
 	if query == "" {
 		return 0
 	}
-	folded := strings.ToLower(query)
+	exact := strings.ToLower(query) != query
 	for index := range view.lines {
 		line := view.lines[index].Text
 		side, number := view.sideOf(index)
-		lower := strings.ToLower(line)
-		if len(lower) != len(line) {
-			// A letter's other case is of another length: places would
-			// be off, so the case counts on this line.
-			lower, folded = line, query
-		} else {
-			folded = strings.ToLower(query)
+		lower := line
+		if !exact {
+			lower = lowered(line)
 		}
 		for from := 0; ; {
-			at := strings.Index(lower[from:], folded)
+			at := strings.Index(lower[from:], query)
 			if at < 0 {
 				break
 			}
 			start := from + at
-			view.matches = append(view.matches, Match{Side: side, Line: number, Start: start, End: start + len(folded)})
-			from = start + len(folded)
+			view.matches = append(view.matches, Match{Side: side, Line: number, Start: start, End: start + len(query)})
+			from = start + len(query)
 		}
 	}
 	return len(view.matches)
+}
+
+// lowered is a text in small letters, each keeping its length so that places
+// stay right: one whose small letter is of another stays as it is.
+func lowered(text string) string {
+	if lower := strings.ToLower(text); len(lower) == len(text) {
+		return lower
+	}
+	var out strings.Builder
+	for _, letter := range text {
+		if small := unicode.ToLower(letter); utf8.RuneLen(small) == utf8.RuneLen(letter) {
+			letter = small
+		}
+		out.WriteRune(letter)
+	}
+	if out.Len() != len(text) { // bytes that are no letters
+		return text
+	}
+	return out.String()
 }
 
 // Matches are the places found.
@@ -384,13 +408,15 @@ func (view *View) Next(direction int) int {
 		return 0
 	}
 	if view.match < 0 {
-		// The first from what is on show.
-		view.match = 0
-		for index, each := range view.matches {
-			if float64(view.rowOf(view.place(each))) >= view.top {
-				view.match = index
-				break
-			}
+		// The first from what is on show, or the last before it.
+		first := slices.IndexFunc(view.matches, func(each Match) bool { return float64(view.rowOf(view.place(each))) >= view.top })
+		switch {
+		case direction < 0 && first <= 0:
+			view.match = count - 1
+		case direction < 0:
+			view.match = first - 1
+		default:
+			view.match = max(first, 0)
 		}
 	} else {
 		view.match = (view.match + direction + count) % count
@@ -447,8 +473,14 @@ func (view *View) Validate() {}
 
 // SetLocation places the view.
 func (view *View) SetLocation(rect stdimage.Rectangle) {
+	first := view.fresh && view.widget.Rect.Empty() && !rect.Empty()
 	view.widget.Rect = rect
 	view.fit()
+	if first && view.focus >= 0 && !view.marked {
+		// Gone to before there was a height to place it in.
+		view.top, view.goal = 0, 0
+		view.GoToChange(view.focus)
+	}
 }
 
 // PreferredSize is small: the place given says how much shows.
@@ -545,6 +577,19 @@ func (view *View) acrossSpan() widgets.Span {
 // rowAt is the row at a height; it may be past the last.
 func (view *View) rowAt(height int) int {
 	return int(math.Floor(view.top + float64(height-view.widget.Rect.Min.Y)/view.lineHeight()))
+}
+
+// Where is where a line's row is on the screen, in the pane of its side; false
+// when it is folded, or out of sight.
+func (view *View) Where(side diff.Side, line int) (stdimage.Rectangle, bool) {
+	if line < 0 || line >= len(view.sides[side]) {
+		return stdimage.Rectangle{}, false
+	}
+	at := view.rowOf(view.sides[side][line])
+	pane, height := view.paneOf(side), view.lineHeight()
+	top := float64(view.widget.Rect.Min.Y) + (float64(at)-view.top)*height
+	rect := stdimage.Rect(int(pane.from), int(top), int(view.end(pane)), int(top+height))
+	return rect, !view.rows[at].fold && rect.Overlaps(view.widget.Rect)
 }
 
 // LineAt is the line at a point; false past the last, on a fold, on a line

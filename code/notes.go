@@ -81,8 +81,7 @@ const leastWrap = 20
 
 // SetNotes puts notes under lines of the text shown, in place of those it
 // had, until another text is shown. Their lines aren't folded. Notes of one
-// line are in the order given. A text with no lines, as a file that isn't text,
-// shows none.
+// line are in the order given.
 func (view *View) SetNotes(notes []Note) {
 	current := ""
 	if view.noteOn >= 0 {
@@ -290,7 +289,7 @@ func (view *View) noteColumns() int {
 // layNotes puts the notes' rows after those of their lines, and at the top
 // those with none.
 func (view *View) layNotes() {
-	if len(view.notes) == 0 || len(view.lines) == 0 {
+	if len(view.notes) == 0 {
 		return
 	}
 	view.wrapped = view.noteColumns()

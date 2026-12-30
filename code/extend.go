@@ -2,6 +2,7 @@ package code
 
 import (
 	stdimage "image"
+	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -22,6 +23,8 @@ type Decoration struct {
 	Behind func(canvas *ebiten.Image, line Drawn)
 	// Fades says that a line's code is drawn faded, as what is done with.
 	Fades func(line Drawn) bool
+	// Tick is a change's colour beside the scrollbar, nil for the palette's.
+	Tick func(change int) color.Color
 }
 
 // Drawn is a line as it is drawn.

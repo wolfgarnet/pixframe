@@ -55,7 +55,7 @@ func (view *View) paneGutter() float64 { return float64(view.digits() + 5) }
 // the sides beside each other, or too narrow, and when notes are to be wrapped
 // anew.
 func (view *View) fit() {
-	if view.wantsPairs() != view.paired || len(view.notes) > 0 && len(view.lines) > 0 && view.noteColumns() != view.wrapped {
+	if view.wantsPairs() != view.paired || len(view.notes) > 0 && view.noteColumns() != view.wrapped {
 		view.keepingTop(view.layRows)
 	}
 }
@@ -63,7 +63,7 @@ func (view *View) fit() {
 // keepingTop does what lays the rows out again, and leaves the line at the
 // top there. A note at the top stays by its line.
 func (view *View) keepingTop(lay func()) {
-	if len(view.rows) == 0 || view.top == 0 {
+	if len(view.rows) == 0 || len(view.lines) == 0 || view.top == 0 {
 		lay()
 		view.scrollTo(0, true)
 		return

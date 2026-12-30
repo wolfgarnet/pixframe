@@ -31,6 +31,9 @@ type DiffOptions struct {
 	// ColourMaxBytes is the size over which a side leaves the file plain;
 	// syntax.DefaultMaxBytes when 0.
 	ColourMaxBytes int
+	// Spans are the colours of File.Lines, for an app that has them already;
+	// empty, but not nil, leaves the file plain. Nil works them out.
+	Spans [][]syntax.Span
 }
 
 // SetDiff shows a change to a file, whole, from its top: its lines on both
@@ -38,7 +41,8 @@ type DiffOptions struct {
 // line isn't folded. The file isn't to be changed after.
 func (view *View) SetDiff(file *diff.File, options DiffOptions) {
 	oldText, newText := file.Text(diff.Old), file.Text(diff.New)
-	view.name, view.source, view.changed = file.Path(), newText.Source, true
+	view.name, view.source = file.Path(), newText.Source
+	view.changed = false
 	view.notice = "No line is changed"
 	if file.Binary {
 		view.notice = "Not text"
@@ -53,8 +57,8 @@ func (view *View) SetDiff(file *diff.File, options DiffOptions) {
 	if most == 0 {
 		most = syntax.DefaultMaxBytes
 	}
-	view.spans = nil
-	if max(len(oldText.Source), len(newText.Source)) <= most {
+	view.spans = options.Spans
+	if view.spans == nil && max(len(oldText.Source), len(newText.Source)) <= most {
 		view.spans = make([][]syntax.Span, len(file.Lines))
 		for _, text := range []diff.Text{oldText, newText} { // the new last: it colours what is on both
 			for line, spans := range syntax.Highlight(text.Source, language(text.Source)) {
@@ -69,6 +73,7 @@ func (view *View) SetDiff(file *diff.File, options DiffOptions) {
 	if len(view.changes) == 0 {
 		return
 	}
+	view.changed = true
 	view.words = diff.Words(file.Lines, view.changes)
 	view.minFold = options.MinFold
 	if view.minFold == 0 {
@@ -98,6 +103,13 @@ func (view *View) GoToChange(change int) {
 	last := view.rowOf(view.changes[change].Last)
 	if float64(at) < view.goal || float64(last) > view.goal+float64(shown-1) {
 		view.scrollTo(float64(at-shown/4), false)
+	}
+}
+
+// SetChange puts a change in focus, from 0, where the view is; -1 none.
+func (view *View) SetChange(change int) {
+	if change >= -1 && change < len(view.changes) {
+		view.focus = change
 	}
 }
 
@@ -173,7 +185,7 @@ func (view *View) State() State {
 	if len(view.openNotes) > 0 {
 		notes = maps.Clone(view.openNotes)
 	}
-	if len(view.rows) == 0 {
+	if len(view.rows) == 0 || len(view.lines) == 0 {
 		return State{Split: view.split, Notes: notes}
 	}
 	at := min(max(int(math.Round(view.goal)), 0), len(view.rows)-1)

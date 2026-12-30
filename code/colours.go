@@ -63,12 +63,36 @@ type Palette struct {
 	Removed     color.Color
 	RemovedWord color.Color
 	RemovedSign color.Color
+	// WordText is the words changed themselves, to be read on what is behind
+	// them; as other code when left out, or seen through.
+	WordText color.Color
+	// Changed is the tick beside the scrollbar of a change that both adds and
+	// removes; one that does either has its sign's colour.
+	Changed color.Color
 	// Fold is behind the row that stands for lines folded.
 	Fold color.Color
+	// AddedFaded and RemovedFaded are behind lines the Decoration fades, and
+	// Faded gives the colour their code fades to; halfway into the background
+	// when left out.
+	AddedFaded   color.Color
+	RemovedFaded color.Color
+	Faded        func(colour color.Color) color.Color
+	// Number is the line numbers.
+	Number color.Color
+	// Row is over the row the mouse is on; nothing when left out.
+	Row color.Color
+	// Line is over the line pressed where a drag selects letters: it is where
+	// the reader is, and nothing selected.
+	Line color.Color
 	// Name is over the name the mouse is on, and Mark over the piece marked:
-	// both see-through, as they lie over other colours.
-	Name color.Color
-	Mark color.Color
+	// both see-through, as they lie over other colours. A whole line marked
+	// has half of it. Lead is over a name that leads somewhere, and Found over
+	// the place found gone to last: nothing when left out, a line being under
+	// them.
+	Name  color.Color
+	Mark  color.Color
+	Lead  color.Color
+	Found color.Color
 	// Notes are the notes' colours, by tone.
 	Notes map[Tone]NoteColours
 }
@@ -103,8 +127,33 @@ func PaletteOf(theme *look.Theme) Palette {
 		Added: mix(theme.Background, green, line), AddedWord: mix(theme.Background, green, word), AddedSign: green,
 		Removed: mix(theme.Background, red, line), RemovedWord: mix(theme.Background, red, word), RemovedSign: red,
 		Fold: mix(theme.Background, theme.Text, 0.05),
-		Name: through(theme.Text, 0.10), Mark: through(theme.Accent, 0.28),
+		Name: through(theme.Text, 0.10), Mark: through(theme.Accent, 0.28), Line: through(theme.Text, 0.13),
+		Changed: theme.WarningColour(), Number: theme.Dim,
 	}
+}
+
+// faded is what a colour of code fades to.
+func (view *View) faded(palette Palette, colour color.Color) color.Color {
+	if palette.Faded != nil {
+		return palette.Faded(colour)
+	}
+	return mix(view.kit.Theme.Background, colour, 0.5)
+}
+
+// half is a colour half as strong.
+func half(colour color.Color) color.Color {
+	made := color.NRGBAModel.Convert(colour).(color.NRGBA)
+	made.A /= 2
+	return made
+}
+
+// seen says whether a colour shows at all.
+func seen(colour color.Color) bool {
+	if colour == nil {
+		return false
+	}
+	_, _, _, alpha := colour.RGBA()
+	return alpha > 0
 }
 
 func (view *View) palette() Palette {
@@ -116,12 +165,16 @@ func (view *View) palette() Palette {
 	for _, each := range []struct{ to, from *color.Color }{
 		{&palette.Added, &own.Added}, {&palette.AddedWord, &own.AddedWord}, {&palette.AddedSign, &own.AddedSign},
 		{&palette.Removed, &own.Removed}, {&palette.RemovedWord, &own.RemovedWord}, {&palette.RemovedSign, &own.RemovedSign},
-		{&palette.Fold, &own.Fold}, {&palette.Name, &own.Name}, {&palette.Mark, &own.Mark},
+		{&palette.Fold, &own.Fold}, {&palette.Name, &own.Name}, {&palette.Mark, &own.Mark}, {&palette.WordText, &own.WordText},
+		{&palette.Changed, &own.Changed}, {&palette.AddedFaded, &own.AddedFaded}, {&palette.RemovedFaded, &own.RemovedFaded},
+		{&palette.Number, &own.Number}, {&palette.Row, &own.Row}, {&palette.Line, &own.Line}, {&palette.Lead, &own.Lead},
+		{&palette.Found, &own.Found},
 	} {
 		if *each.from != nil {
 			*each.to = *each.from
 		}
 	}
+	palette.Faded = own.Faded
 	for tone, colours := range own.Notes {
 		made := palette.tone(tone)
 		if colours.Label != nil {

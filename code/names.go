@@ -107,6 +107,10 @@ func (view *View) Hover(point stdimage.Point, control bool, shift bool) bool {
 		}
 	}
 	view.under, view.isUnder, view.hoverIn = name.Piece, ok, view.paneAt(point).side
+	view.hoverRow = -1
+	if at := view.rowAt(point.Y); over && at >= 0 && at < len(view.rows) && view.rows[at].code() {
+		view.hoverRow = at
+	}
 	if run != view.marginRun {
 		view.marginRun = run
 		if view.OnMarginHover != nil {

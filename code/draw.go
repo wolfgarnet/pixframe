@@ -95,13 +95,47 @@ func (view *View) Render(screen *ebiten.Image) {
 		}
 		run = view.drawMargin(drawings[0], row.line(), y, run)
 	}
+	if len(view.lines) == 0 { // under the notes
+		view.draw(canvas, view.notice, float64(rect.Min.X)+2*letter, float64(rect.Min.Y)+float64(len(view.rows))*height, theme.Dim)
+	}
 	if view.paired {
 		middle := drawings[1].from
 		fill(canvas, middle, float64(rect.Min.Y), math.Max(1, math.Round(view.kit.Factor())), float64(rect.Dy()), mix(theme.Background, theme.Text, 0.25))
 	}
 	view.drawBoxes(canvas, palette)
 	view.downBar.Draw(screen, view.downSpan())
+	view.drawTicks(canvas, palette)
 	view.acrossBar.Draw(screen, view.acrossSpan())
+}
+
+// drawTicks draws a tick beside the scrollbar for each change, where it is in
+// the file.
+func (view *View) drawTicks(canvas *ebiten.Image, palette Palette) {
+	track, count := view.downSpan().Track, float64(len(view.rows))
+	inset := math.Round(3 * view.kit.Factor())
+	for index, change := range view.changes {
+		var colour color.Color
+		if view.Decoration != nil && view.Decoration.Tick != nil {
+			colour = view.Decoration.Tick(index)
+		}
+		if colour == nil {
+			colour = palette.tick(change)
+		}
+		first, last := view.rowOf(change.First), view.rowOf(change.Last)
+		y := float64(track.Min.Y) + float64(first)/count*float64(track.Dy())
+		height := max(2*view.kit.Factor(), float64(last-first+1)/count*float64(track.Dy()))
+		fill(canvas, float64(track.Min.X)+inset, y, float64(track.Dx())-2*inset, height, colour)
+	}
+}
+
+func (palette Palette) tick(change diff.Change) color.Color {
+	switch {
+	case change.Removed == 0:
+		return palette.AddedSign
+	case change.Added == 0:
+		return palette.RemovedSign
+	}
+	return palette.Changed
 }
 
 func (view *View) drawFold(drawing *drawing, row row, y float64) {
@@ -117,12 +151,12 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 	x, width := drawing.from, drawing.to-drawing.from
 	// in says whether something of a side's pane is in this one.
 	in := func(side diff.Side) bool { return !view.paired || side == drawing.side }
-	ground, word, mark, sign := color.Color(nil), color.Color(nil), color.Color(nil), ""
+	ground, fadedGround, word, mark, sign := color.Color(nil), color.Color(nil), color.Color(nil), color.Color(nil), ""
 	switch line.Kind {
 	case diff.Added:
-		ground, word, mark, sign = drawing.palette.Added, drawing.palette.AddedWord, drawing.palette.AddedSign, "+"
+		ground, fadedGround, word, mark, sign = drawing.palette.Added, drawing.palette.AddedFaded, drawing.palette.AddedWord, drawing.palette.AddedSign, "+"
 	case diff.Removed:
-		ground, word, mark, sign = drawing.palette.Removed, drawing.palette.RemovedWord, drawing.palette.RemovedSign, "-"
+		ground, fadedGround, word, mark, sign = drawing.palette.Removed, drawing.palette.RemovedFaded, drawing.palette.RemovedWord, drawing.palette.RemovedSign, "-"
 	}
 	decoration, faded := view.Decoration, false
 	drawn := Drawn{}
@@ -131,7 +165,9 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 		faded = decoration.Fades != nil && decoration.Fades(drawn)
 	}
 	if ground != nil {
-		if faded {
+		if faded && fadedGround != nil {
+			ground = fadedGround
+		} else if faded {
 			ground = mix(theme.Background, ground, 0.5)
 		}
 		fill(drawing.canvas, x, y, width, drawing.height, ground)
@@ -143,11 +179,18 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 		from, to := view.column(index, start), view.column(index, end)
 		fill(drawing.inside, drawing.left+(float64(from)-view.left)*drawing.letter, y+drawing.height-height, float64(to-from)*drawing.letter, height, colour)
 	}
-	ink := theme.Dim
+	if at == view.hoverRow && drawing.palette.Row != nil {
+		fill(drawing.canvas, x, y, width, drawing.height, drawing.palette.Row)
+	}
+	ink := drawing.palette.Number
 	picked := view.pickedAt(index) && in(view.pickSide)
 	if picked {
 		ink = theme.Text
-		if !view.letters {
+		switch {
+		case view.letters:
+		case view.Selecting == ByText && view.anchor == view.cursor:
+			fill(drawing.canvas, x, y, width, drawing.height, drawing.palette.Line)
+		default:
 			fill(drawing.canvas, x, y, width, drawing.height, theme.Selection)
 		}
 	}
@@ -174,7 +217,7 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 	on := func(piece Piece, some bool) bool { return some && piece.Side == side && piece.Line == told }
 	if on(view.mark, view.marked && in(view.markIn)) {
 		if view.mark.Start == view.mark.End {
-			fill(drawing.inside, drawing.left, y, width, drawing.height, drawing.palette.Mark)
+			fill(drawing.inside, drawing.left, y, width, drawing.height, half(drawing.palette.Mark))
 		} else {
 			marked(view.mark.Start, view.mark.End, drawing.height, drawing.palette.Mark)
 		}
@@ -183,12 +226,20 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 		marked(view.under.Start, view.under.End, drawing.height, drawing.palette.Name)
 	}
 	if on(view.lead, view.leads && in(view.hoverIn)) {
+		if drawing.palette.Lead != nil {
+			marked(view.lead.Start, view.lead.End, drawing.height, drawing.palette.Lead)
+		}
 		marked(view.lead.Start, view.lead.End, math.Max(1, math.Round(view.kit.Factor())), theme.Accent)
 	}
 	for _, which := range drawing.matches[index] {
 		found := view.matches[which]
-		marked(found.Start, found.End, drawing.height, theme.Match)
-		if which == view.match {
+		switch {
+		case which != view.match:
+			marked(found.Start, found.End, drawing.height, theme.Match)
+		case drawing.palette.Found != nil:
+			marked(found.Start, found.End, drawing.height, drawing.palette.Found)
+		default:
+			marked(found.Start, found.End, drawing.height, theme.Match)
 			marked(found.Start, found.End, 2, theme.Accent)
 		}
 	}
@@ -212,7 +263,7 @@ func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 		view.draw(drawing.canvas, sign, drawing.left-1.75*drawing.letter, y, mark)
 	}
 	view.drawBars(drawing, index, y)
-	view.drawLine(drawing.inside, index, drawing.left-view.left*drawing.letter, y, faded)
+	view.drawLine(drawing, index, drawing.left-view.left*drawing.letter, y, faded)
 }
 
 // pickedAt says whether a line, given its place, is picked.
@@ -224,20 +275,27 @@ func (view *View) pickedAt(index int) bool {
 
 // drawLine draws the text of a line, given its place, each span in its kind's
 // colour, or that faded.
-func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64, faded bool) {
+func (view *View) drawLine(drawing *drawing, line int, x float64, y float64, faded bool) {
 	value, letter := view.lines[line].Text, view.letter()
 	column, done := 0, 0
+	var words []diff.Range
+	if line < len(view.words) && !faded && seen(drawing.palette.WordText) {
+		words = view.words[line]
+	}
 	piece := func(end int, kind syntax.Kind, base syntax.Kind) {
-		if end <= done {
-			return
+		for done < end {
+			cut, inWord := cutAtWord(words, done, end)
+			ink := view.colour(kind, base)
+			switch {
+			case inWord:
+				ink = drawing.palette.WordText
+			case faded:
+				ink = view.faded(drawing.palette, ink)
+			}
+			shown, width := expand(value[done:cut], column, view.tab())
+			view.drawIn(drawing.inside, view.styledFace(view.style(kind, base)), shown, x+float64(column)*letter, y, ink)
+			column, done = column+width, cut
 		}
-		shown, width := expand(value[done:end], column, view.tab())
-		ink := view.colour(kind, base)
-		if faded {
-			ink = mix(view.kit.Theme.Background, ink, 0.5)
-		}
-		view.drawIn(target, view.styledFace(view.style(kind, base)), shown, x+float64(column)*letter, y, ink)
-		column, done = column+width, end
 	}
 	if line < len(view.spans) {
 		for _, span := range view.spans[line] {
@@ -249,6 +307,21 @@ func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64,
 		}
 	}
 	piece(len(value), syntax.Plain, syntax.Plain)
+}
+
+// cutAtWord is how far from a byte a piece of a line, up to end, is all within
+// one of the words changed or outside them, and which.
+func cutAtWord(words []diff.Range, from int, end int) (cut int, inWord bool) {
+	for _, word := range words {
+		switch {
+		case word.End <= from:
+		case word.Start <= from:
+			return min(end, word.End), true
+		default:
+			return min(end, word.Start), false
+		}
+	}
+	return end, false
 }
 
 // expand is a text with its tabs as spaces, begun at a column, and its

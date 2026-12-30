@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 6 done. Phases 7 to 9 planned.
+**Status:** phases 1 to 7 done. Phases 8 and 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -203,7 +203,7 @@ the example, the guide. See "As built" below.
   - Notes on a file with no lines, as one not text or only renamed, don't
     show. codegrasp shows old notes there: to settle in phase 7.
 
-### [ ] Phase 7: codegrasp on it
+### [x] Phase 7: codegrasp on it
 - `codeview.CodeView` becomes a layer over `code.View`, its own API kept where
   it can be, so `cmd/grasp` changes little.
 - **Goes:** drawing code and line numbers, scrolling, diff colours, changed
@@ -278,7 +278,7 @@ the example, the guide. See "As built" below.
   tests. Porting its tests first, in phases 3 to 6, is the guard.
 
 ## Open questions
-None block phase 7.
+None block phase 8.
 - **Phase 8:** should codegrasp's list of changed files be the browser's tree
   too, or stay as it is? Suggested: stay. It groups by package and by what
   changes do, which is about reviewing.
@@ -296,6 +296,30 @@ None block phase 7.
 - **chroma** colours what isn't Go or JSON. It is pure Go.
 - **Limits:** a file over 256 KB is shown plain. A letter is drawn as wide as
   `x`, so double-width letters overlap.
+
+## As built: phase 7
+- **`codeview` is a layer of about 2,700 lines,** from 4,800. It gives the
+  code its file, colours, notes and margin, and draws checkboxes, group bars,
+  the header, the footer and the menu.
+- **`diff/` in codegrasp only runs git.** The types and the parser are ours. It
+  is strict where codegrasp's was not: a hunk whose header counts wrong is an
+  error. git writes none.
+- **The component gained** what reading any change can use: colours given with
+  a diff, `OnFolds`, `SetChange`, `Where`, ticks beside the scrollbar, a
+  capital making the case count when finding, notes on a file with no lines,
+  and more colours in the `Palette`.
+- **Compared:** old view and new on real diffs of three repositories, 481
+  files, each unified and side by side, 233,000 lines in all: every line on
+  the same row, or in the same fold. The identities of 1,944 changes, which checks
+  and notes are kept by, are the same.
+- **Different in codegrasp,** following the component:
+  - text selected across a change is that of one side, the one it began on,
+    and what is folded within it is copied too;
+  - a right press marks its line;
+  - rows are a little lower: 1.35 times the letters' size, not 1.5;
+  - a file only read has no room for checkboxes, so it begins further left;
+  - a scrollbar across is at the bottom;
+  - a file with no changes, as one browsed, has one column of numbers.
 
 ## Revision history
 - v1: phase 1, `code` as a small view beside codegrasp's own.

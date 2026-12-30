@@ -1907,7 +1907,9 @@ nothing.
 - **A right press** picks its line and calls `OnMenu(line, point)`, for the
   app's own menu.
 - **Finding:** `Find(text)` marks and counts, `Next(1)` and `Next(-1)` go to
-  the places.
+  the places. A capital in the text makes its case count.
+- **Where a line is** on the screen, as to open a menu by it: `Where(side,
+  line)`; false when it is folded or out of sight.
 - **Keys** are the view's after a press in it, or when `Keys` says so: the
   arrows, Page Up and Down, Home and End, with shift to pick on, Ctrl+C and
   Ctrl+A. `Register(window)` makes it give way to what is typed in and to
@@ -1966,6 +1968,9 @@ changed in them stronger, both sides' numbers, and unchanged code folded.
   lines. `DiffOptions.Keep` gives the lines to keep instead, on either side,
   and `MinFold` the fewest worth folding. A press opens a fold; `OpenFolds`
   opens or folds all; a line revealed, picked or found opens its own.
+  `OnFolds` tells that it happened, for an app that keeps them by file.
+- **Coloured already:** `DiffOptions.Spans` takes the lines' colours from an
+  app that has them; else they are worked out each time a file is shown.
 - **Side by side:** `SetSplit(true)` shows the old text left and the new one
   right, where the file has both and each has room for 60 columns; else one
   column. `Split` is what was chosen, `SplitShown` what shows. A pane's lines
@@ -1973,11 +1978,13 @@ changed in them stronger, both sides' numbers, and unchanged code folded.
   `OnPickOld`'s. A name of an unchanged line is told by the new side in
   either. The margin doesn't show then.
 - **Going through them:** `NextChange(1)` and `NextChange(-1)` say which they
-  went to; `Changes`, `Change` and `GoToChange`. `Actions()` has these and the
+  went to; `Changes`, `Change` and `GoToChange`; `SetChange` puts one in focus
+  without scrolling. Each has a tick beside the scrollbar. `Actions()` has these and the
   folds, for a menu.
 - **Colours,** and those of names and marks, are mixed from the theme;
   `Palette` gives an app's own, those
-  left out staying the theme's.
+  left out staying the theme's. It also has a colour for the row the mouse is
+  on (`Row`), which is left alone otherwise.
 
 **Notes on code** (`code`): `view.SetNotes([]code.Note{…})`, once the text is
 set, puts text under lines, or with `Line: -1` at the top of the file: to
@@ -2001,7 +2008,9 @@ explain code, to talk about it, or for a check's message.
 - **`Decoration`** has `Room`, in letters, kept left of all else, and funcs to
   draw `Beside` a row there and `Behind` a line. Each is told the line, its
   change, whether that begins there, and the rectangle. With `Fades` a line's
-  code is drawn faded, as one ticked off.
+  code is drawn faded, as one ticked off; how, is the `Palette`'s `Faded`,
+  `AddedFaded` and `RemovedFaded`. `Tick` gives a change's colour beside the
+  scrollbar.
 - **`TakePress(spot, point)` and `TakeKey(key, shift, control)`** are asked
   before the view acts on a press or one of its keys; true takes it.
 - **`OnMenuAt(spot, point)`** tells of a right press anywhere, for a menu of
