@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phase 1 done. Phases 2 to 8 planned, none started.
+**Status:** phases 1 and 2 done. Phases 3 to 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -23,7 +23,7 @@ missing here, and it is added here.
 - Editing code, or applying a change.
 - What a review means: which changes are checked, where notes are stored, a
   change's identity, groups, pull requests. Apps add these through the
-  extension points of phase 5.
+  extension points of phase 6.
 - Running git. Apps give a diff's text, or a text before and after.
 - Finding definitions and references. The component says which name was
   pressed; the app knows where it leads.
@@ -39,6 +39,9 @@ missing here, and it is added here.
   their checks.
 - codegrasp looks and works as it does now, apart from what a phase says.
 - Only the rows on show are drawn, so a long file costs what is seen of it.
+- **Whole files only.** A diff with a few lines around each change can't be
+  coloured or folded rightly, as a side put together from it joins lines that
+  aren't neighbours. Apps ask git for whole files, or give both texts.
 - Each app pins pixframe by commit: pixframe is pushed before an app's half of
   a phase is committed.
 
@@ -48,35 +51,61 @@ missing here, and it is added here.
 `syntax`, `syntax/units`, `code`, its recipe kind and `recipes/code`, a tab in
 the example, the guide. See "As built" below.
 
-### [ ] Phase 2: one copy of the colouring and the units
+### [x] Phase 2: one copy of the colouring and the units
 - codegrasp uses pixframe's `syntax`; its own, the same source, is deleted.
 - `syntax/units` gains what codegrasp's `scope/` has beyond it: the lines worth
   keeping around a range (`Around`), and the way of finding units given by
   name, for apps with settings per file type.
 - `scope/` keeps only codegrasp's settings and patterns, over `units`.
 - **Check:** `scope`'s tests pass unchanged in what they expect.
+- **Built:**
+  - `units.Way`, `WayOf`, `WayFor` and `EnclosingBy`: the way given by name.
+    `Enclosing` and `Outline` are as they were.
+  - `units.NewFinder(way, source, limits).Around(first, last)`: the source is
+    read once for all of a file's changes. A limit left out is the default.
+  - `units.GoSymbol` and `FindGoSymbol`, not planned: finding a Go
+    declaration by name is about reading, so it came along.
+  - codegrasp's `syntax/` is deleted, and `scope/` is `scope.go`: file types,
+    settings, and which side of a change is read. `scope.Kind` is
+    `units.Way`, with its own `Auto` and `Lines`.
+  - Not planned: the newer pixframe has a theme colour, `warning`.
+    codegrasp's follows `modifiedMarker`, the colour its warnings have.
 
 ### [ ] Phase 3: changes shown
 - **`diff/`**, new, plain data with no widget: files, lines and their kind;
-  `Parse` of a unified diff; `Between(before, after)` of two texts, for a
-  change that isn't in git, such as one proposed; `Changes`, the runs of
-  changed lines; the words changed within a line.
-  - It reads diffs of whole files, as codegrasp asks git for, and those with a
-    few lines around each change. Lines left out show as a gap that can't be
-    opened.
-- **`code`** is built on rows, a row being a line, a fold or a gap. `SetText`
-  is a file with no changes; `SetDiff(file)` shows one with them.
+  `Parse` of a unified diff of whole files, which says so when given a short
+  one; `Between(before, after)` of two texts, for a file git doesn't know or a
+  change only proposed; `Changes`, the runs of changed lines; the words
+  changed within a line.
+  - `Between` and the changed words have a limit to their work, as codegrasp's
+    `wordBudget`: past it, a file is all removed and all added, and words are
+    not marked.
+- **A line has a side.** In public a line is a side, old or new, and its
+  0-based number in that side's text. `Pick`, `Picked`, `OnPick`, `LineAt` and
+  `Text` keep their form and are about the new side; what is about the old one
+  is asked for beside them. Rows, and places in the diff, stay inside.
+- **Rows have two sides from the start,** and what is picked, found or marked
+  knows its side, though one column is all that is drawn until phase 5. A row
+  is a pair of lines or a fold. `SetText` is a file with no changes;
+  `SetDiff(file, options)` shows one with them.
   - Added and removed lines coloured, changed words stronger, both line
     numbers.
-  - Unchanged code folded, keeping what `units.Around` gives or a number of
-    lines. A press opens a fold; an action opens or folds all.
-  - The next and previous change, one of them in focus.
-- The recipe's options gain a diff: a file holding one, or a file before and
-  after.
+- **Folding:** the options hold the lines to keep, as ranges on either side,
+  and the least worth folding. Left out, `units.Around` is asked for each
+  change on both sides, with a number of lines around it. The language can be
+  given too. codegrasp's `scope` goes on working out its own ranges, from its
+  settings by file type.
+  - A press opens a fold; an action opens or folds all.
+- **Scrolling by parts of a row,** gliding to where it goes, as codegrasp
+  scrolls.
+- The next and previous change, one of them in focus.
+- **State:** the folds opened and the place.
+- The recipe's options gain a diff file, or a file before and after. Of a diff
+  of several files, `show` names the one shown; the first when left out.
 
 ### [ ] Phase 4: reading and finding one's way
 - **Text selected by letter**, beside lines picked: `select` is `lines`, the
-  default, or `text`.
+  default, or `text`. A selection keeps to one side.
 - **Names:** the one under the mouse tinted; `OnHover` asks the app whether it
   leads somewhere, `OnNavigate` tells of a Ctrl+click. `Mark` highlights where
   one landed.
@@ -85,59 +114,72 @@ the example, the guide. See "As built" below.
 - **A margin** beside the code, its lines in runs, as for blame.
 - **Bold and italic** kinds, and a size that follows `widgets.Zoom`.
 
-### [ ] Phase 5: side by side, notes, and room for the app's own
-- **Side by side**, falling back to one column where the width or the file
-  doesn't suit it.
-- **Notes**, simple ones: text of the app's under a line, or at the top of the
-  file: a label, a summary, a body that opens, and the lines it is about, with
-  a bar beside them. `NextNote` goes through them in the order given, so an
-  app can lead a reader through an explanation.
+### [ ] Phase 5: side by side
+- The two sides in panes, falling back to one column where the width or the
+  file doesn't suit it. The layout chosen is part of the `State`.
+- Selection, names, marks and finding work in both panes.
+
+### [ ] Phase 6: notes, and room for the app's own
+- **Notes** are codegrasp's `Annotation`, moved here: text under a line, or at
+  the top of the file; a label, a tone, a summary, a body that opens, and the
+  lines it is about, with a bar beside them and a box while open. Its threads
+  and check messages use it as they do now.
+  - New: `OnNote` tells of a press, and `NextNote` goes through them in the
+    order given, so an app can lead a reader through an explanation.
 - **Extension points**, for what the component doesn't know of:
-  - **Own rows:** the app puts rows under a line, and draws them and takes
-    their presses itself. The component places and scrolls them.
   - **Decoration:** the app draws behind a line or beside it, in room it asks
     for, and can fade a line's code.
   - **First refusal:** the app sees a press or a key before the component
     does, and can take it.
-- **What was pressed:** `OnMenu` gains the change, the note, the side and the
-  selection.
+  - **Own rows:** the app puts rows under a line, and draws them and takes
+    their presses itself. Only if codegrasp's notes on changes and on lines
+    can't be notes as above: tried first, and left out if they can.
+- **What was pressed:** `OnMenuAt`, a new callback, tells of the line and its
+  side, the change, the note and the selection. `OnMenu` stays as it is.
 - The example uses each extension point, so they are shown to work without
   codegrasp.
 
-### [ ] Phase 6: codegrasp on it
+### [ ] Phase 7: codegrasp on it
 - `codeview.CodeView` becomes a layer over `code.View`, its own API kept where
   it can be, so `cmd/grasp` changes little.
 - **Goes:** drawing code and line numbers, scrolling, diff colours, changed
   words, folds, side by side, selection, search, hover and presses on names,
-  the blame margin, back and forward.
-- **Stays:** checkboxes and the fading of what is checked, group bars, range
-  notes, old notes and threads, the header, the footer, the review's keys and
-  the context menu.
+  the blame margin, back and forward, annotations.
+- **Stays:** checkboxes and the fading of what is checked, group bars, what
+  notes and threads are and where they are kept, the header, the footer, the
+  review's keys and the context menu.
 - `diff/` keeps only running git.
 - **Check:** `codeview`'s tests of what goes are moved to pixframe, the rest
   pass; any dropped is listed in the report with why. The user compares the
   two by eye: unified, split, browsing, blame, threads, every built-in theme.
 
-### [ ] Phase 7: files beside the code
+### [ ] Phase 8: files beside the code
 - **`code/browser/`**, a part with a recipe kind: a tree of files beside the
-  view. It is given a folder or an `fs.FS`, a list of changed files, or both.
-  Changed files carry a sign: added, changed, gone.
+  view. Changed files carry a sign: added, changed, gone.
+  - **The app gives the list and the reader,** so what is ignored, too many or
+    kept from being read is its own to say, with the reason shown in the
+    file's place. A folder or an `fs.FS` is for recipes and simple apps.
   - Files open into their functions and types, as productmanager's do.
-  - The file shown and the folders open are its `State`.
+  - The file shown and the folders open are its `State`, with the view's.
 - codegrasp's browse tree and productmanager's Code page move to it.
   codegrasp's history, marks and outline panes stay its own, in the tree's
   place when on show.
 - `recipes/code` becomes a folder to browse.
 
-### [ ] Phase 8: productmanager explains and shows
+### [ ] Phase 9: productmanager explains and shows
 - **What was changed:** the "What changed" window shows the changed files and
   their diffs in the browser. The spread over folders stays above.
+  - Each is made with `diff.Between`, from the text when the build began and
+    the text now, so a new file git doesn't know shows like any other. One
+    that is too large or no text says so in its place.
+  - `build.Diff` stays short: it also goes to the agent that checks the work.
 - **What needs to be done:** where a plan's step or a proposal names code, the
   app shows that code with a note on its lines, one after another. A proposed
   text can show as a change, with `diff.Between`.
 - The agent's reply must give a file, lines and their text for a note. They
-  are found again by their text, as `question.Place.Find` does; one that isn't
-  found says so rather than pointing at the wrong lines.
+  are found again by their text, as `question.Place.Find` does.
+  - One not found is said to be gone, and no lines are picked. `codePage.open`
+    now picks the old lines in that case, and is changed too.
 - Its spec has "Reviewing diffs line by line" as a non-goal. That stays true:
   changes are read, not checked off. The wording is updated to say so.
 
@@ -153,28 +195,32 @@ the example, the guide. See "As built" below.
   every app wants.
 - **Actions, not keys.** What the view does is a list of named actions. It
   reads only the moving, copying and picking keys it has now.
-- **Two forms of note:** the simple one here and codegrasp's richer ones as
-  its own rows. codegrasp may use the simple one later where it fits.
+- **One form of note,** codegrasp's own, as its threads already have what an
+  explanation needs. Two would be the same thing written twice.
+- **Side by side before notes,** so notes and the extension points are made
+  with both panes there.
 - **Colours** are a struct with a colour for each use, worked out from
   `look.Theme` when left out. codegrasp fills it from its themes, and
   productmanager needs to set nothing.
-- **Built beside, then swapped.** codegrasp keeps its view until phase 6, so
+- **Built beside, then swapped.** codegrasp keeps its view until phase 7, so
   it works after every phase before it.
 - `code/browser` is apart from `code`, as an app may want the view alone.
 
 ## Risks
-- **The extension points are an API to keep.** They are settled in phase 5
-  against what codegrasp's checkboxes, group bars and threads need, before
-  phase 6 depends on them.
+- **The extension points are an API to keep.** They are settled in phase 6
+  against what codegrasp's checkboxes, group bars and notes need, before
+  phase 7 depends on them.
 - **Many small behaviours** of `codeview` are known only from its code and
-  tests. Porting its tests first, in phases 3 to 5, is the guard.
+  tests. Porting its tests first, in phases 3 to 6, is the guard.
 
 ## Open questions
-None block phase 2.
-- **Phase 7:** should codegrasp's list of changed files be the browser's tree
+None block phase 3.
+- **Phase 6:** can codegrasp's notes on changes and on lines be notes as its
+  threads are? If so, there are no own rows.
+- **Phase 8:** should codegrasp's list of changed files be the browser's tree
   too, or stay as it is? Suggested: stay. It groups by package and by what
   changes do, which is about reviewing.
-- **Phase 8:** where does an explanation show in productmanager: on the Code
+- **Phase 9:** where does an explanation show in productmanager: on the Code
   page, or in a window over the plan? To settle when it can be tried.
 
 ## As built: phase 1
@@ -196,3 +242,8 @@ None block phase 2.
 - v3 (2026-12-30): codegrasp extends the component instead of giving up its
   view whole: extension points in phase 5, a review layer kept in phase 6. The
   component is the authority on viewing and browsing code.
+- v4 (2026-12-30): after a review: a line has a side; rows have two from the
+  start; whole files only; ranges to keep and the language are given; scrolling
+  by parts of a row; side by side a phase of its own, before notes; codegrasp's
+  annotation is the note; `OnMenuAt` beside `OnMenu`; the browser's list and
+  reader are the app's. Nine phases.

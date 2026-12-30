@@ -10,14 +10,14 @@ import (
 
 // The bracket ways find units in TypeScript, JavaScript and CSS.
 const (
-	// script is TypeScript or JavaScript without JSX.
-	script way = "script"
-	// scriptJSX is TypeScript or JavaScript that may hold JSX elements.
-	scriptJSX way = "script-jsx"
-	// css is a stylesheet: no line comments, since // is part of a URL.
-	css way = "css"
-	// scss is a stylesheet with line comments.
-	scss way = "scss"
+	// Script is TypeScript or JavaScript without JSX.
+	Script Way = "script"
+	// ScriptJSX is TypeScript or JavaScript that may hold JSX elements.
+	ScriptJSX Way = "script-jsx"
+	// CSS is a stylesheet: no line comments, since // is part of a URL.
+	CSS Way = "css"
+	// SCSS is a stylesheet with line comments.
+	SCSS Way = "scss"
 )
 
 // dialect says what a bracket language has besides brackets, strings and
@@ -30,29 +30,29 @@ type dialect struct {
 	jsx    bool
 }
 
-var dialects = map[way]dialect{
-	script:    {lineComments: true, script: true},
-	scriptJSX: {lineComments: true, script: true, jsx: true},
-	css:       {},
-	scss:      {lineComments: true},
+var dialects = map[Way]dialect{
+	Script:    {lineComments: true, script: true},
+	ScriptJSX: {lineComments: true, script: true, jsx: true},
+	CSS:       {},
+	SCSS:      {lineComments: true},
 }
 
 // bracketWay is the bracket way for a language, given the file's name:
 // TypeScript has JSX only in .tsx files, since a .ts file may cast with
 // <Type>; JavaScript may hold JSX in any file.
-func bracketWay(language string, name string) (way, bool) {
+func bracketWay(language string, name string) (Way, bool) {
 	switch language {
 	case "typescript":
 		if strings.EqualFold(path.Ext(name), ".tsx") {
-			return scriptJSX, true
+			return ScriptJSX, true
 		}
-		return script, true
+		return Script, true
 	case "javascript", "react":
-		return scriptJSX, true
+		return ScriptJSX, true
 	case "css":
-		return css, true
+		return CSS, true
 	case "scss", "less":
-		return scss, true
+		return SCSS, true
 	}
 	return "", false
 }
@@ -620,10 +620,58 @@ func innermostStatement(all []statement, first int, last int) int {
 	return innermost
 }
 
+// bracketFinder finds the statements around a change.
+type bracketFinder struct {
+	statements []statement
+	maxLines   int
+}
+
+func newBracketFinder(source string, kind Way, maxLines int) *bracketFinder {
+	dialect := dialects[kind]
+	scan := scanBrackets(source, dialect)
+	if scan == nil {
+		return nil
+	}
+	found := units(source, scan, dialect)
+	if len(found) == 0 {
+		return nil
+	}
+	return &bracketFinder{statements: found, maxLines: maxLines}
+}
+
+// around starts at the innermost statement holding the whole change and
+// widens a level at a time while the wider one still fits the cap. The
+// first line of each statement around it that didn't fit stays, so a hook
+// shows under its component's line.
+func (finder *bracketFinder) around(first int, last int) ([]span, bool) {
+	chosen := innermostStatement(finder.statements, first, last)
+	if chosen < 0 {
+		return nil, false
+	}
+	whole := finder.statements[chosen].size() <= finder.maxLines
+	if whole {
+		for parent := finder.statements[chosen].parent; parent >= 0 && finder.statements[parent].size() <= finder.maxLines; parent = finder.statements[parent].parent {
+			chosen = parent
+		}
+	}
+	unit := finder.statements[chosen]
+	spans := []span{unit.span}
+	if !whole {
+		// Even the innermost is too long: its first line names it, and
+		// fixed lines show the change.
+		spans = []span{{unit.head, unit.head}}
+	}
+	for parent := unit.parent; parent >= 0; parent = finder.statements[parent].parent {
+		head := finder.statements[parent].head
+		spans = append(spans, span{head, head})
+	}
+	return spans, whole
+}
+
 // enclosingBrackets is the innermost named unit around a line: a function,
 // class, type, method, test or rule, else the top-level statement, named by
 // its first line.
-func enclosingBrackets(source string, kind way, line int) (Unit, bool) {
+func enclosingBrackets(source string, kind Way, line int) (Unit, bool) {
 	dialect := dialects[kind]
 	scan := scanBrackets(source, dialect)
 	if scan == nil {
@@ -649,7 +697,7 @@ func enclosingBrackets(source string, kind way, line int) (Unit, bool) {
 
 // outlineBrackets are the named units at the top level, and those directly
 // in a class.
-func outlineBrackets(source string, kind way) []Unit {
+func outlineBrackets(source string, kind Way) []Unit {
 	dialect := dialects[kind]
 	scan := scanBrackets(source, dialect)
 	if scan == nil {

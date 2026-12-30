@@ -13,31 +13,31 @@ import (
 func TestScanBrackets(t *testing.T) {
 	testCases := []struct {
 		name    string
-		kind    way
+		kind    Way
 		source  string
 		balance bool
 	}{
-		{name: "plain", kind: script, source: "f(a[0], { b: 1 });", balance: true},
-		{name: "unbalanced", kind: script, source: "f(a;", balance: false},
-		{name: "a closer too many", kind: script, source: "f());", balance: false},
-		{name: "brackets in strings", kind: script, source: `const a = "(" + '[' + "\"{";`, balance: true},
-		{name: "brackets in comments", kind: script, source: "// (\n/* { [ */\nf();", balance: true},
-		{name: "a regular expression", kind: script, source: "const re = /[(\\/]+/g;", balance: true},
-		{name: "division is not a regular expression", kind: script, source: "const half = (a) / (b) / 2;", balance: true},
-		{name: "a regular expression after return", kind: script, source: "function f() { return /}/.test(x); }", balance: true},
-		{name: "a template literal", kind: script, source: "const s = `( ${f({ a: [1] })} [`;", balance: true},
-		{name: "a template within a template", kind: script, source: "const s = `a ${`b ${c} (`} d`;", balance: true},
-		{name: "an apostrophe in JSX text", kind: scriptJSX, source: "const a = <p>Don't (stop</p>;", balance: true},
-		{name: "JSX attributes and expressions", kind: scriptJSX, source: "const a = <A b=\"(\" c={{ d: [1] }}>{x ? <B /> : \"}\"}</A>;", balance: true},
-		{name: "a fragment", kind: scriptJSX, source: "return <><p>it's</p></>;", balance: true},
-		{name: "a generic arrow in TSX", kind: scriptJSX, source: "const f = <T,>(x: T) => [x];", balance: true},
-		{name: "a comparison is no element", kind: scriptJSX, source: "if (a < b) { f(); }", balance: true},
-		{name: "a TypeScript cast is no element", kind: script, source: "const a = <Foo>(b);", balance: true},
-		{name: "a URL in CSS is no comment", kind: css, source: ".a { background: url(http://x/y.png); }", balance: true},
-		{name: "a line comment in SCSS", kind: scss, source: "// {\n.a { b: c; }", balance: true},
-		{name: "an unclosed block comment", kind: script, source: "/* (", balance: false},
-		{name: "an unclosed element", kind: scriptJSX, source: "const a = <p>open", balance: false},
-		{name: "an unclosed template", kind: script, source: "const a = `open", balance: false},
+		{name: "plain", kind: Script, source: "f(a[0], { b: 1 });", balance: true},
+		{name: "unbalanced", kind: Script, source: "f(a;", balance: false},
+		{name: "a closer too many", kind: Script, source: "f());", balance: false},
+		{name: "brackets in strings", kind: Script, source: `const a = "(" + '[' + "\"{";`, balance: true},
+		{name: "brackets in comments", kind: Script, source: "// (\n/* { [ */\nf();", balance: true},
+		{name: "a regular expression", kind: Script, source: "const re = /[(\\/]+/g;", balance: true},
+		{name: "division is not a regular expression", kind: Script, source: "const half = (a) / (b) / 2;", balance: true},
+		{name: "a regular expression after return", kind: Script, source: "function f() { return /}/.test(x); }", balance: true},
+		{name: "a template literal", kind: Script, source: "const s = `( ${f({ a: [1] })} [`;", balance: true},
+		{name: "a template within a template", kind: Script, source: "const s = `a ${`b ${c} (`} d`;", balance: true},
+		{name: "an apostrophe in JSX text", kind: ScriptJSX, source: "const a = <p>Don't (stop</p>;", balance: true},
+		{name: "JSX attributes and expressions", kind: ScriptJSX, source: "const a = <A b=\"(\" c={{ d: [1] }}>{x ? <B /> : \"}\"}</A>;", balance: true},
+		{name: "a fragment", kind: ScriptJSX, source: "return <><p>it's</p></>;", balance: true},
+		{name: "a generic arrow in TSX", kind: ScriptJSX, source: "const f = <T,>(x: T) => [x];", balance: true},
+		{name: "a comparison is no element", kind: ScriptJSX, source: "if (a < b) { f(); }", balance: true},
+		{name: "a TypeScript cast is no element", kind: Script, source: "const a = <Foo>(b);", balance: true},
+		{name: "a URL in CSS is no comment", kind: CSS, source: ".a { background: url(http://x/y.png); }", balance: true},
+		{name: "a line comment in SCSS", kind: SCSS, source: "// {\n.a { b: c; }", balance: true},
+		{name: "an unclosed block comment", kind: Script, source: "/* (", balance: false},
+		{name: "an unclosed element", kind: ScriptJSX, source: "const a = <p>open", balance: false},
+		{name: "an unclosed template", kind: Script, source: "const a = `open", balance: false},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -61,7 +61,7 @@ func TestScanLineStarts(t *testing.T) {
 		"  </p>",         // 7
 		");",             // 8
 	}, "\n")
-	scan := scanBrackets(source, dialects[scriptJSX])
+	scan := scanBrackets(source, dialects[ScriptJSX])
 	require.NotNil(t, scan)
 	var code, comment []int
 	for line, start := range scan.lines {
@@ -211,7 +211,7 @@ func TestScanElements(t *testing.T) {
 		"  </Dialog>",                // 11
 		");",                         // 12
 	}, "\n")
-	scan := scanBrackets(source, dialects[scriptJSX])
+	scan := scanBrackets(source, dialects[ScriptJSX])
 	require.NotNil(t, scan)
 	assert.Equal(t, []element{
 		{span: span{1, 11}, parent: -1, tag: "Dialog"},

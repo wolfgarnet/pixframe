@@ -26,29 +26,36 @@ type Unit struct {
 // maxNameLength cuts long names, such as a block's first line.
 const maxNameLength = 40
 
-// way is a way of finding units.
-type way string
+// Way is a way of finding units. An app names one where a file's name and
+// content don't say which suits it.
+type Way string
 
 const (
-	goWay       way = "go"
-	jsonWay     way = "json"
-	indentation way = "indentation"
+	Go   Way = "go"
+	JSON Way = "json"
+	// Indentation finds blocks by how far lines are set in.
+	Indentation Way = "indentation"
 )
 
-// wayOf is how a file's units are found: Go's and JSON's own, brackets for
-// TypeScript, JavaScript and CSS, else indentation.
-func wayOf(name string, source string) way {
-	language := syntax.Guess(name, source)
+// WayOf is how a file's units are found, by its name and content.
+func WayOf(name string, source string) Way {
+	return WayFor(syntax.Guess(name, source), name)
+}
+
+// WayFor is how the units of a language are found, in a file of a name:
+// Go's and JSON's own, brackets for TypeScript, JavaScript and CSS, else
+// indentation.
+func WayFor(language syntax.Language, name string) Way {
 	switch language {
 	case syntax.Go:
-		return goWay
+		return Go
 	case syntax.JSON:
-		return jsonWay
+		return JSON
 	}
 	if found, ok := bracketWay(string(language), name); ok {
 		return found
 	}
-	return indentation
+	return Indentation
 }
 
 // Enclosing finds the innermost unit around a line, 0-based, of a file with
@@ -56,19 +63,25 @@ func wayOf(name string, source string) way {
 // type, member or test, a CSS rule, or an indented block. It is never cut
 // short, however long. tabWidth is the columns of a tab, for indentation.
 func Enclosing(name string, source string, line int, tabWidth int) (Unit, bool) {
+	return EnclosingBy(WayOf(name, source), source, line, tabWidth)
+}
+
+// EnclosingBy is Enclosing with the way of finding units given. A way not
+// known finds none.
+func EnclosingBy(kind Way, source string, line int, tabWidth int) (Unit, bool) {
 	var unit Unit
 	var ok bool
-	switch kind := wayOf(name, source); kind {
-	case goWay:
+	switch kind {
+	case Go:
 		unit, ok = enclosingGo(source, line)
-	case jsonWay:
+	case JSON:
 		unit, ok = enclosingJSON(source, line)
-	case script, scriptJSX, css, scss:
+	case Script, ScriptJSX, CSS, SCSS:
 		unit, ok = enclosingBrackets(source, kind, line)
 		if !ok {
 			unit, ok = enclosingBlock(source, line, tabWidth)
 		}
-	default:
+	case Indentation:
 		unit, ok = enclosingBlock(source, line, tabWidth)
 	}
 	if ok {
@@ -81,10 +94,10 @@ func Enclosing(name string, source string, line int, tabWidth int) (Unit, bool) 
 // functions, types, classes with their methods, and rules of TypeScript,
 // JavaScript and CSS. Other languages have none.
 func Outline(name string, source string) []Unit {
-	switch kind := wayOf(name, source); kind {
-	case goWay:
+	switch kind := WayOf(name, source); kind {
+	case Go:
 		return outlineGo(source)
-	case script, scriptJSX, css, scss:
+	case Script, ScriptJSX, CSS, SCSS:
 		return outlineBrackets(source, kind)
 	}
 	return nil
@@ -327,7 +340,7 @@ func enclosingBlock(source string, line int, tabWidth int) (Unit, bool) {
 			break
 		}
 	}
-	block, ok := finder.around(asked)
+	block, ok := finder.block(asked, asked)
 	if !ok {
 		return Unit{}, false
 	}

@@ -1917,7 +1917,17 @@ view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's
 spans of kinds. `units.Enclosing(name, source, line, tabWidth)` is the
 function, type, object, rule or block around a line, with its name;
 `units.Outline(name, source)` a file's named units, for Go, TypeScript,
-JavaScript and CSS. Both read the text alone, so no build is needed.
+JavaScript and CSS. All read the text alone, so no build is needed.
+- **What to show around some lines**, as around a change:
+  `units.NewFinder(way, source, units.Limits{}).Around(first, last)` is the
+  unit they are in, wider while it keeps to the limits, and whether it is
+  whole; of one too long, only the lines that name it.
+- **The way units are found** is told by the name and content
+  (`units.WayOf`); `units.EnclosingBy` and `NewFinder` take one, for an app
+  whose user says how a kind of file is read.
+- **Go by name:** `units.GoSymbol(source, line)` is `Name` or `Type.Method`,
+  and `units.FindGoSymbol(source, name)` where it is, to find a place again
+  after the file changed.
 
 **A Markdown document** (`markdown/document`): Markdown as blocks in a
 column, scrolled as one. `document.New(kit)`, then `SetText(source)`.

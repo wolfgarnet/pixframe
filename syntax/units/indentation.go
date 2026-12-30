@@ -6,6 +6,8 @@ import "strings"
 type indentationFinder struct {
 	lines    []string
 	tabWidth int
+	// maxLines caps what around shows whole.
+	maxLines int
 }
 
 func newIndentationFinder(source string, tabWidth int) *indentationFinder {
@@ -31,16 +33,25 @@ func (finder *indentationFinder) indent(line int) int {
 	return -1
 }
 
-// around finds the block a line is indented within: up to the nearest line
-// above indented less (the block's header), down to where indentation returns
-// to the header's, taking a closing line at the header's indent with it. A
-// line at the top level is in none.
-func (finder *indentationFinder) around(line int) (span, bool) {
-	base := finder.indent(line)
-	if base <= 0 {
+// block finds the block lines first to last are indented within: up to the
+// nearest line above indented less (the block's header), down to where
+// indentation returns to the header's, taking a closing line at the header's
+// indent with it. Lines at the top level are in none.
+func (finder *indentationFinder) block(first int, last int) (span, bool) {
+	if first >= len(finder.lines) {
 		return span{}, false
 	}
-	header := line - 1
+	last = min(last, len(finder.lines)-1)
+	base := -1
+	for line := first; line <= last; line++ {
+		if indent := finder.indent(line); indent >= 0 && (base < 0 || indent < base) {
+			base = indent
+		}
+	}
+	if base <= 0 {
+		return span{}, false // top level, or only blank lines
+	}
+	header := first - 1
 	for ; header >= 0; header-- {
 		if indent := finder.indent(header); indent >= 0 && indent < base {
 			break
@@ -51,7 +62,7 @@ func (finder *indentationFinder) around(line int) (span, bool) {
 	}
 	headerIndent := finder.indent(header)
 	end := len(finder.lines) - 1
-	for next := line + 1; next < len(finder.lines); next++ {
+	for next := last + 1; next < len(finder.lines); next++ {
 		indent := finder.indent(next)
 		if indent < 0 || indent > headerIndent {
 			continue
@@ -62,10 +73,22 @@ func (finder *indentationFinder) around(line int) (span, bool) {
 		}
 		break
 	}
-	for end > line && finder.indent(end) < 0 {
+	for end > last && finder.indent(end) < 0 {
 		end-- // blank lines after it are no part of the block
 	}
 	return span{header, end}, true
+}
+
+// around is the block, or its header alone when it is longer than maxLines.
+func (finder *indentationFinder) around(first int, last int) ([]span, bool) {
+	block, ok := finder.block(first, last)
+	switch {
+	case !ok:
+		return nil, false
+	case block.size() > finder.maxLines:
+		return []span{{block.first, block.first}}, false
+	}
+	return []span{block}, true
 }
 
 // closes reports whether a line ends a block: a closing bracket or tag, or an
