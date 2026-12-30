@@ -2044,6 +2044,20 @@ explain code, to talk about it, or for a check's message.
   "why", "tone": "talk", "summary": "…", "body": "…"}]` in the code's options.
   The rest are `key`, `old`, `openSummary` and `open`.
 
+**A few lines of code in a page** (`code`), beside what is said of them:
+`code.NewSnippet(kit, excerpt)` is a widget as high as its lines, for a column
+or a card. It is still: the wheel and the mouse stay the page's, and it isn't
+registered. Give it `RowLayoutData{Stretch: true}` as its widget's `LayoutData`.
+- **An `Excerpt`** is lines with the numbers and colours they have in the whole
+  text, less what they are all indented by: `code.ExcerptOf(name, source, first,
+  last)`, or `code.ExcerptOfChange(file, around)` for a `diff.File`, from its
+  first change to its last. `Lines`, `Cut(most)`, `Text` and
+  `Unnumbered`, for code that is in no file, are its own.
+- **It is plain data,** worked out from all of the text: keep it while that is
+  the same, and make the widget from it as often as the page is made.
+- **A line too long** ends in "…": show the file in a `View` to read all of it.
+- It has no recipe kind: it is a piece of an app's own page, as a card is.
+
 **An app's own on code** (`code`), for what the view knows nothing of:
 - **`Decoration`** has `Room`, in letters, kept left of all else, and funcs to
   draw `Beside` a row there and `Behind` a line. Each is told the line, its

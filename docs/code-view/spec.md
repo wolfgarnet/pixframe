@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** done, all nine phases.
+**Status:** done, all nine phases, and snippets after them.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -359,6 +359,14 @@ None left. As they were settled:
     the Code page shows the application's own.
 - **Not tried with a real agent yet:** how often the lines it gives are found.
 
+## As built: snippets
+Asked for by No Rocks on 2026-12-30: a few lines of code beside what is said of them.
+- **`code.Snippet`** is a view drawn bare, with no scrollbars and no input, as
+  high as its lines. A view in a page would take the wheel from it.
+- **`code.Excerpt`** is what it shows, apart from it: it needs the whole text
+  coloured, which is too dear to do each time a page is made.
+- Long lines are cut, not wrapped, as decided for the view.
+
 ## Revision history
 - v1: phase 1, `code` as a small view beside codegrasp's own.
 - v2 (2026-12-30): the component is to replace codegrasp's view and to serve
@@ -372,3 +380,4 @@ None left. As they were settled:
   annotation is the note; `OnMenuAt` beside `OnMenu`; the browser's list and
   reader are the app's. Nine phases.
 - v5 (2026-12-30): phase 9 built, the last.
+- v6 (2026-12-30): snippets.

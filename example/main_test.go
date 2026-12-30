@@ -400,7 +400,7 @@ func TestSideTabsAndCard(t *testing.T) {
 	require.Len(t, example.card.Children(), 1, "one card, for the fruit picked")
 	entering := example.card.Children()[0].(*widgets.Entering)
 	card := entering.Children()[0].(*widget.Container)
-	require.Len(t, card.Children(), 2, "its title, then its chips")
+	require.Len(t, card.Children(), 3, "its title, its chips, then how it is counted")
 	title := card.Children()[0].(*widget.Container)
 	open := title.Children()[1].(*widget.Button)
 	open.Click()

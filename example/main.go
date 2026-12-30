@@ -1707,6 +1707,9 @@ func (example *example) showCard(picked string) {
 	card := kit.Card()
 	facts := fruitFacts[picked]
 	card.AddChild(kit.CardTitle(picked, open), kit.Chips(nil, kit.Chip(facts[0], fruitColours[picked]), kit.Chip(facts[1], nil)))
+	counted := code.NewSnippet(kit, code.ExcerptOf("harvest.go", harvestScript, 11, 13))
+	counted.GetWidget().LayoutData = widget.RowLayoutData{Stretch: true}
+	card.AddChild(counted)
 	example.card.RemoveChildren()
 	example.card.AddChild(kit.Entering(card, time.Now(), 180*time.Millisecond))
 }

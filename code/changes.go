@@ -58,15 +58,8 @@ func (view *View) SetDiff(file *diff.File, options DiffOptions) {
 		most = syntax.DefaultMaxBytes
 	}
 	view.spans = options.Spans
-	if view.spans == nil && max(len(oldText.Source), len(newText.Source)) <= most {
-		view.spans = make([][]syntax.Span, len(file.Lines))
-		for _, text := range []diff.Text{oldText, newText} { // the new last: it colours what is on both
-			for line, spans := range syntax.Highlight(text.Source, language(text.Source)) {
-				if line < len(text.Lines) {
-					view.spans[text.Lines[line]] = spans
-				}
-			}
-		}
+	if view.spans == nil {
+		view.spans = spansOf(file, oldText, newText, language, most)
 	}
 	view.show(file.Lines)
 	view.changes = diff.Changes(file.Lines)
@@ -85,6 +78,23 @@ func (view *View) SetDiff(file *diff.File, options DiffOptions) {
 	}
 	view.keep(kept)
 	view.layRows()
+}
+
+// spansOf are the colours of a file's lines, given its two sides; nil when one
+// is over a size.
+func spansOf(file *diff.File, oldText diff.Text, newText diff.Text, language func(source string) syntax.Language, most int) [][]syntax.Span {
+	if max(len(oldText.Source), len(newText.Source)) > most {
+		return nil
+	}
+	made := make([][]syntax.Span, len(file.Lines))
+	for _, text := range []diff.Text{oldText, newText} { // the new last: it colours what is on both
+		for line, spans := range syntax.Highlight(text.Source, language(text.Source)) {
+			if line < len(text.Lines) {
+				made[text.Lines[line]] = spans
+			}
+		}
+	}
+	return made
 }
 
 // Changes is how many changes there are: runs of lines added and removed.

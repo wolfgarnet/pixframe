@@ -103,6 +103,9 @@ type View struct {
 	spans  [][]syntax.Span
 	// changed says a change is shown, so lines have two numbers.
 	changed bool
+	// bare says it is a snippet's: a few lines, whose numbers begin anywhere,
+	// with no scrollbars.
+	bare    bool
 	changes []diff.Change
 	// words are the words changed, by line.
 	words [][]diff.Range
@@ -505,10 +508,25 @@ func (view *View) lineHeight() float64 {
 
 func (view *View) letter() float64 { return text.Advance("x", view.face()) }
 
-func (view *View) barSize() int { return int(widgets.BarSize * view.kit.Factor()) }
+func (view *View) barSize() int {
+	if view.bare {
+		return 0
+	}
+	return int(widgets.BarSize * view.kit.Factor())
+}
 
 // digits is the room for a line number, in letters.
 func (view *View) digits() int {
+	if view.bare {
+		most := 0
+		for _, line := range view.lines {
+			most = max(most, line.Old, line.New)
+		}
+		if most == 0 {
+			return 0
+		}
+		return max(2, len(itoa(most)))
+	}
 	return max(3, len(itoa(max(len(view.sides[diff.New]), len(view.sides[diff.Old])))))
 }
 

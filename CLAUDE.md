@@ -85,7 +85,8 @@ diff/          changes to text as data: a unified diff read, or worked out
 code/          source code to read, and changes to it: coloured, numbered,
                lines or letters picked, text found, names followed, a
                margin, what is unchanged folded, side by side,
-               notes under lines, room for an app's own drawing;
+               notes under lines, room for an app's own drawing; a few
+               lines as a piece of a page;
                browser/, a tree of files beside it, or that alone
 textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/

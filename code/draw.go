@@ -103,6 +103,9 @@ func (view *View) Render(screen *ebiten.Image) {
 		fill(canvas, middle, float64(rect.Min.Y), math.Max(1, math.Round(view.kit.Factor())), float64(rect.Dy()), mix(theme.Background, theme.Text, 0.25))
 	}
 	view.drawBoxes(canvas, palette)
+	if view.bare {
+		return
+	}
 	view.downBar.Draw(screen, view.downSpan())
 	view.drawTicks(canvas, palette)
 	view.acrossBar.Draw(screen, view.acrossSpan())
