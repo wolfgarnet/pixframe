@@ -59,7 +59,7 @@ func (view *View) Render(screen *ebiten.Image) {
 		inside := canvas.SubImage(stdimage.Rect(int(pane.left), rect.Min.Y, max(int(pane.to), int(pane.left)), rect.Max.Y)).(*ebiten.Image)
 		drawings = append(drawings, &drawing{pane: pane, canvas: canvas, inside: inside, palette: palette, height: height, letter: letter, matches: matches})
 	}
-	run := ""
+	run, focusWidth := "", math.Max(2, math.Round(4*view.kit.Factor()))
 	for at := first; at <= last; at++ {
 		y := math.Round(float64(rect.Min.Y) + (float64(at)-view.top)*height)
 		if y >= float64(rect.Max.Y) {
@@ -71,15 +71,27 @@ func (view *View) Render(screen *ebiten.Image) {
 			run = ""
 			continue
 		}
+		inFocus := view.focus >= 0 && view.changeAt(row.line()) == view.focus
+		if row.noted {
+			view.drawNote(drawings[0], row, y)
+			if inFocus && view.notes[row.note].at >= 0 {
+				fill(canvas, float64(rect.Min.X), y, focusWidth, height, theme.Accent)
+			}
+			continue
+		}
 		for _, drawing := range drawings {
 			if index := view.lineIn(row, drawing.pane); index >= 0 {
-				view.drawRow(drawing, index, y)
+				view.drawRow(drawing, index, at, y)
 			} else {
 				fill(canvas, drawing.from, y, drawing.to-drawing.from, height, palette.Fold)
 			}
 		}
-		if view.focus >= 0 && view.changeAt(row.line()) == view.focus {
-			fill(canvas, float64(rect.Min.X), y, math.Max(2, math.Round(4*view.kit.Factor())), height, theme.Accent)
+		if inFocus {
+			fill(canvas, float64(rect.Min.X), y, focusWidth, height, theme.Accent)
+		}
+		if view.Decoration != nil && view.Decoration.Beside != nil {
+			beside := stdimage.Rect(rect.Min.X, int(y), rect.Min.X+int(view.room()), int(y+height))
+			view.Decoration.Beside(canvas, view.drawn(row.line(), at, beside))
 		}
 		run = view.drawMargin(drawings[0], row.line(), y, run)
 	}
@@ -87,6 +99,7 @@ func (view *View) Render(screen *ebiten.Image) {
 		middle := drawings[1].from
 		fill(canvas, middle, float64(rect.Min.Y), math.Max(1, math.Round(view.kit.Factor())), float64(rect.Dy()), mix(theme.Background, theme.Text, 0.25))
 	}
+	view.drawBoxes(canvas, palette)
 	view.downBar.Draw(screen, view.downSpan())
 	view.acrossBar.Draw(screen, view.acrossSpan())
 }
@@ -98,8 +111,8 @@ func (view *View) drawFold(drawing *drawing, row row, y float64) {
 	view.draw(drawing.canvas, label, drawing.left, y, view.kit.Theme.Dim)
 }
 
-// drawRow draws a line, given its place, in a pane.
-func (view *View) drawRow(drawing *drawing, index int, y float64) {
+// drawRow draws a line, given its place, in a pane at a row.
+func (view *View) drawRow(drawing *drawing, index int, at int, y float64) {
 	theme, line := view.kit.Theme, view.lines[index]
 	x, width := drawing.from, drawing.to-drawing.from
 	// in says whether something of a side's pane is in this one.
@@ -111,8 +124,20 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 	case diff.Removed:
 		ground, word, mark, sign = drawing.palette.Removed, drawing.palette.RemovedWord, drawing.palette.RemovedSign, "-"
 	}
+	decoration, faded := view.Decoration, false
+	drawn := Drawn{}
+	if decoration != nil {
+		drawn = view.drawn(index, at, stdimage.Rect(int(x), int(y), int(x+width), int(y+drawing.height)))
+		faded = decoration.Fades != nil && decoration.Fades(drawn)
+	}
 	if ground != nil {
+		if faded {
+			ground = mix(theme.Background, ground, 0.5)
+		}
 		fill(drawing.canvas, x, y, width, drawing.height, ground)
+	}
+	if decoration != nil && decoration.Behind != nil {
+		decoration.Behind(drawing.canvas, drawn)
 	}
 	marked := func(start int, end int, height float64, colour color.Color) {
 		from, to := view.column(index, start), view.column(index, end)
@@ -126,7 +151,7 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 			fill(drawing.canvas, x, y, width, drawing.height, theme.Selection)
 		}
 	}
-	if index < len(view.words) {
+	if index < len(view.words) && !faded {
 		for _, each := range view.words[index] {
 			marked(each.Start, each.End, drawing.height, word)
 		}
@@ -170,7 +195,7 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 	number := func(value int, end float64) {
 		if value > 0 {
 			written := itoa(value)
-			view.draw(drawing.canvas, written, x+view.marginWidth()+(end-float64(len(written)))*drawing.letter, y, ink)
+			view.draw(drawing.canvas, written, drawing.numbers+(end-float64(len(written)))*drawing.letter, y, ink)
 		}
 	}
 	digits := float64(view.digits())
@@ -186,7 +211,8 @@ func (view *View) drawRow(drawing *drawing, index int, y float64) {
 	if sign != "" {
 		view.draw(drawing.canvas, sign, drawing.left-1.75*drawing.letter, y, mark)
 	}
-	view.drawLine(drawing.inside, index, drawing.left-view.left*drawing.letter, y)
+	view.drawBars(drawing, index, y)
+	view.drawLine(drawing.inside, index, drawing.left-view.left*drawing.letter, y, faded)
 }
 
 // pickedAt says whether a line, given its place, is picked.
@@ -196,8 +222,9 @@ func (view *View) pickedAt(index int) bool {
 	return ok && line >= first && line <= last
 }
 
-// drawLine draws the text of a line, given its place, each span in its kind's colour.
-func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64) {
+// drawLine draws the text of a line, given its place, each span in its kind's
+// colour, or that faded.
+func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64, faded bool) {
 	value, letter := view.lines[line].Text, view.letter()
 	column, done := 0, 0
 	piece := func(end int, kind syntax.Kind, base syntax.Kind) {
@@ -205,7 +232,11 @@ func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64)
 			return
 		}
 		shown, width := expand(value[done:end], column, view.tab())
-		view.drawIn(target, view.styledFace(view.style(kind, base)), shown, x+float64(column)*letter, y, view.colour(kind, base))
+		ink := view.colour(kind, base)
+		if faded {
+			ink = mix(view.kit.Theme.Background, ink, 0.5)
+		}
+		view.drawIn(target, view.styledFace(view.style(kind, base)), shown, x+float64(column)*letter, y, ink)
 		column, done = column+width, end
 	}
 	if line < len(view.spans) {

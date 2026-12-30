@@ -28,6 +28,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
@@ -146,6 +147,8 @@ type example struct {
 	trail      code.Trail[code.Place]
 	// changed is what the script's last change did.
 	changed *code.View
+	// ticked are the changes ticked off in it.
+	ticked map[int]bool
 	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
 	// each alone, by Ctrl+wheel and Ctrl+= − 0 over it; notesPage is
 	// the Notes tab's page, for where the mouse is.
@@ -1377,6 +1380,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.changed.OnPickOld = func(first int, last int) {
 		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d as they were", first+1, last+1)
 	}
+	example.explainChanges()
 	tabs.Add(widgets.Tab{Label: "Script changes", Value: "script-changes", Group: "Garden", Page: example.changed})
 	tabs.SetTooltip("script-changes", "What was last changed in the script: click a fold to open it; side by side when the window is wide enough")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
@@ -1425,6 +1429,64 @@ func (example *example) newZoom(kit widgets.Kit, name string) *widgets.Zoom {
 		example.window.Notices.Notify(fmt.Sprintf("%s %.0f%%", name, factor*100))
 	}
 	return zoom
+}
+
+// explainChanges puts notes on what changed in the script, and a tick box of
+// the example's own beside each change: what is ticked off fades.
+func (example *example) explainChanges() {
+	view := example.changed
+	example.ticked = map[int]bool{}
+	total := 0
+	for line, text := range strings.Split(harvestScript, "\n") {
+		if strings.HasPrefix(text, "func Total") {
+			total = line
+		}
+	}
+	view.SetNotes([]code.Note{
+		{Key: "what", Line: -1, Label: "note", Body: "What was last changed in how the harvest is counted. View > Script changes > Next note goes through it."},
+		{Key: "total", Line: total, Scope: true, First: total - 1, Label: "why", Tone: code.ToneTalk, Open: true,
+			Summary: "How the baskets are added up", Body: "Every basket counts here, whatever is in it.\nPress this note to close it."},
+		{Key: "scales", Line: total + 4, Label: "warn", Tone: code.ToneWarning, Summary: "The scales were off in June", Body: "The kilos of June are a tenth too high."},
+	})
+	view.OnNote = func(note code.Note) { example.status.Left = "Script changes: the note " + note.Key }
+	tick := func(change int) { example.ticked[change] = !example.ticked[change] }
+	view.Decoration = &code.Decoration{
+		Room:  3,
+		Fades: func(line code.Drawn) bool { return line.Change >= 0 && example.ticked[line.Change] },
+		Beside: func(canvas *ebiten.Image, line code.Drawn) {
+			if !line.Begins {
+				return
+			}
+			side := float32(line.Rect.Dy()) * 0.55
+			x, y := float32(line.Rect.Max.X)-side-2, float32(line.Rect.Min.Y)+(float32(line.Rect.Dy())-side)/2
+			if example.ticked[line.Change] {
+				vector.FillRect(canvas, x, y, side, side, example.kit.Theme.Accent, false)
+			}
+			vector.StrokeRect(canvas, x, y, side, side, 1, example.kit.Theme.Dim, false)
+		},
+	}
+	view.TakePress = func(spot code.Spot, _ stdimage.Point) bool {
+		if !spot.Beside || spot.Change < 0 {
+			return false
+		}
+		tick(spot.Change)
+		return true
+	}
+	view.TakeKey = func(key ebiten.Key, _ bool, _ bool) bool {
+		if key != ebiten.KeyRight || view.Change() < 0 {
+			return false
+		}
+		tick(view.Change()) // → ticks the change in focus off, or on
+		return true
+	}
+	view.OnMenuAt = func(spot code.Spot, _ stdimage.Point) {
+		switch {
+		case spot.Note != "":
+			example.status.Left = "Script changes: a right press on the note " + spot.Note
+		case spot.Named:
+			example.status.Left = "Script changes: a right press on " + spot.Name.Text
+		}
+	}
 }
 
 // makeScript is the script to read: text selected by letter, who wrote what

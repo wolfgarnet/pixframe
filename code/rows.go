@@ -8,16 +8,30 @@ import (
 // row is what a row shows: a line of the old side and one of the new, as
 // places among the view's lines, -1 for none; or a fold, standing for the
 // lines from old to last. In one column a row has one line: an unchanged one
-// is on both sides, and any other on its own.
+// is on both sides, and any other on its own. Or it is a row of a note.
 type row struct {
 	fold bool
 	old  int
 	new  int
 	last int
+	// noted says it is a row of a note, the first of it when head, and under
+	// the line it is by.
+	noted bool
+	note  int
+	head  bool
+	text  string
+	under int
 }
 
-// line is the line a row shows in one column: the new side's, if any.
+// code says whether a row shows lines, and is no fold or note.
+func (row row) code() bool { return !row.fold && !row.noted }
+
+// line is the line a row shows in one column: the new side's, if any. For a
+// note it is the line it is under.
 func (row row) line() int {
+	if row.noted {
+		return row.under
+	}
 	if row.new >= 0 {
 		return row.new
 	}
@@ -46,9 +60,17 @@ const (
 // for each run of others that is long enough and not opened. Side by side, a
 // change's removed lines are beside its added ones, in order.
 func (view *View) layRows() {
-	view.rows = make([]row, 0, len(view.lines))
 	view.paired = view.wantsPairs()
-	defer view.indexRows()
+	view.layCode()
+	view.layNotes()
+	view.indexRows()
+}
+
+func (view *View) layCode() {
+	view.rows = make([]row, 0, len(view.lines))
+	kept := func(index int) bool {
+		return view.kept == nil || view.kept[index] || index < len(view.noted) && view.noted[index]
+	}
 	add := func(index int) {
 		made := row{old: -1, new: -1}
 		if view.lines[index].On(diff.Old) {
@@ -65,13 +87,13 @@ func (view *View) layRows() {
 			index = view.changes[change].Last + 1
 			continue
 		}
-		if view.kept == nil || view.kept[index] {
+		if kept(index) {
 			add(index)
 			index++
 			continue
 		}
 		first := index
-		for index < len(view.lines) && !view.kept[index] {
+		for index < len(view.lines) && !kept(index) {
 			index++
 		}
 		if index-first >= view.minFold && !view.opened[first] {
@@ -112,6 +134,9 @@ func (view *View) pairs(change diff.Change) []row {
 func (view *View) indexRows() {
 	view.inRow = make([]int, len(view.lines))
 	for at, each := range view.rows {
+		if each.noted {
+			continue
+		}
 		if each.fold {
 			for index := each.old; index <= each.last; index++ {
 				view.inRow[index] = at

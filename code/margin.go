@@ -67,7 +67,8 @@ func (view *View) marginOf(index int) (int, MarginLine, bool) {
 // marginAt is the line whose margin is at a point.
 func (view *View) marginAt(point stdimage.Point) (int, MarginLine, bool) {
 	rect := view.widget.Rect
-	if !view.marginShown() || point.Y >= rect.Max.Y-view.barSize() || float64(point.X-rect.Min.X) >= view.marginWidth() {
+	if !view.marginShown() || point.Y >= rect.Max.Y-view.barSize() || float64(point.X-rect.Min.X) < view.room() ||
+		float64(point.X-rect.Min.X) >= view.room()+view.marginWidth() {
 		return 0, MarginLine{}, false
 	}
 	side, line, ok := view.LineOn(point)
@@ -99,6 +100,6 @@ func (view *View) drawMargin(drawing *drawing, index int, y float64, run string)
 	case line.Dim:
 		ink = view.kit.Theme.Dim
 	}
-	view.draw(drawing.canvas, string(written), float64(view.widget.Rect.Min.X)+drawing.letter, y, ink)
+	view.draw(drawing.canvas, string(written), float64(view.widget.Rect.Min.X)+view.room()+drawing.letter, y, ink)
 	return line.Key
 }

@@ -20,8 +20,8 @@ func (view *View) Place() Place {
 	return Place{Name: view.name, State: view.State(), Change: view.focus, Mark: view.mark, Marked: view.marked, markIn: view.markIn}
 }
 
-// Restore goes back to a place, at once; side by side or not stays as the
-// reader has it now. The view shows one file: for a
+// Restore goes back to a place, at once; side by side or not, and
+// which notes are open, stay as the reader has them now. The view shows one file: for a
 // place in another it does nothing and says false, and the app is to show
 // that file first.
 func (view *View) Restore(place Place) bool {
@@ -29,7 +29,7 @@ func (view *View) Restore(place Place) bool {
 		return false
 	}
 	state := place.State
-	state.Split = view.split
+	state.Split, state.Notes = view.split, view.State().Notes
 	view.SetState(state)
 	if place.Change < len(view.changes) {
 		view.focus = max(place.Change, -1)

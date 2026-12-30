@@ -39,6 +39,9 @@ type Options struct {
 	Select Selecting `json:"select,omitempty"`
 	// Split shows a change side by side to begin with, where there is room.
 	Split bool `json:"split,omitempty"`
+	// Notes are put under lines, as to explain them; the actions go through
+	// them in this order.
+	Notes []Note `json:"notes,omitempty"`
 	// Styles are kinds of code to show "bold", "italic" or "bold italic", by
 	// name: keyword, string, number, comment, builtin, function, type,
 	// constant, operator, punctuation, tag, attribute, decorator.
@@ -119,6 +122,14 @@ func (shown *part) setStyles(written map[string]string) error {
 func (shown *part) Widget() widget.PreferredSizeLocateableWidget { return shown.View }
 
 func (shown *part) read() error {
+	if err := shown.readText(); err != nil {
+		return err
+	}
+	shown.SetNotes(shown.options.Notes)
+	return nil
+}
+
+func (shown *part) readText() error {
 	if shown.options.Diff != "" {
 		return shown.readDiff()
 	}

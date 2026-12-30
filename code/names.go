@@ -115,6 +115,9 @@ func (view *View) Hover(point stdimage.Point, control bool, shift bool) bool {
 	}
 	if !ok || !control || view.OnNavigate == nil {
 		view.leads, view.asked = false, Name{}
+		if note := view.noteAt(view.rowAt(point.Y)); over && note >= 0 {
+			return view.OnNote != nil || view.notes[note].opens()
+		}
 		return run != "" && view.OnMarginClick != nil
 	}
 	lead := view.lead

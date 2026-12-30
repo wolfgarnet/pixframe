@@ -1,6 +1,7 @@
 package code
 
 import (
+	"maps"
 	"math"
 	"slices"
 
@@ -132,7 +133,7 @@ func (view *View) changeAt(index int) int {
 	return -1
 }
 
-// Actions are what the view does with a change, for an app's menu and keys.
+// Actions are what the view does with changes and notes, for an app's menu and keys.
 func (view *View) Actions() []pixframe.Action {
 	changes := func() bool { return len(view.changes) > 0 }
 	return []pixframe.Action{
@@ -141,6 +142,10 @@ func (view *View) Actions() []pixframe.Action {
 		{Name: "Side by side, or one column", Run: func() { view.SetSplit(!view.split) }, Applies: changes},
 		{Name: "Open all folds", Run: func() { view.OpenFolds(true) }, Applies: view.Folded},
 		{Name: "Fold again", Run: func() { view.OpenFolds(false) }, Applies: func() bool { return len(view.opened) > 0 }},
+		{Name: "Next note", Run: func() { view.NextNote(1) }, Applies: func() bool { return len(view.notes) > 0 }},
+		{Name: "Previous note", Run: func() { view.NextNote(-1) }, Applies: func() bool { return len(view.notes) > 0 }},
+		{Name: "Open all notes", Run: func() { view.OpenNotes(true) }, Applies: func() bool { return view.anyNote(false) }},
+		{Name: "Close all notes", Run: func() { view.OpenNotes(false) }, Applies: func() bool { return view.anyNote(true) }},
 	}
 }
 
@@ -158,16 +163,22 @@ type State struct {
 	Opened []int `json:"opened,omitempty"`
 	// Split says side by side was chosen.
 	Split bool `json:"split,omitempty"`
+	// Notes are the notes the reader opened or closed, by key.
+	Notes map[string]bool `json:"notes,omitempty"`
 }
 
 // State is where the reader is now.
 func (view *View) State() State {
+	var notes map[string]bool
+	if len(view.openNotes) > 0 {
+		notes = maps.Clone(view.openNotes)
+	}
 	if len(view.rows) == 0 {
-		return State{Split: view.split}
+		return State{Split: view.split, Notes: notes}
 	}
 	at := min(max(int(math.Round(view.goal)), 0), len(view.rows)-1)
 	side, line := view.sideOf(view.rows[at].line())
-	state := State{Line: line, Old: side == diff.Old, Column: view.left, Split: view.split}
+	state := State{Line: line, Old: side == diff.Old, Column: view.left, Split: view.split, Notes: notes}
 	for first := range view.opened {
 		state.Opened = append(state.Opened, view.places[diff.New][first])
 	}
@@ -177,7 +188,7 @@ func (view *View) State() State {
 
 // SetState puts the reader where they were, once the text is set.
 func (view *View) SetState(state State) {
-	view.split = state.Split
+	view.split, view.openNotes = state.Split, maps.Clone(state.Notes)
 	if len(view.rows) == 0 {
 		return
 	}
@@ -194,6 +205,10 @@ func (view *View) SetState(state State) {
 	}
 	view.left = state.Column
 	if all := view.sides[side]; len(all) > 0 {
-		view.scrollTo(float64(view.rowOf(all[min(max(state.Line, 0), len(all)-1)])), true)
+		if at := all[min(max(state.Line, 0), len(all)-1)]; at > 0 {
+			view.scrollTo(float64(view.rowOf(at)), true)
+		} else {
+			view.scrollTo(0, true) // with the notes over the first line
+		}
 	}
 }

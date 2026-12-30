@@ -1934,7 +1934,7 @@ nothing.
   there, and the one picked in sight.
 - **Scrolling** glides, by parts of a row. A text just set is at its place at
   once.
-- **State:** `State()` is where the reader is, the folds they opened and the layout, plain
+- **State:** `State()` is where the reader is, the folds and notes they opened and the layout, plain
   data; `SetState` puts them back once the text is set.
 - In a recipe: the kind `github.com/wolfgarnet/pixframe/code`; `code.Of(part)`.
   Its options are one of these, each with `"tabWidth": 4`, `"select": "text"`
@@ -1978,6 +1978,36 @@ changed in them stronger, both sides' numbers, and unchanged code folded.
 - **Colours,** and those of names and marks, are mixed from the theme;
   `Palette` gives an app's own, those
   left out staying the theme's.
+
+**Notes on code** (`code`): `view.SetNotes([]code.Note{…})`, once the text is
+set, puts text under lines, or with `Line: -1` at the top of the file: to
+explain code, to talk about it, or for a check's message.
+- **A note** with a `Summary` is that one row until pressed, then its `Body`
+  follows, wrapped; one without always shows its body. `Label` and `Tone`
+  (`talk`, `done`, `warning`, `failure`) say what it is. With `Scope` it is
+  about the lines from `First` to `Line`: a bar is beside them, and a box
+  around them while it is open.
+- **Leading a reader:** `NextNote(1)` and `NextNote(-1)` go through the notes
+  in the order given, opening each; `ShowNote(key)` goes to one. `OnNote`
+  tells of a press on one, as to edit it. `HighlightNote(key)` boxes its lines
+  only. `OpenNotes` opens or closes all.
+- **Kept:** what the reader opened is in the `State`, by `Key`, and stays when
+  notes are set again.
+- In a recipe: `"notes": [{"line": 11, "first": 9, "scope": true, "label":
+  "why", "tone": "talk", "summary": "…", "body": "…"}]` in the code's options.
+  The rest are `key`, `old`, `openSummary` and `open`.
+
+**An app's own on code** (`code`), for what the view knows nothing of:
+- **`Decoration`** has `Room`, in letters, kept left of all else, and funcs to
+  draw `Beside` a row there and `Behind` a line. Each is told the line, its
+  change, whether that begins there, and the rectangle. With `Fades` a line's
+  code is drawn faded, as one ticked off.
+- **`TakePress(spot, point)` and `TakeKey(key, shift, control)`** are asked
+  before the view acts on a press or one of its keys; true takes it.
+- **`OnMenuAt(spot, point)`** tells of a right press anywhere, for a menu of
+  the app's. A `Spot` is the line and side, change, note, name and what is
+  selected there, and whether it is in the room beside; `SpotAt(point)` gives
+  it any time.
 
 **Code coloured, and its units** (`syntax`, `syntax/units`), without a
 view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's

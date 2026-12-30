@@ -19,6 +19,8 @@ type pane struct {
 	from float64
 	to   float64
 	left float64
+	// numbers is where the line numbers begin.
+	numbers float64
 }
 
 // SetSplit shows changes side by side, the old text left and the new one
@@ -44,42 +46,50 @@ func (view *View) wantsPairs() bool {
 // paneWidth is the width of one of two panes, and paneGutter what is left of
 // its code, in letters: a number and a sign.
 func (view *View) paneWidth() float64 {
-	return float64(view.widget.Rect.Dx()-view.barSize()) / 2
+	return (float64(view.widget.Rect.Dx()-view.barSize()) - view.room()) / 2
 }
 
 func (view *View) paneGutter() float64 { return float64(view.digits() + 5) }
 
 // fit lays the rows out again when the view has become wide enough to show
-// the sides beside each other, or too narrow.
+// the sides beside each other, or too narrow, and when notes are to be wrapped
+// anew.
 func (view *View) fit() {
-	if view.wantsPairs() != view.paired {
+	if view.wantsPairs() != view.paired || len(view.notes) > 0 && len(view.lines) > 0 && view.noteColumns() != view.wrapped {
 		view.keepingTop(view.layRows)
 	}
 }
 
 // keepingTop does what lays the rows out again, and leaves the line at the
-// top there.
+// top there. A note at the top stays by its line.
 func (view *View) keepingTop(lay func()) {
-	if len(view.rows) == 0 {
+	if len(view.rows) == 0 || view.top == 0 {
 		lay()
+		view.scrollTo(0, true)
 		return
 	}
 	at := min(max(int(math.Round(view.top)), 0), len(view.rows)-1)
 	line := view.rows[at].line()
+	past := view.top - float64(view.rowOf(line))
+	folded := view.rows[at].fold
 	lay()
-	view.scrollTo(float64(view.rowOf(line)), true)
+	if folded {
+		past = 0
+	}
+	view.scrollTo(float64(view.rowOf(line))+past, true)
 }
 
 // panes are the columns shown, from the left.
 func (view *View) panes() []pane {
 	from, to := float64(view.widget.Rect.Min.X), float64(view.widget.Rect.Max.X)
+	start, gutter := from+view.room(), view.gutter()
 	if !view.paired {
-		return []pane{{side: diff.New, from: from, to: to, left: from + view.gutter()}}
+		return []pane{{side: diff.New, from: from, to: to, left: start + gutter, numbers: start + view.marginWidth()}}
 	}
-	middle, gutter := math.Round(from+view.paneWidth()), view.gutter()
+	middle := math.Round(start + view.paneWidth())
 	return []pane{
-		{side: diff.Old, from: from, to: middle, left: from + gutter},
-		{side: diff.New, from: middle, to: to, left: middle + gutter},
+		{side: diff.Old, from: from, to: middle, left: start + gutter, numbers: start},
+		{side: diff.New, from: middle, to: to, left: middle + gutter, numbers: middle},
 	}
 }
 
@@ -128,7 +138,7 @@ func (view *View) told(index int, pane pane) (diff.Side, int) {
 func (view *View) placeAt(point stdimage.Point) (int, pane, bool) {
 	pane := view.paneAt(point)
 	at := view.rowAt(point.Y)
-	if !point.In(view.widget.Rect) || at < 0 || at >= len(view.rows) || view.rows[at].fold {
+	if !point.In(view.widget.Rect) || at < 0 || at >= len(view.rows) || !view.rows[at].code() {
 		return 0, pane, false
 	}
 	index := view.lineIn(view.rows[at], pane)

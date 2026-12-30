@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
@@ -57,6 +58,18 @@ type View struct {
 	// the line it was on.
 	OnMarginHover func(key string)
 	OnMarginClick func(key string, line int)
+	// OnNote is told of a press on a note, which is opened or closed first if
+	// it can be.
+	OnNote func(note Note)
+	// OnMenuAt is told of a right press anywhere on the text, and what is
+	// there. As for OnMenu a line is picked first.
+	OnMenuAt func(spot Spot, point stdimage.Point)
+	// Decoration is what the app draws with the lines, nil for nothing.
+	Decoration *Decoration
+	// TakePress and TakeKey are asked before the view acts on a press or on
+	// one of its keys: with true the app has taken it.
+	TakePress func(spot Spot, point stdimage.Point) bool
+	TakeKey   func(key ebiten.Key, shift bool, control bool) bool
 	// Style is a kind of code's style, bold or italic, asked when drawn;
 	// plain when nil.
 	Style func(kind syntax.Kind, base syntax.Kind) look.Style
@@ -142,6 +155,18 @@ type View struct {
 	mark   Piece
 	marked bool
 
+	notes []placed
+	// noted are the lines not folded for the notes on them, openNotes the
+	// notes the reader opened or closed, by key, and wrapped the columns
+	// they are wrapped to.
+	noted     []bool
+	openNotes map[string]bool
+	wrapped   int
+	// noteOn is the note last shown or pressed, -1 for none, and highlight
+	// the key of the one boxed though closed.
+	noteOn    int
+	highlight string
+
 	margin        *Margin
 	marginLetters int
 	// marginRun is the run of the margin the mouse is on.
@@ -166,7 +191,7 @@ type View struct {
 
 // New makes an empty view.
 func New(kit widgets.Kit) *View {
-	view := &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1,
+	view := &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1, noteOn: -1,
 		downBar: kit.Bar(true), acrossBar: kit.Bar(false)}
 	widgets.Keep(kit, view, func(view *View, _ float64) { view.rescaled() })
 	return view
@@ -204,6 +229,7 @@ func (view *View) show(lines []diff.Line) {
 	}
 	view.changes, view.words, view.focus = nil, nil, -1
 	view.kept, view.minFold, view.opened = nil, 0, map[int]bool{}
+	view.notes, view.noted, view.noteOn, view.highlight = nil, nil, -1, ""
 	view.widest = 0
 	for _, line := range lines {
 		view.widest = max(view.widest, view.columns(line.Text))
@@ -446,7 +472,8 @@ func (view *View) digits() int {
 	return max(3, len(itoa(max(len(view.sides[diff.New]), len(view.sides[diff.Old])))))
 }
 
-// gutter is the width of what is left of the code in a pane: the margin, the
+// gutter is the width of what is left of the code in a pane, besides the room
+// of a decoration: the margin, the
 // line numbers, and of a change both sides' and a sign.
 func (view *View) gutter() float64 {
 	if view.paired {
@@ -464,7 +491,7 @@ func (view *View) shownRows() int {
 }
 
 func (view *View) shownColumns() float64 {
-	width := float64(view.widget.Rect.Dx() - view.barSize())
+	width := float64(view.widget.Rect.Dx()-view.barSize()) - view.room()
 	if view.paired {
 		width = view.paneWidth()
 	}
@@ -510,7 +537,7 @@ func (view *View) downSpan() widgets.Span {
 func (view *View) acrossSpan() widgets.Span {
 	rect := view.widget.Rect
 	return widgets.Span{
-		Track: stdimage.Rect(rect.Min.X+int(view.gutter()), rect.Max.Y-view.barSize(), rect.Max.X-view.barSize(), rect.Max.Y),
+		Track: stdimage.Rect(rect.Min.X+int(view.room()+view.gutter()), rect.Max.Y-view.barSize(), rect.Max.X-view.barSize(), rect.Max.Y),
 		Total: float64(view.widest) + 2, Shown: view.shownColumns(), At: view.left,
 	}
 }

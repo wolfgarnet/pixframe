@@ -46,7 +46,13 @@ func Colours(theme *look.Theme) func(kind syntax.Kind, base syntax.Kind) color.C
 	}
 }
 
-// Palette is the colours of changes, of folds and of names.
+// NoteColours are a note's: its label, bar and box, and what is behind it.
+type NoteColours struct {
+	Label  color.Color
+	Ground color.Color
+}
+
+// Palette is the colours of changes, of folds, of names and of notes.
 type Palette struct {
 	// Added and Removed are behind lines added and removed, AddedWord and
 	// RemovedWord behind the words changed in them, and AddedSign and
@@ -63,6 +69,16 @@ type Palette struct {
 	// both see-through, as they lie over other colours.
 	Name color.Color
 	Mark color.Color
+	// Notes are the notes' colours, by tone.
+	Notes map[Tone]NoteColours
+}
+
+// tone is a tone's colours, a plain note's for one not known.
+func (palette Palette) tone(tone Tone) NoteColours {
+	if colours, ok := palette.Notes[tone]; ok {
+		return colours
+	}
+	return palette.Notes[TonePlain]
 }
 
 // PaletteOf is the palette for a theme: green and red mixed into its
@@ -72,7 +88,18 @@ func PaletteOf(theme *look.Theme) Palette {
 	if isLight(theme) {
 		green, red, line, word = hex(0x1a7f37), hex(0xcf222e), 0.10, 0.24
 	}
+	talk := color.Color(hex(0x8ac4ff))
+	if isLight(theme) {
+		talk = hex(0x0550ae)
+	}
+	notes := map[Tone]NoteColours{}
+	for tone, label := range map[Tone]color.Color{
+		TonePlain: theme.Accent, ToneTalk: talk, ToneDone: theme.Dim, ToneWarning: theme.WarningColour(), ToneFailure: red,
+	} {
+		notes[tone] = NoteColours{Label: label, Ground: mix(theme.Background, label, 0.08)}
+	}
 	return Palette{
+		Notes: notes,
 		Added: mix(theme.Background, green, line), AddedWord: mix(theme.Background, green, word), AddedSign: green,
 		Removed: mix(theme.Background, red, line), RemovedWord: mix(theme.Background, red, word), RemovedSign: red,
 		Fold: mix(theme.Background, theme.Text, 0.05),
@@ -94,6 +121,16 @@ func (view *View) palette() Palette {
 		if *each.from != nil {
 			*each.to = *each.from
 		}
+	}
+	for tone, colours := range own.Notes {
+		made := palette.tone(tone)
+		if colours.Label != nil {
+			made.Label = colours.Label
+		}
+		if colours.Ground != nil {
+			made.Ground = colours.Ground
+		}
+		palette.Notes[tone] = made
 	}
 	return palette
 }

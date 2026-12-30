@@ -84,7 +84,8 @@ diff/          changes to text as data: a unified diff read, or worked out
                from two texts; the words changed in a line
 code/          source code to read, and changes to it: coloured, numbered,
                lines or letters picked, text found, names followed, a
-               margin, what is unchanged folded, side by side
+               margin, what is unchanged folded, side by side,
+               notes under lines, room for an app's own drawing
 textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the

@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 to 5 done. Phases 6 to 9 planned.
+**Status:** phases 1 to 6 done. Phases 7 to 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -166,7 +166,7 @@ the example, the guide. See "As built" below.
   - Going back to a `Place` leaves the layout as the reader has it now.
   - The margin shows in one column only, as in codegrasp.
 
-### [ ] Phase 6: notes, and room for the app's own
+### [x] Phase 6: notes, and room for the app's own
 - **Notes** are codegrasp's `Annotation`, moved here: text under a line, or at
   the top of the file; a label, a tone, a summary, a body that opens, and the
   lines it is about, with a bar beside them and a box while open. Its threads
@@ -185,6 +185,23 @@ the example, the guide. See "As built" below.
   side, the change, the note and the selection. `OnMenu` stays as it is.
 - The example uses each extension point, so they are shown to work without
   codegrasp.
+- **Built:**
+  - **No own rows.** codegrasp's notes on changes and lines are notes without
+    a summary: always open, with a tone and `OnNote` to edit them. Notes whose
+    lines are gone are notes at line -1.
+  - `Note` is codegrasp's `Annotation`, plain data with JSON names. Lines are
+    by number on a side, not by place in the diff.
+  - A note is given its colours by tone in `Palette.Notes`. codegrasp's own
+    colour for notes is `TonePlain`'s.
+  - `NextNote` opens the note, boxes its lines, and scrolls to both.
+  - `Decoration`: `Room`, `Beside`, `Behind`, `Fades`. The room is left of the
+    margin; codegrasp has its checkboxes right of it.
+  - `TakePress` and `TakeKey` are asked first. The scrollbars stay the view's.
+  - `OnMenuAt` is told a `Spot`, which `SpotAt` gives any time. It picks the
+    line first, as `OnMenu` does; codegrasp's right press picks nothing.
+  - Recipes have `notes` in the options.
+  - Notes on a file with no lines, as one not text or only renamed, don't
+    show. codegrasp shows old notes there: to settle in phase 7.
 
 ### [ ] Phase 7: codegrasp on it
 - `codeview.CodeView` becomes a layer over `code.View`, its own API kept where
@@ -261,9 +278,7 @@ the example, the guide. See "As built" below.
   tests. Porting its tests first, in phases 3 to 6, is the guard.
 
 ## Open questions
-None block phase 3.
-- **Phase 6:** can codegrasp's notes on changes and on lines be notes as its
-  threads are? If so, there are no own rows.
+None block phase 7.
 - **Phase 8:** should codegrasp's list of changed files be the browser's tree
   too, or stay as it is? Suggested: stay. It groups by package and by what
   changes do, which is about reviewing.

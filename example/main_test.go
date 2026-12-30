@@ -459,6 +459,16 @@ func TestSideTabsAndCard(t *testing.T) {
 	example.changed.PickOn(diff.Old, 10, 10)
 	assert.Equal(t, "\tsum := 0.0", example.changed.PickedText())
 	assert.Equal(t, "Script changes: lines 11 to 11 as they were", example.status.Left)
+	assert.Len(t, example.changed.Notes(), 3)
+	assert.Equal(t, 1, example.changed.NextNote(1))
+	assert.Equal(t, 2, example.changed.NextNote(1))
+	assert.True(t, example.changed.TakePress(code.Spot{Beside: true, Change: 0}, stdimage.Point{}))
+	assert.True(t, example.ticked[0], "the example's own tick box")
+	assert.False(t, example.changed.TakePress(code.Spot{Change: 0}, stdimage.Point{}))
+	assert.True(t, example.changed.Key(ebiten.KeyRight, false, false))
+	assert.False(t, example.ticked[0])
+	example.changed.OnMenuAt(code.Spot{Note: "scales"}, stdimage.Point{})
+	assert.Equal(t, "Script changes: a right press on the note scales", example.status.Left)
 
 	// The harvest, a report with its numbers as charts.
 	example.sides.Pick("harvest")
