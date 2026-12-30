@@ -4,7 +4,7 @@ Code to read, and changes to code, in any app: coloured, numbered, folded,
 changes marked, lines explained, and the function or type around a line
 named.
 
-**Status:** phases 1 and 2 done. Phases 3 to 9 planned.
+**Status:** phases 1 to 3 done. Phases 4 to 9 planned.
 
 ## Goal
 1. **First:** codegrasp views and browses code with this component, and
@@ -71,7 +71,7 @@ the example, the guide. See "As built" below.
   - Not planned: the newer pixframe has a theme colour, `warning`.
     codegrasp's follows `modifiedMarker`, the colour its warnings have.
 
-### [ ] Phase 3: changes shown
+### [x] Phase 3: changes shown
 - **`diff/`**, new, plain data with no widget: files, lines and their kind;
   `Parse` of a unified diff of whole files, which says so when given a short
   one; `Between(before, after)` of two texts, for a file git doesn't know or a
@@ -102,6 +102,25 @@ the example, the guide. See "As built" below.
 - **State:** the folds opened and the place.
 - The recipe's options gain a diff file, or a file before and after. Of a diff
   of several files, `show` names the one shown; the first when left out.
+- **Built:**
+  - `diff/`: `Parse`, `Between`, `Changes`, `Words`, and `File.Text(side)`, a
+    side put together. `Parse` reads other tools' diffs too, and counts a
+    hunk's lines, so a removed line can't be taken for a header.
+  - A short diff is told by what it leaves out before or between its changes.
+    Lines left out after the last one can't be told from the diff, so the
+    file ends early there.
+  - Past its limit, 1500 lines added and removed, `Between` keeps the common
+    start and end, and makes the rest one change: better than the whole file.
+  - `code` is on rows. For the old side: `PickOn`, `PickedOn`, `OnPickOld`,
+    `LineOn`, `RevealOn`, `TextOn`, and `Match.Side`. Picking stays on the
+    side it began on. `Text`, of a change, is the new side.
+  - `DiffOptions`: `Language`, `Keep`, `MinFold`, and `ColourMaxBytes`, not
+    planned, as codegrasp has it as a setting.
+  - A right press on a removed line picks it and calls nothing: `OnMenu` is
+    about the new text, and `OnMenuAt` comes in phase 6.
+  - `Palette`: a struct for the colours of changes and folds. `Colour` stays
+    for the kinds of code, as productmanager may use it.
+  - Not planned: a line picked, found or revealed opens the fold it is in.
 
 ### [ ] Phase 4: reading and finding one's way
 - **Text selected by letter**, beside lines picked: `select` is `lines`, the
@@ -200,7 +219,7 @@ the example, the guide. See "As built" below.
 - **Side by side before notes,** so notes and the extension points are made
   with both panes there.
 - **Colours** are a struct with a colour for each use, worked out from
-  `look.Theme` when left out. codegrasp fills it from its themes, and
+  `look.Theme` when left out. codegrasp fills them from its themes, and
   productmanager needs to set nothing.
 - **Built beside, then swapped.** codegrasp keeps its view until phase 7, so
   it works after every phase before it.

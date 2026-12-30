@@ -32,8 +32,7 @@ var (
 // has no colour for is its base's.
 func Colours(theme *look.Theme) func(kind syntax.Kind, base syntax.Kind) color.Color {
 	set := onDark
-	red, green, blue, _ := theme.Background.RGBA()
-	if 299*red+587*green+114*blue > 1000*0x7fff {
+	if isLight(theme) {
 		set = onLight
 	}
 	return func(kind syntax.Kind, base syntax.Kind) color.Color {
@@ -45,6 +44,67 @@ func Colours(theme *look.Theme) func(kind syntax.Kind, base syntax.Kind) color.C
 		}
 		return theme.Text
 	}
+}
+
+// Palette is the colours of changes and of folds.
+type Palette struct {
+	// Added and Removed are behind lines added and removed, AddedWord and
+	// RemovedWord behind the words changed in them, and AddedSign and
+	// RemovedSign the + and - before them.
+	Added       color.Color
+	AddedWord   color.Color
+	AddedSign   color.Color
+	Removed     color.Color
+	RemovedWord color.Color
+	RemovedSign color.Color
+	// Fold is behind the row that stands for lines folded.
+	Fold color.Color
+}
+
+// PaletteOf is the palette for a theme: green and red mixed into its
+// background, so they suit pages of any colour.
+func PaletteOf(theme *look.Theme) Palette {
+	green, red, line, word := color.Color(hex(0x3fb950)), color.Color(hex(0xf85149)), 0.16, 0.36
+	if isLight(theme) {
+		green, red, line, word = hex(0x1a7f37), hex(0xcf222e), 0.10, 0.24
+	}
+	return Palette{
+		Added: mix(theme.Background, green, line), AddedWord: mix(theme.Background, green, word), AddedSign: green,
+		Removed: mix(theme.Background, red, line), RemovedWord: mix(theme.Background, red, word), RemovedSign: red,
+		Fold: mix(theme.Background, theme.Text, 0.05),
+	}
+}
+
+func (view *View) palette() Palette {
+	palette := PaletteOf(view.kit.Theme)
+	if view.Palette == nil {
+		return palette
+	}
+	own := view.Palette()
+	for _, each := range []struct{ to, from *color.Color }{
+		{&palette.Added, &own.Added}, {&palette.AddedWord, &own.AddedWord}, {&palette.AddedSign, &own.AddedSign},
+		{&palette.Removed, &own.Removed}, {&palette.RemovedWord, &own.RemovedWord}, {&palette.RemovedSign, &own.RemovedSign},
+		{&palette.Fold, &own.Fold},
+	} {
+		if *each.from != nil {
+			*each.to = *each.from
+		}
+	}
+	return palette
+}
+
+// mix is a colour with some of another in it.
+func mix(from color.Color, to color.Color, amount float64) color.Color {
+	one, other := color.NRGBAModel.Convert(from).(color.NRGBA), color.NRGBAModel.Convert(to).(color.NRGBA)
+	between := func(first uint8, second uint8) uint8 {
+		return uint8(float64(first)*(1-amount) + float64(second)*amount + 0.5)
+	}
+	return color.NRGBA{R: between(one.R, other.R), G: between(one.G, other.G), B: between(one.B, other.B), A: 0xff}
+}
+
+func isLight(theme *look.Theme) bool {
+	red, green, blue, _ := theme.Background.RGBA()
+	return 299*red+587*green+114*blue > 1000*0x7fff
 }
 
 func itoa(number int) string { return strconv.Itoa(number) }

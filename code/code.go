@@ -1,6 +1,11 @@
-// Package code shows source code to read: coloured, its lines numbered, lines
-// picked, text found in it. It draws only the lines on show, so a long file
-// costs what is seen of it. It changes nothing.
+// Package code shows source code to read, and changes to it: coloured, its
+// lines numbered, lines picked, text found in it, what is unchanged folded.
+// It draws only the lines on show, so a long file costs what is seen of it.
+// It changes nothing.
+//
+// A line is told by its number, from 0, in the text it is on. Where a change
+// is shown there are two texts, and what names a line is about the new one
+// unless it says otherwise.
 package code
 
 import (
@@ -10,10 +15,10 @@ import (
 	"strings"
 
 	"github.com/ebitenui/ebitenui/widget"
-	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/diff"
 	"github.com/wolfgarnet/pixframe/syntax"
 	"github.com/wolfgarnet/pixframe/widgets"
 )
@@ -21,8 +26,10 @@ import (
 // DefaultTabWidth is the columns between tab stops unless told otherwise.
 const DefaultTabWidth = 4
 
-// Match is a place where what is looked for was found: bytes of a line.
+// Match is a place where what is looked for was found: bytes of a line of a
+// side. A line on both is told by the new one.
 type Match struct {
+	Side  diff.Side
 	Line  int
 	Start int
 	End   int
@@ -33,10 +40,16 @@ type View struct {
 	// Colour is a kind of code's colour, asked when drawn; Colours of the
 	// kit's theme when nil.
 	Colour func(kind syntax.Kind, base syntax.Kind) color.Color
-	// OnPick is told of the lines picked, 0-based, the last included.
-	OnPick func(first int, last int)
+	// Palette is the colours of changes and folds, asked when drawn; one
+	// left out, or all when nil, is PaletteOf the kit's theme.
+	Palette func() Palette
+	// OnPick is told of the lines picked, 0-based, the last included, and
+	// OnPickOld of those picked on the old side of a change.
+	OnPick    func(first int, last int)
+	OnPickOld func(first int, last int)
 	// OnMenu is told of a right press on a line, which is picked first
-	// unless it is among those picked already.
+	// unless it is among those picked already. It isn't told of a line that
+	// is no more.
 	OnMenu func(line int, point stdimage.Point)
 	// Keys says whether the keys are the view's now; when nil they are
 	// after a press in it, until one elsewhere.
@@ -48,21 +61,48 @@ type View struct {
 	widget *widget.Widget
 	window *pixframe.Window
 
-	name   string
+	name string
+	// source is the new text as given.
 	source string
-	lines  []string
+	// lines are the lines of both sides in the order of a change, and sides
+	// where each side's are among them. All of a text without a change is on
+	// both. places are the reverse.
+	lines  []diff.Line
+	sides  [2][]int
+	places [2][]int
 	spans  [][]syntax.Span
+	// changed says a change is shown, though it may change no line.
+	changed bool
+	changes []diff.Change
+	// words are the words changed, by line.
+	words [][]diff.Range
+	// focus is the change in focus, -1 for none.
+	focus int
+	// notice stands in place of lines when there are none.
+	notice string
 	// widest is the longest line's columns.
 	widest int
 
-	// top is the first line shown, and left how far it is scrolled across,
-	// in columns.
-	top  int
+	// kept are the lines never folded, minFold the least worth folding, and
+	// opened the folds opened, by their first line.
+	kept    []bool
+	minFold int
+	opened  map[int]bool
+	rows    []row
+
+	// top is the row at the top, and goal where it glides to, in rows; left
+	// is how far it is scrolled across, in columns.
+	top  float64
+	goal float64
 	left float64
-	// anchor is where the lines picked began, and cursor where they end;
-	// -1 for none.
-	anchor int
-	cursor int
+	// fresh is until the first tick of a text: it is gone to a place in at
+	// once, as there was nothing to glide from.
+	fresh bool
+	// anchor is where the lines picked began, and cursor where they end, on
+	// pickSide; -1 for none.
+	pickSide diff.Side
+	anchor   int
+	cursor   int
 
 	query   string
 	matches []Match
@@ -77,7 +117,7 @@ type View struct {
 
 // New makes an empty view.
 func New(kit widgets.Kit) *View {
-	return &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1,
+	return &View{kit: kit, widget: widget.NewWidget(), anchor: -1, cursor: -1, match: -1, focus: -1,
 		downBar: kit.Bar(true), acrossBar: kit.Bar(false)}
 }
 
@@ -85,18 +125,41 @@ func New(kit widgets.Kit) *View {
 // it is coloured; one too large, or of no language known, is plain.
 func (view *View) SetText(name string, source string) {
 	source = strings.ReplaceAll(source, "\r\n", "\n")
-	view.name, view.source = name, source
-	view.lines = strings.Split(strings.TrimSuffix(source, "\n"), "\n")
+	view.name, view.source, view.changed, view.notice = name, source, false, ""
+	texts := strings.Split(strings.TrimSuffix(source, "\n"), "\n")
+	lines := make([]diff.Line, len(texts))
+	for index, text := range texts {
+		lines[index] = diff.Line{Old: index + 1, New: index + 1, Text: text}
+	}
 	view.spans = nil
 	if len(source) <= syntax.DefaultMaxBytes {
 		view.spans = syntax.Highlight(source, syntax.Guess(name, source))
 	}
-	view.widest = 0
-	for _, line := range view.lines {
-		view.widest = max(view.widest, view.columns(line))
+	view.show(lines)
+}
+
+// show takes lines, whose spans are set, and shows them from the top.
+func (view *View) show(lines []diff.Line) {
+	view.lines = lines
+	for _, side := range []diff.Side{diff.New, diff.Old} {
+		view.sides[side], view.places[side] = nil, make([]int, len(lines))
+		for index, line := range lines {
+			view.places[side][index] = -1
+			if line.On(side) {
+				view.places[side][index] = len(view.sides[side])
+				view.sides[side] = append(view.sides[side], index)
+			}
+		}
 	}
-	view.top, view.left = 0, 0
-	view.anchor, view.cursor = -1, -1
+	view.changes, view.words, view.focus = nil, nil, -1
+	view.kept, view.minFold, view.opened = nil, 0, map[int]bool{}
+	view.widest = 0
+	for _, line := range lines {
+		view.widest = max(view.widest, view.columns(line.Text))
+	}
+	view.layRows()
+	view.top, view.goal, view.left, view.fresh = 0, 0, 0, true
+	view.anchor, view.cursor, view.pickSide = -1, -1, diff.New
 	view.dragging = false
 	view.Find(view.query)
 }
@@ -104,57 +167,95 @@ func (view *View) SetText(name string, source string) {
 // Name is the file's name, as given.
 func (view *View) Name() string { return view.name }
 
-// Text is the source shown.
+// Text is the source shown: of a change, the new one.
 func (view *View) Text() string { return view.source }
 
-// Lines is how many lines there are.
-func (view *View) Lines() int { return len(view.lines) }
+// TextOn is the text on a side of a change.
+func (view *View) TextOn(side diff.Side) string {
+	if side == diff.New {
+		return view.source
+	}
+	return (&diff.File{Lines: view.lines}).Text(side).Source
+}
 
-// Picked are the lines picked, the last included; false for none.
+// Lines is how many lines there are.
+func (view *View) Lines() int { return len(view.sides[diff.New]) }
+
+// Picked are the lines picked, the last included; false for none, or for
+// lines of the old side.
 func (view *View) Picked() (first int, last int, ok bool) {
-	if view.cursor < 0 {
+	side, first, last, ok := view.PickedOn()
+	if !ok || side != diff.New {
 		return 0, 0, false
 	}
-	return min(view.anchor, view.cursor), max(view.anchor, view.cursor), true
+	return first, last, true
+}
+
+// PickedOn are the lines picked and the side they are on: the one of the
+// line the picking began on, the new for a line on both.
+func (view *View) PickedOn() (side diff.Side, first int, last int, ok bool) {
+	if view.cursor < 0 {
+		return diff.New, 0, 0, false
+	}
+	return view.pickSide, min(view.anchor, view.cursor), max(view.anchor, view.cursor), true
 }
 
 // PickedText is the lines picked, as written.
 func (view *View) PickedText() string {
-	first, last, ok := view.Picked()
+	side, first, last, ok := view.PickedOn()
 	if !ok {
 		return ""
 	}
-	return strings.Join(view.lines[first:last+1], "\n")
+	texts := make([]string, 0, last-first+1)
+	for _, index := range view.sides[side][first : last+1] {
+		texts = append(texts, view.lines[index].Text)
+	}
+	return strings.Join(texts, "\n")
 }
 
 // Pick picks lines and scrolls to the first; out of range they are cut to
 // the lines there are.
-func (view *View) Pick(first int, last int) {
-	if len(view.lines) == 0 {
+func (view *View) Pick(first int, last int) { view.PickOn(diff.New, first, last) }
+
+// PickOn is Pick on a side of a change.
+func (view *View) PickOn(side diff.Side, first int, last int) {
+	if len(view.sides[side]) == 0 {
 		return
 	}
+	view.pickSide = side
 	view.anchor, view.cursor = view.within(first), view.within(last)
-	view.Reveal(view.anchor)
+	view.RevealOn(side, view.anchor)
 	view.picked()
 }
 
 // Unpick picks none.
 func (view *View) Unpick() { view.anchor, view.cursor = -1, -1 }
 
-func (view *View) within(line int) int { return min(max(line, 0), max(len(view.lines)-1, 0)) }
+// within is the line nearest to one asked for, on the side picked.
+func (view *View) within(line int) int {
+	return min(max(line, 0), max(len(view.sides[view.pickSide])-1, 0))
+}
 
 func (view *View) picked() {
-	if first, last, ok := view.Picked(); ok && view.OnPick != nil {
+	side, first, last, ok := view.PickedOn()
+	switch {
+	case !ok:
+	case side == diff.New && view.OnPick != nil:
 		view.OnPick(first, last)
+	case side == diff.Old && view.OnPickOld != nil:
+		view.OnPickOld(first, last)
 	}
 }
 
-// Reveal scrolls to a line when it is out of sight, a third down.
-func (view *View) Reveal(line int) {
-	if shown := view.shownLines(); line < view.top || line >= view.top+shown {
-		view.top = line - shown/3
+// Reveal scrolls to a line when it is out of sight, a third down, opening
+// the fold it is in.
+func (view *View) Reveal(line int) { view.RevealOn(diff.New, line) }
+
+// RevealOn is Reveal on a side of a change.
+func (view *View) RevealOn(side diff.Side, line int) {
+	if line >= 0 && line < len(view.sides[side]) {
+		view.reveal(view.sides[side][line])
 	}
-	view.keepInRange()
 }
 
 // Find marks every place a text is in, whatever its case, and says how many;
@@ -165,7 +266,9 @@ func (view *View) Find(query string) int {
 		return 0
 	}
 	folded := strings.ToLower(query)
-	for number, line := range view.lines {
+	for index := range view.lines {
+		line := view.lines[index].Text
+		side, number := view.sideOf(index)
 		lower := strings.ToLower(line)
 		if len(lower) != len(line) {
 			// A letter's other case is of another length: places would
@@ -180,7 +283,7 @@ func (view *View) Find(query string) int {
 				break
 			}
 			start := from + at
-			view.matches = append(view.matches, Match{Line: number, Start: start, End: start + len(folded)})
+			view.matches = append(view.matches, Match{Side: side, Line: number, Start: start, End: start + len(folded)})
 			from = start + len(folded)
 		}
 	}
@@ -202,7 +305,7 @@ func (view *View) Next(direction int) int {
 		// The first from what is on show.
 		view.match = 0
 		for index, each := range view.matches {
-			if each.Line >= view.top {
+			if float64(view.rowOf(view.place(each))) >= view.top {
 				view.match = index
 				break
 			}
@@ -211,8 +314,9 @@ func (view *View) Next(direction int) int {
 		view.match = (view.match + direction + count) % count
 	}
 	found := view.matches[view.match]
-	view.Reveal(found.Line)
-	start, end := view.column(found.Line, found.Start), view.column(found.Line, found.End)
+	at := view.place(found)
+	view.reveal(at)
+	start, end := view.column(at, found.Start), view.column(at, found.End)
 	if room := view.shownColumns(); float64(start) < view.left || float64(end) > view.left+room {
 		view.left = float64(start) - room/3
 		view.keepInRange()
@@ -233,9 +337,21 @@ func (view *View) columns(value string) int {
 	return count
 }
 
-// column is where a byte of a line is shown.
-func (view *View) column(line int, offset int) int {
-	return view.columns(view.lines[line][:min(offset, len(view.lines[line]))])
+// column is where a byte of a line, told by its place, is shown.
+func (view *View) column(index int, offset int) int {
+	value := view.lines[index].Text
+	return view.columns(value[:min(offset, len(value))])
+}
+
+// place is where a match's line is among the lines.
+func (view *View) place(found Match) int { return view.sides[found.Side][found.Line] }
+
+// sideOf is how a line is told from outside, given its place.
+func (view *View) sideOf(index int) (diff.Side, int) {
+	if number := view.places[diff.New][index]; number >= 0 {
+		return diff.New, number
+	}
+	return diff.Old, view.places[diff.Old][index]
 }
 
 func (view *View) tab() int {
@@ -270,14 +386,22 @@ func (view *View) letter() float64 { return text.Advance("x", view.face()) }
 
 func (view *View) barSize() int { return int(widgets.BarSize * view.kit.Factor()) }
 
-// gutter is the line numbers' width.
-func (view *View) gutter() float64 {
-	digits := max(3, len(itoa(len(view.lines))))
-	return float64(digits+3) * view.letter()
+// digits is the room for a line number, in letters.
+func (view *View) digits() int {
+	return max(3, len(itoa(max(len(view.sides[diff.New]), len(view.sides[diff.Old])))))
 }
 
-// shownLines is how many whole lines fit, shownColumns how many columns.
-func (view *View) shownLines() int {
+// gutter is the width of what is left of the code: the line numbers, and of
+// a change both sides' and a sign.
+func (view *View) gutter() float64 {
+	if view.changed {
+		return float64(2*view.digits()+6) * view.letter()
+	}
+	return float64(view.digits()+3) * view.letter()
+}
+
+// shownRows is how many whole rows fit, shownColumns how many columns.
+func (view *View) shownRows() int {
 	return max(1, int(float64(view.widget.Rect.Dy()-view.barSize())/view.lineHeight()))
 }
 
@@ -286,8 +410,28 @@ func (view *View) shownColumns() float64 {
 }
 
 func (view *View) keepInRange() {
-	view.top = min(max(view.top, 0), max(0, len(view.lines)-view.shownLines()))
+	most := float64(max(0, len(view.rows)-view.shownRows()))
+	view.goal = min(max(view.goal, 0), most)
+	view.top = min(max(view.top, 0), most)
 	view.left = min(max(view.left, 0), max(0, float64(view.widest)+2-view.shownColumns()))
+}
+
+// scrollTo glides to a row, or is there at once.
+func (view *View) scrollTo(top float64, atOnce bool) {
+	view.goal = top
+	if atOnce || view.fresh {
+		view.top = top
+	}
+	view.keepInRange()
+}
+
+// glide takes a tick's step to where the view scrolls to.
+func (view *View) glide() {
+	view.fresh = false
+	view.top += (view.goal - view.top) * 0.35
+	if math.Abs(view.goal-view.top) < 0.01 {
+		view.top = view.goal
+	}
 }
 
 // downSpan and acrossSpan are what the bars show.
@@ -295,7 +439,7 @@ func (view *View) downSpan() widgets.Span {
 	rect := view.widget.Rect
 	return widgets.Span{
 		Track: stdimage.Rect(rect.Max.X-view.barSize(), rect.Min.Y, rect.Max.X, rect.Max.Y-view.barSize()),
-		Total: float64(len(view.lines)), Shown: float64(view.shownLines()), At: float64(view.top),
+		Total: float64(len(view.rows)), Shown: float64(view.shownRows()), At: view.top,
 	}
 }
 
@@ -307,121 +451,31 @@ func (view *View) acrossSpan() widgets.Span {
 	}
 }
 
-// LineAt is the line at a point; false past the last, or outside.
+// rowAt is the row at a height; it may be past the last.
+func (view *View) rowAt(height int) int {
+	return int(math.Floor(view.top + float64(height-view.widget.Rect.Min.Y)/view.lineHeight()))
+}
+
+// LineAt is the line at a point; false past the last, on a fold, on a line
+// that is no more, or outside.
 func (view *View) LineAt(point stdimage.Point) (int, bool) {
-	if !point.In(view.widget.Rect) {
+	side, line, ok := view.LineOn(point)
+	if side != diff.New {
 		return 0, false
 	}
-	line := view.top + int(float64(point.Y-view.widget.Rect.Min.Y)/view.lineHeight())
-	return line, line < len(view.lines)
+	return line, ok
 }
 
-// Render draws the lines on show.
-func (view *View) Render(screen *ebiten.Image) {
-	view.widget.Render(screen)
-	rect := view.widget.Rect
-	if rect.Empty() {
-		return
+// LineOn is the line at a point and its side, the new for a line on both;
+// false past the last, on a fold, or outside.
+func (view *View) LineOn(point stdimage.Point) (side diff.Side, line int, ok bool) {
+	if !point.In(view.widget.Rect) {
+		return diff.New, 0, false
 	}
-	view.keepInRange()
-	theme := view.kit.Theme
-	canvas := screen.SubImage(rect).(*ebiten.Image)
-	canvas.Fill(theme.Background)
-	height, letter, gutter := view.lineHeight(), view.letter(), view.gutter()
-	left := float64(rect.Min.X) + gutter
-	inside := canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image)
-	first, last, picked := view.Picked()
-	next := 0
-	for next < len(view.matches) && view.matches[next].Line < view.top {
-		next++
+	at := view.rowAt(point.Y)
+	if at < 0 || at >= len(view.rows) || view.rows[at].fold {
+		return diff.New, 0, false
 	}
-	for line := view.top; line < len(view.lines); line++ {
-		y := float64(rect.Min.Y) + float64(line-view.top)*height
-		if y >= float64(rect.Max.Y) {
-			break
-		}
-		ink := theme.Dim
-		if picked && line >= first && line <= last {
-			fill(canvas, float64(rect.Min.X), y, float64(rect.Dx()), height, theme.Selection)
-			ink = theme.Text
-		}
-		for ; next < len(view.matches) && view.matches[next].Line == line; next++ {
-			from, to := view.column(line, view.matches[next].Start), view.column(line, view.matches[next].End)
-			fill(inside, left+(float64(from)-view.left)*letter, y, float64(to-from)*letter, height, theme.Match)
-			if next == view.match {
-				fill(inside, left+(float64(from)-view.left)*letter, y+height-2, float64(to-from)*letter, 2, theme.Accent)
-			}
-		}
-		number := itoa(line + 1)
-		view.draw(canvas, number, left-(float64(len(number))+1.5)*letter, y, ink)
-		view.drawLine(inside, line, left-view.left*letter, y)
-	}
-	view.downBar.Draw(screen, view.downSpan())
-	view.acrossBar.Draw(screen, view.acrossSpan())
-}
-
-// drawLine draws a line, each span in its kind's colour.
-func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64) {
-	value, letter := view.lines[line], view.letter()
-	column, done := 0, 0
-	piece := func(end int, colour color.Color) {
-		if end <= done {
-			return
-		}
-		shown, width := expand(value[done:end], column, view.tab())
-		view.draw(target, shown, x+float64(column)*letter, y, colour)
-		column, done = column+width, end
-	}
-	if line < len(view.spans) {
-		for _, span := range view.spans[line] {
-			if span.End > len(value) {
-				break
-			}
-			piece(span.Start, view.colour(syntax.Plain, syntax.Plain))
-			piece(span.End, view.colour(span.Kind, span.Base))
-		}
-	}
-	piece(len(value), view.colour(syntax.Plain, syntax.Plain))
-}
-
-// expand is a text with its tabs as spaces, begun at a column, and its
-// width. What can't be drawn is a dot.
-func expand(value string, column int, tabWidth int) (string, int) {
-	var out strings.Builder
-	width := 0
-	for _, letter := range value {
-		switch {
-		case letter == '\t':
-			count := tabWidth - (column+width)%tabWidth
-			out.WriteString(strings.Repeat(" ", count))
-			width += count
-		case letter < ' ':
-			out.WriteByte('.')
-			width++
-		default:
-			out.WriteRune(letter)
-			width++
-		}
-	}
-	return out.String(), width
-}
-
-func (view *View) colour(kind syntax.Kind, base syntax.Kind) color.Color {
-	if view.Colour != nil {
-		if colour := view.Colour(kind, base); colour != nil {
-			return colour
-		}
-	}
-	return Colours(view.kit.Theme)(kind, base)
-}
-
-func (view *View) draw(target *ebiten.Image, value string, x float64, y float64, colour color.Color) {
-	if strings.TrimSpace(value) == "" {
-		return
-	}
-	metrics := view.face().Metrics()
-	options := &text.DrawOptions{}
-	options.GeoM.Translate(x, y+math.Floor((view.lineHeight()-metrics.HAscent-metrics.HDescent)/2))
-	options.ColorScale.ScaleWithColor(colour)
-	text.Draw(target, value, view.face(), options)
+	side, line = view.sideOf(view.rows[at].line())
+	return side, line, true
 }

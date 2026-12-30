@@ -38,6 +38,7 @@ import (
 	"github.com/wolfgarnet/pixframe/crash"
 	"github.com/wolfgarnet/pixframe/datepicker"
 	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/diff"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/export"
 	"github.com/wolfgarnet/pixframe/files"
@@ -139,6 +140,8 @@ type example struct {
 	harvest *document.Document
 	// script is how the garden counts its harvest, as code to read.
 	script *code.View
+	// changed is what the script's last change did.
+	changed *code.View
 	// notesZoom and harvestZoom zoom the Notes and Harvest tabs' text,
 	// each alone, by Ctrl+wheel and Ctrl+= − 0 over it; notesPage is
 	// the Notes tab's page, for where the mouse is.
@@ -435,6 +438,7 @@ func newExample(palette look.Theme, scale float64, clipboard widgets.Clipboard) 
 	result.sales.Register(result.window)
 	result.menuTree.Register(result.window)
 	result.script.Register(result.window)
+	result.changed.Register(result.window)
 	result.images.OnImage = func(*imagefs.Image) { result.status.Left = result.images.Summary() }
 	result.images.Register(result.window)
 	result.shop.Register(result.window)
@@ -919,6 +923,7 @@ func (example *example) menuList() []menu.Menu {
 			menu.Action(pixframe.Action{Name: "Switch theme", Run: example.switchTheme}),
 			menu.Action(pixframe.Action{Name: "Browse an image", Run: example.browseImage}),
 			{Name: "Image", Items: imageItems(example.images.Actions())},
+			{Name: "Script changes", Items: imageItems(example.changed.Actions())},
 			menu.Action(pixframe.Action{Name: "Stream a turning apple", Run: example.streamApple}),
 			menu.Action(pixframe.Action{Name: "Close undocked windows", Run: func() { example.undocks.CloseAll() }}),
 			menu.Action(pixframe.Action{Name: "Follow the monitor's density", Run: example.toggleFollowing}),
@@ -1356,6 +1361,16 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	}
 	tabs.Add(widgets.Tab{Label: "Script", Value: "script", Group: "Garden", Page: example.script})
 	tabs.SetTooltip("script", "How the harvest is counted, as code: click a line to see what it is in")
+	example.changed = code.New(kit)
+	example.changed.SetDiff(diff.Between("harvest.go", harvestBefore, harvestScript), code.DiffOptions{MinFold: 3})
+	example.changed.OnPick = func(first int, last int) {
+		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d", first+1, last+1)
+	}
+	example.changed.OnPickOld = func(first int, last int) {
+		example.status.Left = fmt.Sprintf("Script changes: lines %d to %d as they were", first+1, last+1)
+	}
+	tabs.Add(widgets.Tab{Label: "Script changes", Value: "script-changes", Group: "Garden", Page: example.changed})
+	tabs.SetTooltip("script-changes", "What was last changed in the script: click a fold to open it")
 	tabs.SetTooltip("card", "The fruit picked, as a card")
 	return tabs
 }
@@ -1437,6 +1452,25 @@ func Total(baskets []Basket) float64 {
 		total += basket.Kilos
 	}
 	return total
+}
+`
+
+// harvestBefore is the script before its last change.
+const harvestBefore = `package harvest
+
+// Basket is what was picked of one fruit.
+type Basket struct {
+	Fruit string
+	Kilos float64
+}
+
+// Total is the weight of every basket.
+func Total(baskets []Basket) float64 {
+	sum := 0.0
+	for _, basket := range baskets {
+		sum += basket.Kilos
+	}
+	return sum
 }
 `
 

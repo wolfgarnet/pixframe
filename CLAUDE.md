@@ -80,8 +80,10 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
 syntax/        source code coloured: each line's spans of kinds, Go and JSON
                by our own, the rest through chroma; units/, the function,
                type or block around a line, and a file's outline
-code/          source code to read: coloured, numbered, lines picked, text
-               found
+diff/          changes to text as data: a unified diff read, or worked out
+               from two texts; the words changed in a line
+code/          source code to read, and changes to it: coloured, numbered,
+               lines picked, text found, what is unchanged folded
 textedit/      multi-line text: the model, and its widget in editor/; a
                text file edited in textfile/
 imagefs/       container images read from files: layers, whiteouts, the

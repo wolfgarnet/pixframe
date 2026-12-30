@@ -86,19 +86,19 @@ func TestARightPress(t *testing.T) {
 func TestScrollingStaysInTheText(t *testing.T) {
 	view, _ := shown(t, numbered(300))
 	view.Scroll(9999, 9999)
-	assert.Equal(t, 300-view.shownLines(), view.top)
+	assert.EqualValues(t, 300-view.shownRows(), view.top)
 	assert.Zero(t, view.left, "nothing is wider than the view")
 	view.Scroll(-9999, 0)
 	assert.Zero(t, view.top)
 	view.Reveal(150)
-	assert.Greater(t, 150, view.top)
-	assert.Less(t, 150, view.top+view.shownLines())
+	assert.Greater(t, 150.0, view.top)
+	assert.Less(t, 150.0, view.top+float64(view.shownRows()))
 	for range 5 {
 		view.Key(ebiten.KeyPageDown, false, false)
 	}
 	_, line, _ := view.Picked()
-	assert.GreaterOrEqual(t, line, view.top)
-	assert.Less(t, line, view.top+view.shownLines())
+	assert.GreaterOrEqual(t, float64(line), view.top)
+	assert.Less(t, float64(line), view.top+float64(view.shownRows()))
 }
 
 func TestFinding(t *testing.T) {
@@ -107,7 +107,7 @@ func TestFinding(t *testing.T) {
 	assert.Equal(t, Match{Line: 1, Start: 1, End: 6}, view.Matches()[1])
 	assert.Equal(t, 1, view.Next(1))
 	assert.Equal(t, 4, view.Next(-1), "round the end")
-	assert.Greater(t, view.top, 50)
+	assert.Greater(t, view.top, 50.0)
 	assert.Zero(t, view.Find("nowhere"))
 	assert.Zero(t, view.Next(1))
 	view.Find("beta")

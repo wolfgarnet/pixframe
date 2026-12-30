@@ -1894,7 +1894,8 @@ is empty, and made when saved) into an editor that fills its place
 
 **Source code to read** (`code`): `code.New(kit)` is a widget to place;
 `SetText(name, source)` shows a file, coloured by its name, its lines
-numbered. It changes nothing.
+numbered; `SetDiff(file, options)` a change to one, see below. It changes
+nothing.
 - **Lines** are picked by a press and a drag, shift going on from where it
   began, or by `Pick(first, last)`; `Picked`, `PickedText` and `OnPick`
   tell which, 0-based, the last included. `Reveal` scrolls to one.
@@ -1908,9 +1909,41 @@ numbered. It changes nothing.
   what floats over it.
 - **Colours** are a set for light pages or for dark, told by the theme's
   background; `Colour` sets an app's own.
-- In a recipe: the kind `github.com/wolfgarnet/pixframe/code`, its options
-  `{"file": "~/main.go", "tabWidth": 4}`; `code.Of(part)`.
+- **Scrolling** glides, by parts of a row. A text just set is at its place at
+  once.
+- **State:** `State()` is where the reader is and the folds they opened, plain
+  data; `SetState` puts them back once the text is set.
+- In a recipe: the kind `github.com/wolfgarnet/pixframe/code`; `code.Of(part)`.
+  Its options are one of these, each with `"tabWidth": 4` if wanted:
+  - `{"file": "~/main.go"}`, a file;
+  - `{"file": "~/main.go", "before": "~/main.old.go"}`, what changed in it;
+  - `{"diff": "~/work.diff", "show": "cmd/main.go"}`, a file of a diff, the
+    first without `show`.
+
   `recipes/code` is an app of it alone.
+
+**Changes to code** (`code`, `diff`): `view.SetDiff(file, code.DiffOptions{})`
+shows a changed file whole, added and removed lines coloured, the words
+changed in them stronger, both sides' numbers, and unchanged code folded.
+- **The file** is a `diff.File`, plain data: `diff.Between(name, before,
+  after)` works it out from two texts, for a new file with `before` empty;
+  `diff.Parse(reader)` reads a unified diff. The diff is to hold files whole,
+  as `git diff -U1000000` writes them: one seen to be short is
+  `diff.ErrShort`. Far too different texts are one change.
+- **A line has a side,** `diff.New` or `diff.Old`. `Lines`, `Text`, `Pick`,
+  `Picked`, `OnPick`, `LineAt`, `Reveal` and `OnMenu` are about the new one.
+  Beside them are `TextOn`, `PickOn`, `PickedOn`, `OnPickOld`, `LineOn` and
+  `RevealOn`. Picking stays on the side it began on: a removed line's is the
+  old, any other's the new.
+- **Folds:** the function, type or block around each change is kept, and a few
+  lines. `DiffOptions.Keep` gives the lines to keep instead, on either side,
+  and `MinFold` the fewest worth folding. A press opens a fold; `OpenFolds`
+  opens or folds all; a line revealed, picked or found opens its own.
+- **Going through them:** `NextChange(1)` and `NextChange(-1)` say which they
+  went to; `Changes`, `Change` and `GoToChange`. `Actions()` has these and the
+  folds, for a menu.
+- **Colours** are mixed from the theme; `Palette` gives an app's own, those
+  left out staying the theme's.
 
 **Code coloured, and its units** (`syntax`, `syntax/units`), without a
 view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's

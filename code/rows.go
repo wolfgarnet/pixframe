@@ -1,0 +1,193 @@
+package code
+
+import (
+	"math"
+
+	"github.com/wolfgarnet/pixframe/diff"
+	"github.com/wolfgarnet/pixframe/syntax/units"
+)
+
+// row is what a row shows: a line of the old side and one of the new, as
+// places among the view's lines, -1 for none; or a fold, standing for the
+// lines from old to last. In one column a row has one line: an unchanged one
+// is on both sides, and any other on its own.
+type row struct {
+	fold bool
+	old  int
+	new  int
+	last int
+}
+
+// line is the line a row shows in one column: the new side's, if any.
+func (row row) line() int {
+	if row.new >= 0 {
+		return row.new
+	}
+	return row.old
+}
+
+const (
+	// leastFold is the fewest lines folded: a fold takes a row of its own.
+	leastFold = 4
+	// around is how many lines are kept around a change shown in its whole
+	// unit, and aroundPart around one whose unit is too long, or that is in
+	// none.
+	around     = 2
+	aroundPart = 6
+)
+
+// layRows makes the rows of the lines: every one kept or changed, and a fold
+// for each run of others that is long enough and not opened.
+func (view *View) layRows() {
+	view.rows = make([]row, 0, len(view.lines))
+	add := func(index int) {
+		made := row{old: -1, new: -1}
+		if view.lines[index].On(diff.Old) {
+			made.old = index
+		}
+		if view.lines[index].On(diff.New) {
+			made.new = index
+		}
+		view.rows = append(view.rows, made)
+	}
+	for index := 0; index < len(view.lines); {
+		if view.kept == nil || view.kept[index] {
+			add(index)
+			index++
+			continue
+		}
+		first := index
+		for index < len(view.lines) && !view.kept[index] {
+			index++
+		}
+		if index-first >= view.minFold && !view.opened[first] {
+			view.rows = append(view.rows, row{fold: true, old: first, new: first, last: index - 1})
+			continue
+		}
+		for line := first; line < index; line++ {
+			add(line)
+		}
+	}
+}
+
+// rowOf is the row that shows a line, given its place, or the fold it is in.
+func (view *View) rowOf(index int) int {
+	first, last := 0, len(view.rows)-1
+	for first < last {
+		middle := (first + last + 1) / 2
+		if view.rows[middle].line() <= index {
+			first = middle
+		} else {
+			last = middle - 1
+		}
+	}
+	return first
+}
+
+// reveal scrolls to a line, given its place, when it is out of sight.
+func (view *View) reveal(index int) {
+	at := view.rowOf(index)
+	if view.rows[at].fold {
+		view.openFold(at)
+		at = view.rowOf(index)
+	}
+	shown := view.shownRows()
+	if row := float64(at); row < view.goal || row > view.goal+float64(shown-1) {
+		view.scrollTo(float64(at-shown/3), false)
+	}
+	view.keepInRange()
+}
+
+func (view *View) openFold(at int) {
+	view.opened[view.rows[at].old] = true
+	view.layRows()
+}
+
+// Folded says whether any lines are folded.
+func (view *View) Folded() bool {
+	for _, each := range view.rows {
+		if each.fold {
+			return true
+		}
+	}
+	return false
+}
+
+// OpenFolds opens every fold, or folds all again. What is at the top stays
+// there.
+func (view *View) OpenFolds(open bool) {
+	if len(view.rows) == 0 {
+		return
+	}
+	at := min(max(int(math.Round(view.top)), 0), len(view.rows)-1)
+	line := view.rows[at].line()
+	if open {
+		for _, each := range view.rows {
+			if each.fold {
+				view.opened[each.old] = true
+			}
+		}
+	} else {
+		view.opened = map[int]bool{}
+	}
+	view.layRows()
+	view.scrollTo(float64(view.rowOf(line)), true)
+}
+
+// keepAround are the lines worth keeping around each change: the unit it is
+// in, on each side, and a few lines around it.
+func (view *View) keepAround(kind func(source string) units.Way) []Lines {
+	var kept []Lines
+	texts := [2]diff.Text{}
+	finders := [2]*units.Finder{}
+	file := &diff.File{Lines: view.lines}
+	for _, side := range []diff.Side{diff.New, diff.Old} {
+		texts[side] = file.Text(side)
+		finders[side] = units.NewFinder(kind(texts[side].Source), texts[side].Source, units.Limits{TabWidth: view.tab()})
+	}
+	for _, change := range view.changes {
+		whole, found := true, false
+		for side, text := range texts {
+			first, last := -1, -1
+			for index := change.First; index <= change.Last; index++ {
+				if line := text.Index[index]; line >= 0 {
+					if first < 0 {
+						first = line
+					}
+					last = line
+				}
+			}
+			if first < 0 {
+				continue
+			}
+			spans, complete := finders[side].Around(first, last)
+			found, whole = found || len(spans) > 0, whole && complete
+			for _, span := range spans {
+				kept = append(kept, Lines{Side: diff.Side(side), First: span.First, Last: span.Last})
+			}
+		}
+		room := around
+		if !found || !whole {
+			room = aroundPart
+		}
+		for index := max(change.First-room, 0); index <= min(change.Last+room, len(view.lines)-1); index++ {
+			side, line := view.sideOf(index)
+			kept = append(kept, Lines{Side: side, First: line, Last: line})
+		}
+	}
+	return kept
+}
+
+// keep takes the lines not to fold; changed ones never are.
+func (view *View) keep(kept []Lines) {
+	view.kept = make([]bool, len(view.lines))
+	for index, line := range view.lines {
+		view.kept[index] = line.Kind != diff.Context
+	}
+	for _, lines := range kept {
+		all := view.sides[lines.Side]
+		for line := max(lines.First, 0); line <= min(lines.Last, len(all)-1); line++ {
+			view.kept[all[line]] = true
+		}
+	}
+}

@@ -1,0 +1,210 @@
+package code
+
+import (
+	"fmt"
+	stdimage "image"
+	"image/color"
+	"math"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+
+	"github.com/wolfgarnet/pixframe/diff"
+	"github.com/wolfgarnet/pixframe/syntax"
+)
+
+// drawing is what one drawing of the view uses for each of its rows.
+type drawing struct {
+	canvas *ebiten.Image
+	// inside is where the code is, right of the gutter.
+	inside  *ebiten.Image
+	palette Palette
+	left    float64
+	height  float64
+	letter  float64
+	// matches are the places found, by their line's place.
+	matches map[int][]int
+}
+
+// Render draws the rows on show.
+func (view *View) Render(screen *ebiten.Image) {
+	view.widget.Render(screen)
+	rect := view.widget.Rect
+	if rect.Empty() {
+		return
+	}
+	view.keepInRange()
+	theme := view.kit.Theme
+	canvas := screen.SubImage(rect).(*ebiten.Image)
+	canvas.Fill(theme.Background)
+	height, letter, gutter := view.lineHeight(), view.letter(), view.gutter()
+	left := float64(rect.Min.X) + gutter
+	if len(view.rows) == 0 {
+		view.draw(canvas, view.notice, float64(rect.Min.X)+2*letter, float64(rect.Min.Y)+height, theme.Dim)
+		return
+	}
+	drawing := &drawing{
+		canvas: canvas, palette: view.palette(), left: left, height: height, letter: letter,
+		inside:  canvas.SubImage(stdimage.Rect(int(left), rect.Min.Y, rect.Max.X, rect.Max.Y)).(*ebiten.Image),
+		matches: map[int][]int{},
+	}
+	first := int(view.top)
+	last := min(first+view.shownRows()+3, len(view.rows)-1)
+	from, to := view.rows[first].line(), max(view.rows[last].line(), view.rows[last].last)
+	for index, each := range view.matches {
+		if place := view.place(each); place >= from && place <= to {
+			drawing.matches[place] = append(drawing.matches[place], index)
+		}
+	}
+	for at := first; at <= last; at++ {
+		y := math.Round(float64(rect.Min.Y) + (float64(at)-view.top)*height)
+		if y >= float64(rect.Max.Y) {
+			break
+		}
+		if view.rows[at].fold {
+			view.drawFold(drawing, view.rows[at], y)
+		} else {
+			view.drawRow(drawing, view.rows[at].line(), y)
+		}
+	}
+	view.downBar.Draw(screen, view.downSpan())
+	view.acrossBar.Draw(screen, view.acrossSpan())
+}
+
+func (view *View) drawFold(drawing *drawing, row row, y float64) {
+	rect := view.widget.Rect
+	fill(drawing.canvas, float64(rect.Min.X), y, float64(rect.Dx()), drawing.height, drawing.palette.Fold)
+	label := fmt.Sprintf("···  %d unchanged lines  ···", row.last-row.old+1)
+	view.draw(drawing.canvas, label, drawing.left, y, view.kit.Theme.Dim)
+}
+
+// drawRow draws a line, given its place, in one column.
+func (view *View) drawRow(drawing *drawing, index int, y float64) {
+	theme, rect, line := view.kit.Theme, view.widget.Rect, view.lines[index]
+	x, width := float64(rect.Min.X), float64(rect.Dx())
+	ground, word, mark, sign := color.Color(nil), color.Color(nil), color.Color(nil), ""
+	switch line.Kind {
+	case diff.Added:
+		ground, word, mark, sign = drawing.palette.Added, drawing.palette.AddedWord, drawing.palette.AddedSign, "+"
+	case diff.Removed:
+		ground, word, mark, sign = drawing.palette.Removed, drawing.palette.RemovedWord, drawing.palette.RemovedSign, "-"
+	}
+	if ground != nil {
+		fill(drawing.canvas, x, y, width, drawing.height, ground)
+	}
+	marked := func(start int, end int, height float64, colour color.Color) {
+		from, to := view.column(index, start), view.column(index, end)
+		fill(drawing.inside, drawing.left+(float64(from)-view.left)*drawing.letter, y+drawing.height-height, float64(to-from)*drawing.letter, height, colour)
+	}
+	ink := theme.Dim
+	if view.pickedAt(index) {
+		fill(drawing.canvas, x, y, width, drawing.height, theme.Selection)
+		ink = theme.Text
+	}
+	if index < len(view.words) {
+		for _, each := range view.words[index] {
+			marked(each.Start, each.End, drawing.height, word)
+		}
+	}
+	for _, which := range drawing.matches[index] {
+		found := view.matches[which]
+		marked(found.Start, found.End, drawing.height, theme.Match)
+		if which == view.match {
+			marked(found.Start, found.End, 2, theme.Accent)
+		}
+	}
+	number := func(value int, end float64) {
+		if value > 0 {
+			written := itoa(value)
+			view.draw(drawing.canvas, written, x+(end-float64(len(written)))*drawing.letter, y, ink)
+		}
+	}
+	digits := float64(view.digits())
+	if view.changed {
+		number(line.Old, digits+1.5)
+		number(line.New, 2*digits+2.5)
+		if sign != "" {
+			view.draw(drawing.canvas, sign, drawing.left-1.75*drawing.letter, y, mark)
+		}
+		if view.focus >= 0 && view.changeAt(index) == view.focus {
+			fill(drawing.canvas, x, y, math.Max(2, math.Round(4*view.kit.Factor())), drawing.height, theme.Accent)
+		}
+	} else {
+		number(line.New, digits+1.5)
+	}
+	view.drawLine(drawing.inside, index, drawing.left-view.left*drawing.letter, y)
+}
+
+// pickedAt says whether a line, given its place, is picked.
+func (view *View) pickedAt(index int) bool {
+	side, first, last, ok := view.PickedOn()
+	line := view.places[side][index]
+	return ok && line >= first && line <= last
+}
+
+// drawLine draws the text of a line, given its place, each span in its kind's colour.
+func (view *View) drawLine(target *ebiten.Image, line int, x float64, y float64) {
+	value, letter := view.lines[line].Text, view.letter()
+	column, done := 0, 0
+	piece := func(end int, colour color.Color) {
+		if end <= done {
+			return
+		}
+		shown, width := expand(value[done:end], column, view.tab())
+		view.draw(target, shown, x+float64(column)*letter, y, colour)
+		column, done = column+width, end
+	}
+	if line < len(view.spans) {
+		for _, span := range view.spans[line] {
+			if span.End > len(value) {
+				break
+			}
+			piece(span.Start, view.colour(syntax.Plain, syntax.Plain))
+			piece(span.End, view.colour(span.Kind, span.Base))
+		}
+	}
+	piece(len(value), view.colour(syntax.Plain, syntax.Plain))
+}
+
+// expand is a text with its tabs as spaces, begun at a column, and its
+// width. What can't be drawn is a dot.
+func expand(value string, column int, tabWidth int) (string, int) {
+	var out strings.Builder
+	width := 0
+	for _, letter := range value {
+		switch {
+		case letter == '\t':
+			count := tabWidth - (column+width)%tabWidth
+			out.WriteString(strings.Repeat(" ", count))
+			width += count
+		case letter < ' ':
+			out.WriteByte('.')
+			width++
+		default:
+			out.WriteRune(letter)
+			width++
+		}
+	}
+	return out.String(), width
+}
+
+func (view *View) colour(kind syntax.Kind, base syntax.Kind) color.Color {
+	if view.Colour != nil {
+		if colour := view.Colour(kind, base); colour != nil {
+			return colour
+		}
+	}
+	return Colours(view.kit.Theme)(kind, base)
+}
+
+func (view *View) draw(target *ebiten.Image, value string, x float64, y float64, colour color.Color) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	metrics := view.face().Metrics()
+	options := &text.DrawOptions{}
+	options.GeoM.Translate(x, y+math.Floor((view.lineHeight()-metrics.HAscent-metrics.HDescent)/2))
+	options.ColorScale.ScaleWithColor(colour)
+	text.Draw(target, value, view.face(), options)
+}
