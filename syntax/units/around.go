@@ -16,6 +16,7 @@ type Span struct {
 // tab is where indentation is measured. A zero one is DefaultLimits'.
 type Limits struct {
 	Go          int
+	Python      int
 	JSON        int
 	Brackets    int
 	Indentation int
@@ -23,7 +24,7 @@ type Limits struct {
 }
 
 // DefaultLimits are the limits unless told otherwise.
-var DefaultLimits = Limits{Go: 150, JSON: 40, Brackets: 150, Indentation: 40, TabWidth: 4}
+var DefaultLimits = Limits{Go: 150, Python: 150, JSON: 40, Brackets: 150, Indentation: 40, TabWidth: 4}
 
 func (limits Limits) orDefaults() Limits {
 	or := func(value int, fallback int) int {
@@ -34,6 +35,7 @@ func (limits Limits) orDefaults() Limits {
 	}
 	return Limits{
 		Go:          or(limits.Go, DefaultLimits.Go),
+		Python:      or(limits.Python, DefaultLimits.Python),
 		JSON:        or(limits.JSON, DefaultLimits.JSON),
 		Brackets:    or(limits.Brackets, DefaultLimits.Brackets),
 		Indentation: or(limits.Indentation, DefaultLimits.Indentation),
@@ -63,6 +65,10 @@ func NewFinder(kind Way, source string, limits Limits) *Finder {
 	switch kind {
 	case Go:
 		if found := newGoFinder(source, limits.Go); found != nil {
+			return &Finder{finder: found}
+		}
+	case Python:
+		if found := newPythonFinder(source, limits.Python); found != nil {
 			return &Finder{finder: found}
 		}
 	case JSON:

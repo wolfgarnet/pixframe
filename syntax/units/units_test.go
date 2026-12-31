@@ -120,7 +120,7 @@ func TestEnclosingJSONNested(t *testing.T) {
 	assert.Equal(t, "a.b[0].c", unit.Name)
 }
 
-const pythonSource = `import os
+const blockSource = `import os
 
 def fetch(number):
     if number:
@@ -145,7 +145,7 @@ func TestEnclosingBlock(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			unit, ok := Enclosing("a.py", pythonSource, test.line, 4)
+			unit, ok := EnclosingBy(Indentation, blockSource, test.line, 4)
 			assert.Equal(t, test.ok, ok)
 			assert.Equal(t, test.want, unit)
 		})
@@ -154,7 +154,7 @@ func TestEnclosingBlock(t *testing.T) {
 
 func TestEnclosingNames(t *testing.T) {
 	source := "section:\n  " + "a very long line that goes on and on past forty characters:\n    x\n"
-	unit, ok := Enclosing("a.py", source, 1, 4)
+	unit, ok := EnclosingBy(Indentation, source, 1, 4)
 	assert.True(t, ok)
 	assert.Equal(t, "a very long line that goes on and on pa…", unit.Name, "cut at 40")
 
@@ -171,12 +171,12 @@ func TestOutline(t *testing.T) {
 	assert.Equal(t, []string{"type Pull", "const (…)", "type First", "type Second", "var fields", "func fetch", "method (*Worktree) Prepare", "method (List[T]) Len"}, names("a.go", goSource))
 	assert.Equal(t, []string{"class Clock", "method tick", "function start"}, names("a.ts", "class Clock {\n  tick() {\n    const inner = 1\n  }\n}\n\nexport function start() {\n  return 1\n}\n"))
 	assert.Equal(t, []string{".a, .b", "p"}, names("a.css", ".a,\n.b {\n  color: red;\n}\np {\n  margin: 0;\n}\n"))
-	assert.Empty(t, names("a.py", pythonSource))
+	assert.Empty(t, names("a.yaml", "a:\n  b: 1\n"))
 	assert.Empty(t, names("a.go", ""))
 }
 
 func TestOutlines(t *testing.T) {
-	for name, want := range map[string]bool{"a.go": true, "a.ts": true, "a.tsx": true, "a.mjs": true, "a.scss": true, "a.less": false, "a.md": false, "a.py": false, "Makefile": false, "a.json": false} {
+	for name, want := range map[string]bool{"a.go": true, "a.ts": true, "a.tsx": true, "a.mjs": true, "a.scss": true, "a.less": false, "a.md": false, "a.py": true, "Makefile": false, "a.json": false} {
 		assert.Equal(t, want, Outlines(name), name)
 	}
 }

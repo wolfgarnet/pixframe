@@ -295,7 +295,7 @@ None left. As they were settled:
   lines; Ctrl+C copies them.
 - **Colours** are chosen here, a set for light pages and one for dark, each
   checked to be readable on the themes. An app can give its own.
-- **chroma** colours what isn't Go or JSON. It is pure Go.
+- **chroma** colours what isn't Go, Python or JSON. It is pure Go.
 - **Limits:** a file over 256 KB is shown plain. A letter is drawn as wide as
   `x`, so double-width letters overlap.
 

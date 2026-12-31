@@ -2076,8 +2076,9 @@ registered. Give it `RowLayoutData{Stretch: true}` as its widget's `LayoutData`.
 view: `syntax.Highlight(source, syntax.Guess(name, source))` is each line's
 spans of kinds. `units.Enclosing(name, source, line, tabWidth)` is the
 function, type, object, rule or block around a line, with its name;
-`units.Outline(name, source)` a file's named units, for Go, TypeScript,
-JavaScript and CSS; `units.Outlines(name)` says whether it can have any. All read the text alone, so no build is needed.
+`units.Outline(name, source)` a file's named units, for Go, Python,
+TypeScript, JavaScript and CSS; `units.Outlines(name)` says whether it can have
+any. All read the text alone, so no build is needed.
 - **What to show around some lines**, as around a change:
   `units.NewFinder(way, source, units.Limits{}).Around(first, last)` is the
   unit they are in, wider while it keeps to the limits, and whether it is
@@ -2088,6 +2089,10 @@ JavaScript and CSS; `units.Outlines(name)` says whether it can have any. All rea
 - **Go by name:** `units.GoSymbol(source, line)` is `Name` or `Type.Method`,
   and `units.FindGoSymbol(source, name)` where it is, to find a place again
   after the file changed.
+- **Python by name:** `units.PythonSymbol` and `units.FindPythonSymbol` are the
+  same for Python: `Name`, or `Class.method`. Its units are functions and
+  classes with their decorators and the comment right above, and at the top
+  level a value or a block; an `if` in a function is part of that function.
 
 **A Markdown document** (`markdown/document`): Markdown as blocks in a
 column, scrolled as one. `document.New(kit)`, then `SetText(source)`.

@@ -11,7 +11,7 @@ import (
 	"github.com/alecthomas/chroma/v2/lexers"
 )
 
-// Lookup finds the language a name stands for: go, json, or a language
+// Lookup finds the language a name stands for: go, python, json, or a language
 // chroma knows by its name, an alias or a file extension, as "typescript"
 // for "ts" and "yaml" for "yml".
 func Lookup(name string) (Language, bool) {
@@ -66,11 +66,14 @@ var matched sync.Map
 // end in .mod and .sum, which chroma gives to other languages.
 var fileNames = map[string]Language{"go.mod": None, "go.sum": None, "go.work": None, "go.work.sum": None}
 
-// fromLexer names a chroma lexer as a language. Go and JSON are ours.
+// fromLexer names a chroma lexer as a language. Go, Python and JSON
+// are ours.
 func fromLexer(lexer chroma.Lexer) Language {
 	switch name := strings.ToLower(lexer.Config().Name); name {
 	case "go":
 		return Go
+	case "python":
+		return Python
 	case "json":
 		return JSON
 	case "plaintext", "plain text", "text":

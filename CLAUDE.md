@@ -77,9 +77,10 @@ widgets/       house-style lists, buttons, tooltips, modal, resizable panes,
                a flow layout, strips over a canvas, a question,
                side panes of sections and property rows, a scroll,
                scrollbars drawn by hand, a widget that comes in
-syntax/        source code coloured: each line's spans of kinds, Go and JSON
-               by our own, the rest through chroma; units/, the function,
-               type or block around a line, and a file's outline
+syntax/        source code coloured: each line's spans of kinds, Go,
+               Python and JSON by our own, the rest through chroma;
+               units/, the function, type or block around a line, and
+               a file's outline
 diff/          changes to text as data: a unified diff read, or worked out
                from two texts; the words changed in a line
 code/          source code to read, and changes to it: coloured, numbered,

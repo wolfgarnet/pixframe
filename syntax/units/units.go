@@ -31,8 +31,9 @@ const maxNameLength = 40
 type Way string
 
 const (
-	Go   Way = "go"
-	JSON Way = "json"
+	Go     Way = "go"
+	Python Way = "python"
+	JSON   Way = "json"
 	// Indentation finds blocks by how far lines are set in.
 	Indentation Way = "indentation"
 )
@@ -43,12 +44,14 @@ func WayOf(name string, source string) Way {
 }
 
 // WayFor is how the units of a language are found, in a file of a name:
-// Go's and JSON's own, brackets for TypeScript, JavaScript and CSS, else
+// Go's, Python's and JSON's own, brackets for TypeScript, JavaScript and CSS, else
 // indentation.
 func WayFor(language syntax.Language, name string) Way {
 	switch language {
 	case syntax.Go:
 		return Go
+	case syntax.Python, "python 2":
+		return Python
 	case syntax.JSON:
 		return JSON
 	}
@@ -59,8 +62,8 @@ func WayFor(language syntax.Language, name string) Way {
 }
 
 // Enclosing finds the innermost unit around a line, 0-based, of a file with
-// a name: a Go declaration, a JSON object or array, a TypeScript function,
-// type, member or test, a CSS rule, or an indented block. It is never cut
+// a name: a Go declaration, a Python function, class, value or block,
+// a JSON object or array, a TypeScript function, type, member or test, a CSS rule, or an indented block. It is never cut
 // short, however long. tabWidth is the columns of a tab, for indentation.
 func Enclosing(name string, source string, line int, tabWidth int) (Unit, bool) {
 	return EnclosingBy(WayOf(name, source), source, line, tabWidth)
@@ -74,6 +77,8 @@ func EnclosingBy(kind Way, source string, line int, tabWidth int) (Unit, bool) {
 	switch kind {
 	case Go:
 		unit, ok = enclosingGo(source, line)
+	case Python:
+		unit, ok = enclosingPython(source, line)
 	case JSON:
 		unit, ok = enclosingJSON(source, line)
 	case Script, ScriptJSX, CSS, SCSS:
@@ -90,13 +95,15 @@ func EnclosingBy(kind Way, source string, line int, tabWidth int) (Unit, bool) {
 	return unit, ok
 }
 
-// Outline are a file's named units, in order: Go's declarations, and the
-// functions, types, classes with their methods, and rules of TypeScript,
+// Outline are a file's named units, in order: Go's declarations, Python's
+// classes with their methods, functions and values, and the functions, types, classes with their methods, and rules of TypeScript,
 // JavaScript and CSS. Other languages have none.
 func Outline(name string, source string) []Unit {
 	switch kind := WayOf(name, source); kind {
 	case Go:
 		return outlineGo(source)
+	case Python:
+		return outlinePython(source)
 	case Script, ScriptJSX, CSS, SCSS:
 		return outlineBrackets(source, kind)
 	}
@@ -107,7 +114,7 @@ func Outline(name string, source string) []Unit {
 // reading it.
 func Outlines(name string) bool {
 	switch WayOf(name, "") {
-	case Go, Script, ScriptJSX, CSS, SCSS:
+	case Go, Python, Script, ScriptJSX, CSS, SCSS:
 		return true
 	}
 	return false

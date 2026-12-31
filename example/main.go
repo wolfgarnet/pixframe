@@ -1391,6 +1391,7 @@ func (example *example) sideTabs(kit widgets.Kit) *widgets.Tabs {
 	example.scripts.Open(codebrowser.Diff{
 		diff.Between("scripts/count/harvest.go", harvestBefore, harvestScript),
 		diff.Between("scripts/count/baskets.go", "", "package harvest\n\n// Basket is what is carried in from the rows.\ntype Basket struct {\n\tKilos float64\n}\n"),
+		diff.Between("scripts/weigh.py", weighBefore, weighScript),
 		diff.Between("scripts/old.go", "package old\n", ""),
 	})
 	tabs.Add(widgets.Tab{Label: "All scripts", Value: "all-scripts", Group: "Garden", Page: example.scripts.Container})
@@ -1593,6 +1594,27 @@ func (example *example) zoomTabs() {
 		}
 	}
 }
+
+// weighBefore and weighScript are a script in Python, before and after.
+const weighBefore = `"""Weighs the baskets."""
+
+class Scale:
+    def weigh(self, basket):
+        return basket.kilos
+`
+
+const weighScript = `"""Weighs the baskets."""
+
+EMPTY = 0.4  # kilos
+
+class Scale:
+    def weigh(self, basket):
+        return max(basket.kilos - EMPTY, 0)
+
+    @property
+    def label(self) -> str:
+        return f"less {EMPTY:.1f} kg for the basket"
+`
 
 // harvestScript is shown as code.
 const harvestScript = `package harvest
