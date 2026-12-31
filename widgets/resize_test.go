@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -49,4 +50,33 @@ func TestPanesKeepTheirSizeInPoints(t *testing.T) {
 	assert.Equal(t, 800, side.keepBeside)
 	side.Rescale(1)
 	assert.Equal(t, 220, side.width, "and back")
+}
+
+// TestPaneHeightLimits: a pane keeps its height when its edge is pressed,
+// and is limited by the window, also in a container that holds only it.
+func TestPaneHeightLimits(t *testing.T) {
+	for _, wrapped := range []bool{false, true} {
+		name := "in the window"
+		if wrapped {
+			name = "in a container of its own"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := widget.NewContainer()
+			pane := NewResizable(widget.NewContainer(), 320, 1, nil)
+			root.GetWidget().Rect = image.Rect(0, 0, 1600, 1000)
+			if wrapped {
+				holder := widget.NewContainer()
+				root.AddChild(holder)
+				holder.AddChild(pane)
+				holder.GetWidget().Rect = image.Rect(0, 680, 1600, 1000)
+			} else {
+				root.AddChild(pane)
+			}
+			pane.GetWidget().Rect = image.Rect(0, 680, 1600, 1000)
+			assert.Equal(t, 320, pane.within(320), "pressed, not moved")
+			assert.Equal(t, 500, pane.within(500), "dragged up")
+			assert.Equal(t, 840, pane.within(2000), "some of the window above left")
+			assert.Equal(t, 80, pane.within(10), "no lower than its least")
+		})
+	}
 }

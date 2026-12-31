@@ -90,11 +90,7 @@ func (wrapper *FixedHeight) resize(updateObject *widget.UpdateObject) {
 		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 			wrapper.dragging = false
 		} else {
-			height := wrapper.heightStart + wrapper.dragStart - cursorY
-			if parent := wrapper.GetWidget().Parent(); parent != nil {
-				height = min(height, parent.Rect.Dy()-wrapper.keepAbove)
-			}
-			height = max(height, wrapper.minimum)
+			height := wrapper.within(wrapper.heightStart + wrapper.dragStart - cursorY)
 			if height != wrapper.Height {
 				wrapper.Height = height
 				updateObject.RelayoutRequested = true
@@ -106,6 +102,21 @@ func (wrapper *FixedHeight) resize(updateObject *widget.UpdateObject) {
 	if wrapper.hovering {
 		input.SetCursorShape(input.CURSOR_NSRESIZE)
 	}
+}
+
+// within is a height kept within the pane's limits. The room is the
+// window's, above the pane's bottom edge, not its parent's: a container
+// that holds only the pane is no higher than it, and would shrink it at
+// every step of a drag.
+func (wrapper *FixedHeight) within(height int) int {
+	top := wrapper.GetWidget().Parent()
+	for top != nil && top.Parent() != nil {
+		top = top.Parent()
+	}
+	if top != nil {
+		height = min(height, wrapper.GetWidget().Rect.Max.Y-top.Rect.Min.Y-wrapper.keepAbove)
+	}
+	return max(height, wrapper.minimum)
 }
 
 // Render draws a grip on the top edge of a resizable panel, brighter while
